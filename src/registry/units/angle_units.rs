@@ -1,55 +1,46 @@
-use std::{collections::HashMap, sync::Arc};
+use crate::registry::helpers::{UnitDefinition, UnitMap, register_unit_definitions};
 
-use crate::{
-    registry::helpers::{UnitDefinition, register_unit_definitions},
-    units::{dimensions::Dimensions, unit::Unit},
-};
+const DIMLESS: [i8; 9] = [0; 9];
 
 const ANGLE_UNITS: &[UnitDefinition] = &[
     UnitDefinition {
-        keys: &["radian", "radians", "rad"],
+        keys: "radian|radians|rad",
         display: "rad",
         scalar: 1.0,
-        offset: 0.0,
-        dimensions: Dimensions::DIMENSIONLESS,
+        dims: DIMLESS,
     },
     UnitDefinition {
-        keys: &["degree", "degrees", "deg", "°"],
+        keys: "degree|degrees|deg|°",
         display: "deg",
         scalar: std::f64::consts::PI / 180.0,
-        offset: 0.0,
-        dimensions: Dimensions::DIMENSIONLESS,
+        dims: DIMLESS,
     },
     UnitDefinition {
-        keys: &["turn", "turns"],
+        keys: "turn|turns",
         display: "turn",
         scalar: 2.0 * std::f64::consts::PI,
-        offset: 0.0,
-        dimensions: Dimensions::DIMENSIONLESS,
+        dims: DIMLESS,
     },
     UnitDefinition {
-        keys: &["arcminute", "arcminutes", "arcmin"],
+        keys: "arcminute|arcminutes|arcmin",
         display: "arcmin",
         scalar: std::f64::consts::PI / (180.0 * 60.0),
-        offset: 0.0,
-        dimensions: Dimensions::DIMENSIONLESS,
+        dims: DIMLESS,
     },
     UnitDefinition {
-        keys: &["arcsecond", "arcseconds", "arcsec"],
+        keys: "arcsecond|arcseconds|arcsec",
         display: "arcsec",
         scalar: std::f64::consts::PI / (180.0 * 3_600.0),
-        offset: 0.0,
-        dimensions: Dimensions::DIMENSIONLESS,
+        dims: DIMLESS,
     },
     UnitDefinition {
-        keys: &["gradian", "gradians", "grad", "gon"],
+        keys: "gradian|gradians|grad|gon",
         display: "grad",
         scalar: std::f64::consts::PI / 200.0,
-        offset: 0.0,
-        dimensions: Dimensions::DIMENSIONLESS,
+        dims: DIMLESS,
     },
 ];
 
-pub fn register_angle_units(map: &mut HashMap<String, Arc<Unit>>) {
+pub(crate) fn register_angle_units(map: &mut UnitMap) {
     register_unit_definitions(map, ANGLE_UNITS);
 }

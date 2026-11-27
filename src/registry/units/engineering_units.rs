@@ -1,127 +1,123 @@
-use std::{collections::HashMap, sync::Arc};
-
-use crate::{
-    registry::{
-        helpers::{UnitDefinition, register_unit_definitions},
-        units::metric_units::register_metric_prefixed_units,
-    },
-    units::{dimensions::Dimensions, unit::Unit},
-};
+use crate::registry::helpers::{UnitDefinition, UnitMap, register_unit_definitions};
 
 // Canonical mass is the gram, so 1 J = 1000 g·m²/s², 1 W = 1000 g·m²/s³, 1 Pa = 1000 g/(m·s²).
-const ENERGY: Dimensions = Dimensions::from_f64([2.0, 1.0, -2.0, 0.0, 0.0, 0.0, 0.0, 0.0]);
-const POWER: Dimensions = Dimensions::from_f64([2.0, 1.0, -3.0, 0.0, 0.0, 0.0, 0.0, 0.0]);
-const PRESSURE: Dimensions = Dimensions::from_f64([-1.0, 1.0, -2.0, 0.0, 0.0, 0.0, 0.0, 0.0]);
-const FORCE: Dimensions = Dimensions::from_f64([1.0, 1.0, -2.0, 0.0, 0.0, 0.0, 0.0, 0.0]);
+const ENERGY: [i8; 9] = [2, 1, -2, 0, 0, 0, 0, 0, 0];
+const POWER: [i8; 9] = [2, 1, -3, 0, 0, 0, 0, 0, 0];
+const PRESSURE: [i8; 9] = [-1, 1, -2, 0, 0, 0, 0, 0, 0];
+const FORCE: [i8; 9] = [1, 1, -2, 0, 0, 0, 0, 0, 0];
 
-/// Watt-hour: 3600 J. Prefixed forms (kWh, MWh, GWh, ...) are generated.
-const WATT_HOUR_SCALAR: f64 = 3_600_000.0;
+/// Watt-hour: 3600 J. Hot prefixed forms are registered eagerly; all other SI prefixes resolve lazily.
+pub(crate) const WATT_HOUR_SCALAR: f64 = 3_600_000.0;
 
 const ENGINEERING_UNITS: &[UnitDefinition] = &[
     // Thermochemical calorie: exactly 4.184 J.
     UnitDefinition {
-        keys: &["calorie", "calories", "cal", "cal_th"],
+        keys: "calorie|calories|cal|cal_th",
         display: "cal",
         scalar: 4_184.0,
-        offset: 0.0,
-        dimensions: ENERGY,
+        dims: ENERGY,
     },
     // Kilocalorie / food Calorie (thermochemical): 4184 J.
     UnitDefinition {
-        keys: &["kilocalorie", "kilocalories", "kcal", "Cal"],
+        keys: "kilocalorie|kilocalories|kcal|Cal",
         display: "kcal",
         scalar: 4_184_000.0,
-        offset: 0.0,
-        dimensions: ENERGY,
+        dims: ENERGY,
     },
     // International Steam Table calorie: exactly 4.1868 J.
     UnitDefinition {
-        keys: &["cal_IT"],
+        keys: "cal_IT",
         display: "cal_IT",
         scalar: 4_186.8,
-        offset: 0.0,
-        dimensions: ENERGY,
+        dims: ENERGY,
     },
     // British thermal unit (International Table): 1055.05585262 J.
     UnitDefinition {
-        keys: &["BTU", "Btu", "btu"],
+        keys: "BTU|Btu|btu",
         display: "BTU",
         scalar: 1_055_055.852_62,
-        offset: 0.0,
-        dimensions: ENERGY,
+        dims: ENERGY,
     },
     // Mechanical (imperial) horsepower: 550 ft·lbf/s = 745.69987158227022 W.
     UnitDefinition {
-        keys: &["horsepower", "hp"],
+        keys: "horsepower|hp",
         display: "hp",
         scalar: 745_699.871_582_270_2,
-        offset: 0.0,
-        dimensions: POWER,
+        dims: POWER,
     },
-    // Metric horsepower (PS): 75 kgf·m/s = 735.49875 W.
+    // Metric horsepower (PS): 75 kgf·m/s = 735.49875 W. (No `PS` alias: that is peta-siemens.)
     UnitDefinition {
-        // (No `PS` alias: that is peta-siemens.)
-        keys: &["hp_metric", "metric_horsepower"],
+        keys: "hp_metric|metric_horsepower",
         display: "hp_metric",
         scalar: 735_498.75,
-        offset: 0.0,
-        dimensions: POWER,
+        dims: POWER,
     },
-    // Pound-force per square inch: 6894.757293168 Pa.
+    // Pound-force per square inch: 1 lbf / 1 in^2 = 453.59237 * 9.80665 / 0.0254^2 g/(m·s^2).
     UnitDefinition {
-        keys: &["psi"],
+        keys: "psi",
         display: "psi",
-        scalar: 6_894_757.293_168,
-        offset: 0.0,
-        dimensions: PRESSURE,
+        scalar: 6_894_757.293_168_361,
+        dims: PRESSURE,
     },
     // Pound-force: 4.4482216152605 N.
     UnitDefinition {
-        keys: &["lbf", "poundforce", "pound_force"],
+        keys: "lbf|poundforce|pound_force",
         display: "lbf",
         scalar: 4_448.221_615_260_5,
-        offset: 0.0,
-        dimensions: FORCE,
+        dims: FORCE,
     },
-    // Watt-hour: 3600 J.
+    // Watt-hour: 3600 J, plus hot prefixed forms (all other SI prefixes resolve lazily).
     UnitDefinition {
-        keys: &["Wh", "watthour", "watthours", "watt_hour", "watt_hours"],
+        keys: "Wh|watthour|watthours|watt_hour|watt_hours",
         display: "Wh",
         scalar: WATT_HOUR_SCALAR,
-        offset: 0.0,
-        dimensions: ENERGY,
+        dims: ENERGY,
+    },
+    UnitDefinition {
+        keys: "kWh|kilowatthour|kilowatthours",
+        display: "kWh",
+        scalar: WATT_HOUR_SCALAR * 1e3,
+        dims: ENERGY,
+    },
+    UnitDefinition {
+        keys: "MWh|megawatthour|megawatthours",
+        display: "MWh",
+        scalar: WATT_HOUR_SCALAR * 1e6,
+        dims: ENERGY,
+    },
+    UnitDefinition {
+        keys: "GWh|gigawatthour|gigawatthours",
+        display: "GWh",
+        scalar: WATT_HOUR_SCALAR * 1e9,
+        dims: ENERGY,
     },
 ];
 
-pub fn register_engineering_units(map: &mut HashMap<String, Arc<Unit>>) {
+pub(crate) fn register_engineering_units(map: &mut UnitMap) {
     register_unit_definitions(map, ENGINEERING_UNITS);
-
-    // kWh, MWh, GWh, mWh, ... and kilowatthour(s), megawatthour(s), ...
-    register_metric_prefixed_units(
-        map,
-        Some("watthour"),
-        "Wh",
-        WATT_HOUR_SCALAR,
-        ENERGY,
-        true,
-        &[],
-    );
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::units::dimensions::Dimensions;
 
     #[test]
     fn registers_engineering_units() {
-        let mut units = HashMap::new();
+        let mut units = UnitMap::default();
         register_engineering_units(&mut units);
 
         assert_eq!(units.get("cal").unwrap().scalar, 4_184.0);
         assert_eq!(units.get("Cal").unwrap().scalar, 4_184_000.0);
         assert_eq!(units.get("kWh").unwrap().scalar, 3.6e9);
         assert_eq!(units.get("kilowatthours").unwrap().scalar, 3.6e9);
-        assert_eq!(units.get("MWh").unwrap().dimensions, ENERGY);
-        assert_eq!(units.get("psi").unwrap().dimensions, PRESSURE);
+        assert_eq!(
+            units.get("MWh").unwrap().dimensions,
+            Dimensions::from_i8_9(ENERGY)
+        );
+        assert_eq!(
+            units.get("psi").unwrap().dimensions,
+            Dimensions::from_i8_9(PRESSURE)
+        );
     }
 }

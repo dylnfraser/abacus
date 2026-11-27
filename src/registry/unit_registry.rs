@@ -1,12 +1,16 @@
+use std::borrow::Cow;
 #[cfg(feature = "currencies")]
 use std::collections::HashMap;
 use std::sync::{Arc, PoisonError, RwLock};
 
 #[cfg(feature = "units")]
-use crate::registry::units::metric_units::register_metric_units;
+use crate::registry::units::metric_units::{
+    match_prefixed_unit, register_metric_units, resolve_standard_prefixed_unit,
+};
 use crate::{
     error::AbacusError,
-    registry::helpers::fx_hash::FxHashMap,
+    evaluation::tokenizer::registry::binary::arithmetic::pow_unit_scalar,
+    registry::helpers::{UnitMap, fx_hash::FxHashMap},
     units::{
         dimensions::{Dimensions, MAX_REPRESENTABLE_EXPONENT},
         unit::{ExponentDisplay, Unit, UnitExpr, parse_exponent},
@@ -29,16 +33,13 @@ const MAX_CACHED_EXPONENT_UNITS: usize = 4_096;
 /// [`PRIORITY_DERIVED_SYMBOLS`] that are registered, with their dimensions.
 type PriorityUnits = Vec<(Dimensions, Arc<Unit>)>;
 
-/// Unit lookups happen several times per token, so the internal maps use the fast Fx hasher.
-type UnitMap = FxHashMap<String, Arc<Unit>>;
-
 /// The standard unit table is immutable once built, so every [`UnitRegistry::standard`]
 /// shares one copy; mutations go through [`Arc::make_mut`] (copy-on-write).
 fn standard_unit_map() -> &'static Arc<UnitMap> {
     static STANDARD: std::sync::OnceLock<Arc<UnitMap>> = std::sync::OnceLock::new();
     STANDARD.get_or_init(|| {
         #[cfg(feature = "units")]
-        let units: UnitMap = register_metric_units().into_iter().collect();
+        let units = register_metric_units();
         #[cfg(not(feature = "units"))]
         let units = UnitMap::default();
         Arc::new(units)
@@ -52,6 +53,9 @@ pub struct UnitRegistry {
     /// Shared, like `units`, until changed.
     priority_derived_units: Arc<PriorityUnits>,
     max_exponent: f64,
+    /// When `true` (set by [`UnitRegistry::standard`]), standard SI/IEC prefixed units not in
+    /// the hot `units` map are resolved lazily on demand.
+    allow_standard_prefixes: bool,
 }
 
 impl Default for UnitRegistry {
@@ -68,6 +72,7 @@ impl UnitRegistry {
             cache: RwLock::new(FxHashMap::default()),
             priority_derived_units: Arc::default(),
             max_exponent: 1_000.0,
+            allow_standard_prefixes: false,
         }
     }
 
@@ -88,6 +93,7 @@ impl UnitRegistry {
             cache: RwLock::new(FxHashMap::default()),
             priority_derived_units,
             max_exponent: 1_000.0,
+            allow_standard_prefixes: cfg!(feature = "units"),
         }
     }
 
@@ -121,21 +127,95 @@ impl UnitRegistry {
         self.units.is_empty()
     }
 
-    pub fn get(&self, symbol: &str) -> Option<Arc<Unit>> {
+    #[inline]
+    fn resolve_base_unit(&self, symbol: &str) -> Option<Arc<Unit>> {
         if let Some(unit) = self.units.get(symbol) {
             return Some(Arc::clone(unit));
         }
-        self.parse_exponent_unit(symbol).ok()
+        #[cfg(feature = "units")]
+        if self.allow_standard_prefixes {
+            return resolve_standard_prefixed_unit(symbol);
+        }
+        None
+    }
+
+    pub fn get(&self, symbol: &str) -> Option<Arc<Unit>> {
+        if let Some(unit) = self.resolve_base_unit(symbol) {
+            return Some(unit);
+        }
+        if symbol.contains('^') {
+            return self.parse_exponent_unit(symbol).ok();
+        }
+        None
     }
 
     /// The registered unit symbols and names (`m`, `meter`, `km`, …), in no particular order.
-    /// Powers like `m^2` are understood without being registered.
+    /// Powers like `m^2` and rare SI/IEC prefixes are understood without being eagerly listed.
     pub fn symbols(&self) -> impl Iterator<Item = &str> {
-        self.units.keys().map(String::as_str)
+        self.units.keys().map(Cow::as_ref)
     }
 
+    /// Registered `(symbol, unit)` pairs, avoiding repeated lookups during completion scans.
+    pub fn entries(&self) -> impl Iterator<Item = (&str, &Unit)> {
+        self.units.iter().map(|(k, u)| (k.as_ref(), u.as_ref()))
+    }
+
+    /// Zero-allocation, lock-free membership check.
+    #[inline]
     pub fn contains(&self, symbol: &str) -> bool {
-        self.units.contains_key(symbol) || self.parse_exponent_unit(symbol).is_ok()
+        if self.units.contains_key(symbol) {
+            return true;
+        }
+        #[cfg(feature = "units")]
+        if self.allow_standard_prefixes && match_prefixed_unit(symbol).is_some() {
+            return true;
+        }
+        if symbol.contains('^') {
+            return self.can_parse_exponent_unit(symbol);
+        }
+        false
+    }
+
+    fn can_parse_exponent_unit(&self, symbol: &str) -> bool {
+        let Some((base_sym, exp_str)) = symbol.rsplit_once('^') else {
+            return false;
+        };
+        let Some(exp) = parse_exponent(exp_str) else {
+            return false;
+        };
+        if exp.abs() > self.max_exponent {
+            return false;
+        }
+        let (base_scalar, base_affine, base_dims) = if let Some(u) = self.units.get(base_sym) {
+            (u.scalar, u.is_affine(), u.dimensions)
+        } else {
+            #[cfg(feature = "units")]
+            {
+                if !self.allow_standard_prefixes {
+                    return false;
+                }
+                let Some((pref, base)) = match_prefixed_unit(base_sym) else {
+                    return false;
+                };
+                (
+                    pref.scale(base.scalar),
+                    false,
+                    Dimensions::from_i8_9(base.dims),
+                )
+            }
+            #[cfg(not(feature = "units"))]
+            {
+                return false;
+            }
+        };
+        if base_affine {
+            return exp == 1.0;
+        }
+        if base_dims.checked_mul_f64(exp).is_none() {
+            return false;
+        }
+        let scalar = pow_unit_scalar(base_scalar, exp);
+        scalar.is_finite() && (scalar != 0.0 || base_scalar == 0.0)
     }
 
     pub fn find_unit_by_dimensions(&self, dimensions: &Dimensions) -> Option<Arc<Unit>> {
@@ -146,10 +226,13 @@ impl UnitRegistry {
     }
 
     pub fn unit(&self, symbol: &str) -> Result<Arc<Unit>, AbacusError> {
-        if let Some(unit) = self.units.get(symbol) {
-            return Ok(Arc::clone(unit));
+        if let Some(unit) = self.resolve_base_unit(symbol) {
+            return Ok(unit);
         }
-        self.parse_exponent_unit(symbol)
+        if symbol.contains('^') {
+            return self.parse_exponent_unit(symbol);
+        }
+        Err(AbacusError::UnknownUnit(symbol.to_string()))
     }
 
     /// Resolves `base^exp` symbols (`m^3`, `s^-1`, `m^(1/3)`), caching the result under a
@@ -157,7 +240,7 @@ impl UnitRegistry {
     fn parse_exponent_unit(&self, symbol: &str) -> Result<Arc<Unit>, AbacusError> {
         let unknown = || AbacusError::UnknownUnit(symbol.to_string());
         let (base_sym, exp_str) = symbol.rsplit_once('^').ok_or_else(unknown)?;
-        let base_unit = self.units.get(base_sym).ok_or_else(unknown)?;
+        let base_unit = self.resolve_base_unit(base_sym).ok_or_else(unknown)?;
         let exp = parse_exponent(exp_str).ok_or_else(unknown)?;
 
         if exp.abs() > self.max_exponent {
@@ -165,7 +248,7 @@ impl UnitRegistry {
         }
         if base_unit.is_affine() {
             if exp == 1.0 {
-                return Ok(Arc::clone(base_unit));
+                return Ok(base_unit);
             }
             return Err(AbacusError::AffineUnitOperation("exponentiate"));
         }
@@ -190,8 +273,12 @@ impl UnitRegistry {
             .dimensions
             .checked_mul_f64(exp)
             .ok_or(AbacusError::ExponentLimitExceeded)?;
+        let scalar = pow_unit_scalar(base_unit.scalar, exp);
+        if !scalar.is_finite() || (scalar == 0.0 && base_unit.scalar != 0.0) {
+            return Err(AbacusError::ExponentLimitExceeded);
+        }
         let unit = Arc::new(Unit {
-            scalar: base_unit.scalar.powf(exp),
+            scalar,
             offset: 0.0,
             dimensions,
             display: UnitExpr::single(base_sym).powf(exp),
@@ -225,7 +312,7 @@ impl UnitRegistry {
                     .push((unit.dimensions, Arc::clone(&unit)));
             }
         }
-        Arc::make_mut(&mut self.units).insert(key, unit);
+        Arc::make_mut(&mut self.units).insert(Cow::Owned(key), unit);
         self.clear_cache();
     }
 

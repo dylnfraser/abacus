@@ -1,125 +1,94 @@
-use std::{collections::HashMap, sync::Arc};
+use crate::registry::helpers::{UnitDefinition, UnitMap, register_unit_definitions};
 
-use crate::{
-    registry::helpers::{UnitDefinition, register_unit_definitions},
-    units::{dimensions::Dimensions, unit::Unit},
-};
+const DIMLESS: [i8; 9] = [0; 9];
 
 const NUMBER_SCALE_UNITS: &[UnitDefinition] = &[
-    // Hundred (10^2)
     UnitDefinition {
-        keys: &["hundred", "hundreds"],
+        keys: "hundred|hundreds",
         display: "hundred",
         scalar: 100.0,
-        offset: 0.0,
-        dimensions: Dimensions::DIMENSIONLESS,
+        dims: DIMLESS,
     },
-    // Thousand (10^3)
     UnitDefinition {
-        keys: &["thousand", "thousands"],
+        keys: "thousand|thousands",
         display: "thousand",
         scalar: 1_000.0,
-        offset: 0.0,
-        dimensions: Dimensions::DIMENSIONLESS,
+        dims: DIMLESS,
     },
-    // Million (10^6)
     UnitDefinition {
-        keys: &["million", "millions"],
+        keys: "million|millions",
         display: "million",
         scalar: 1_000_000.0,
-        offset: 0.0,
-        dimensions: Dimensions::DIMENSIONLESS,
+        dims: DIMLESS,
     },
-    // Billion (10^9 - short scale)
     UnitDefinition {
-        keys: &["billion", "billions"],
+        keys: "billion|billions",
         display: "billion",
         scalar: 1_000_000_000.0,
-        offset: 0.0,
-        dimensions: Dimensions::DIMENSIONLESS,
+        dims: DIMLESS,
     },
-    // Trillion (10^12)
     UnitDefinition {
-        keys: &["trillion", "trillions"],
+        keys: "trillion|trillions",
         display: "trillion",
         scalar: 1_000_000_000_000.0,
-        offset: 0.0,
-        dimensions: Dimensions::DIMENSIONLESS,
+        dims: DIMLESS,
     },
-    // Quadrillion (10^15)
     UnitDefinition {
-        keys: &["quadrillion", "quadrillions"],
+        keys: "quadrillion|quadrillions",
         display: "quadrillion",
         scalar: 1e15,
-        offset: 0.0,
-        dimensions: Dimensions::DIMENSIONLESS,
+        dims: DIMLESS,
     },
-    // Quintillion (10^18)
     UnitDefinition {
-        keys: &["quintillion", "quintillions"],
+        keys: "quintillion|quintillions",
         display: "quintillion",
         scalar: 1e18,
-        offset: 0.0,
-        dimensions: Dimensions::DIMENSIONLESS,
+        dims: DIMLESS,
     },
-    // Sextillion (10^21)
     UnitDefinition {
-        keys: &["sextillion", "sextillions"],
+        keys: "sextillion|sextillions",
         display: "sextillion",
         scalar: 1e21,
-        offset: 0.0,
-        dimensions: Dimensions::DIMENSIONLESS,
+        dims: DIMLESS,
     },
-    // Septillion (10^24)
     UnitDefinition {
-        keys: &["septillion", "septillions"],
+        keys: "septillion|septillions",
         display: "septillion",
         scalar: 1e24,
-        offset: 0.0,
-        dimensions: Dimensions::DIMENSIONLESS,
+        dims: DIMLESS,
     },
-    // Googol (10^100)
     UnitDefinition {
-        keys: &["googol", "googols"],
+        keys: "googol|googols",
         display: "googol",
         scalar: 1e100,
-        offset: 0.0,
-        dimensions: Dimensions::DIMENSIONLESS,
+        dims: DIMLESS,
     },
-    // Dozen (12)
     UnitDefinition {
-        keys: &["dozen", "dozens"],
+        keys: "dozen|dozens",
         display: "dozen",
         scalar: 12.0,
-        offset: 0.0,
-        dimensions: Dimensions::DIMENSIONLESS,
+        dims: DIMLESS,
     },
-    // Baker's Dozen (13)
     UnitDefinition {
-        keys: &["bakers_dozen", "bakers_dozens", "baker_dozen"],
+        keys: "bakers_dozen|bakers_dozens|baker_dozen",
         display: "bakers_dozen",
         scalar: 13.0,
-        offset: 0.0,
-        dimensions: Dimensions::DIMENSIONLESS,
+        dims: DIMLESS,
     },
-    // Gross (144)
     UnitDefinition {
-        keys: &["gross", "grosses"],
+        keys: "gross|grosses",
         display: "gross",
         scalar: 144.0,
-        offset: 0.0,
-        dimensions: Dimensions::DIMENSIONLESS,
+        dims: DIMLESS,
     },
-    // Myriad (10,000)
     UnitDefinition {
-        keys: &["myriad", "myriads"],
+        keys: "myriad|myriads",
         display: "myriad",
         scalar: 10_000.0,
-        offset: 0.0,
-        dimensions: Dimensions::DIMENSIONLESS,
+        dims: DIMLESS,
     },
 ];
 
-pub fn register_number_scale_units(map: &mut HashMap<String, Arc<Unit>>) {
+pub(crate) fn register_number_scale_units(map: &mut UnitMap) {
     register_unit_definitions(map, NUMBER_SCALE_UNITS);
 }

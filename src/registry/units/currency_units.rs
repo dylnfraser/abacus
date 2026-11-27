@@ -1,4 +1,5 @@
 use std::{
+    borrow::Cow,
     collections::HashMap,
     path::{Path, PathBuf},
     sync::Arc,
@@ -6,7 +7,7 @@ use std::{
 
 use crate::{
     AbacusError,
-    registry::unit_registry::UnitRegistry,
+    registry::{helpers::UnitMap, unit_registry::UnitRegistry},
     units::{
         dimensions::Dimensions,
         unit::{Unit, UnitExpr},
@@ -244,11 +245,11 @@ fn currency_unit(def: &CurrencyDefinition, rate_per_usd: f64) -> Arc<Unit> {
 }
 
 /// Registers every currency unit in `map` at the bundled fixed rates.
-pub fn register_currency_units<S: std::hash::BuildHasher>(map: &mut HashMap<String, Arc<Unit>, S>) {
+pub(crate) fn register_currency_units(map: &mut UnitMap) {
     for def in FIXED_EXCHANGE_RATES {
         let unit = currency_unit(def, def.rate_per_usd);
         for &alias in def.aliases {
-            map.insert(alias.to_string(), Arc::clone(&unit));
+            map.insert(Cow::Borrowed(alias), Arc::clone(&unit));
         }
     }
 }
@@ -256,8 +257,8 @@ pub fn register_currency_units<S: std::hash::BuildHasher>(map: &mut HashMap<Stri
 /// Replaces the currency units in `map` with ones at the given rates.
 /// `rates` maps a currency code (`"EUR"`) to its `rate_per_usd` (0.89166).
 /// Non-finite or non-positive rates are ignored.
-pub fn update_currency_rates_in_map<S: std::hash::BuildHasher, R: std::hash::BuildHasher>(
-    map: &mut HashMap<String, Arc<Unit>, S>,
+pub(crate) fn update_currency_rates_in_map<R: std::hash::BuildHasher>(
+    map: &mut UnitMap,
     rates: &HashMap<String, f64, R>,
 ) {
     for def in FIXED_EXCHANGE_RATES {
@@ -267,7 +268,7 @@ pub fn update_currency_rates_in_map<S: std::hash::BuildHasher, R: std::hash::Bui
         {
             let unit = currency_unit(def, rate_per_usd);
             for &alias in def.aliases {
-                map.insert(alias.to_string(), Arc::clone(&unit));
+                map.insert(Cow::Borrowed(alias), Arc::clone(&unit));
             }
         }
     }
@@ -559,31 +560,17 @@ pub fn parse_frankfurter_json(json: &str) -> Result<HashMap<String, f64>, Abacus
 
 /// Days since 1970-01-01 for a `YYYY-MM-DD` string.
 fn parse_iso_date_days(s: &str) -> Option<i64> {
-    let mut parts = s.split('-');
-    let (y, m, d) = (parts.next()?, parts.next()?, parts.next()?);
-    if parts.next().is_some() || y.len() != 4 || m.len() != 2 || d.len() != 2 {
+    let b = s.as_bytes();
+    if b.len() != 10 || b[4] != b'-' || b[7] != b'-' {
         return None;
     }
-    let (y, m, d): (i64, i64, i64) = (y.parse().ok()?, m.parse().ok()?, d.parse().ok()?);
-    let leap = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
-    let days_in_month = match m {
-        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
-        4 | 6 | 9 | 11 => 30,
-        2 if leap => 29,
-        2 => 28,
-        _ => return None,
-    };
-    if !(1..=days_in_month).contains(&d) {
+    let y: i32 = s[0..4].parse().ok()?;
+    let m: u32 = s[5..7].parse().ok()?;
+    let d: u32 = s[8..10].parse().ok()?;
+    if !crate::units::date::is_valid_date(y, m, d) {
         return None;
     }
-    // Howard Hinnant's days_from_civil.
-    let y = if m <= 2 { y - 1 } else { y };
-    let era = y.div_euclid(400);
-    let yoe = y - era * 400;
-    let mp = (m + 9) % 12;
-    let doy = (153 * mp + 2) / 5 + d - 1;
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    Some(era * 146_097 + doe - 719_468)
+    Some(crate::units::date::date_to_epoch_days(y, m, d))
 }
 
 fn today_utc_days() -> Option<i64> {
@@ -652,7 +639,7 @@ pub fn fetch_and_cache_rates(cache_path: &Path) -> Result<HashMap<String, f64>, 
     let rates = parse_frankfurter_json(&body)?;
     // Caching is best-effort: a read-only or missing cache directory must not make
     // otherwise-successful live rates unavailable.
-    let _ = save_rates_to_cache(&body, cache_path);
+    let _ = write_validated_cache(&body, cache_path);
     Ok(rates)
 }
 
@@ -773,11 +760,7 @@ fn check_private_dir(dir: &Path, create: bool) -> Result<(), AbacusError> {
     Ok(())
 }
 
-/// Whether the cache file was written within the last 24 hours and contains a
-/// valid response whose ECB reference `date` is recent (at most a few days old, to allow
-/// for weekends and bank holidays).
-#[must_use]
-pub fn is_cache_fresh(cache_path: &Path) -> bool {
+fn is_parsed_cache_fresh(cache_path: &Path, parsed: &FrankfurterRates) -> bool {
     let Ok(metadata) = std::fs::metadata(cache_path) else {
         return false;
     };
@@ -789,13 +772,6 @@ pub fn is_cache_fresh(cache_path: &Path) -> bool {
     if !mtime_fresh {
         return false;
     }
-
-    let Ok(content) = read_cache_file(cache_path) else {
-        return false;
-    };
-    let Ok(parsed) = parse_frankfurter(&content) else {
-        return false;
-    };
     match (
         parsed.date.as_deref().and_then(parse_iso_date_days),
         today_utc_days(),
@@ -803,6 +779,20 @@ pub fn is_cache_fresh(cache_path: &Path) -> bool {
         (Some(date), Some(today)) => (-1..=CACHE_MAX_DATE_LAG_DAYS).contains(&(today - date)),
         _ => false,
     }
+}
+
+/// Whether the cache file was written within the last 24 hours and contains a
+/// valid response whose ECB reference `date` is recent (at most a few days old, to allow
+/// for weekends and bank holidays).
+#[must_use]
+pub fn is_cache_fresh(cache_path: &Path) -> bool {
+    let Ok(content) = read_cache_file(cache_path) else {
+        return false;
+    };
+    let Ok(parsed) = parse_frankfurter(&content) else {
+        return false;
+    };
+    is_parsed_cache_fresh(cache_path, &parsed)
 }
 
 fn read_cache_file(cache_path: &Path) -> Result<String, AbacusError> {
@@ -815,15 +805,8 @@ fn read_cache_file(cache_path: &Path) -> Result<String, AbacusError> {
         .map_err(|e| AbacusError::EvaluationError(format!("failed to read currency cache: {e}")))
 }
 
-/// Validates `json_str` and saves it to `cache_path` atomically (write to a temporary file
-/// in the same directory, then rename), creating parent directories if necessary.
-///
-/// # Errors
-/// Returns an error if the JSON is invalid or the file cannot be written.
-pub fn save_rates_to_cache(json_str: &str, cache_path: &Path) -> Result<(), AbacusError> {
+fn write_validated_cache(json_str: &str, cache_path: &Path) -> Result<(), AbacusError> {
     use std::io::Write;
-
-    parse_frankfurter(json_str)?;
 
     let parent = cache_path
         .parent()
@@ -870,6 +853,16 @@ pub fn save_rates_to_cache(json_str: &str, cache_path: &Path) -> Result<(), Abac
     Ok(())
 }
 
+/// Validates `json_str` and saves it to `cache_path` atomically (write to a temporary file
+/// in the same directory, then rename), creating parent directories if necessary.
+///
+/// # Errors
+/// Returns an error if the JSON is invalid or the file cannot be written.
+pub fn save_rates_to_cache(json_str: &str, cache_path: &Path) -> Result<(), AbacusError> {
+    parse_frankfurter(json_str)?;
+    write_validated_cache(json_str, cache_path)
+}
+
 /// Loads exchange rates from a cached JSON file.
 ///
 /// # Errors
@@ -886,20 +879,25 @@ pub fn load_rates_from_cache(cache_path: &Path) -> Result<HashMap<String, f64>, 
 /// # Errors
 /// Returns an error if no fresh cache exists and the live fetch (and stale-cache fallback) fail.
 pub fn get_or_update_daily_rates(cache_path: &Path) -> Result<HashMap<String, f64>, AbacusError> {
-    if is_cache_fresh(cache_path)
-        && let Ok(rates) = load_rates_from_cache(cache_path)
+    let cached = read_cache_file(cache_path)
+        .ok()
+        .and_then(|content| parse_frankfurter(&content).ok());
+    if let Some(ref parsed) = cached
+        && is_parsed_cache_fresh(cache_path, parsed)
     {
-        return Ok(rates);
+        return Ok(parsed.rates.clone());
     }
 
     #[cfg(feature = "live-rates")]
     {
-        fetch_and_cache_rates(cache_path)
-            .or_else(|err| load_rates_from_cache(cache_path).map_err(|_| err))
+        match fetch_and_cache_rates(cache_path) {
+            Ok(rates) => Ok(rates),
+            Err(err) => cached.map(|p| p.rates).ok_or(err),
+        }
     }
     #[cfg(not(feature = "live-rates"))]
     {
-        load_rates_from_cache(cache_path).map_err(|_| {
+        cached.map(|p| p.rates).ok_or_else(|| {
             AbacusError::EvaluationError(
                 "live-rates feature is not enabled and no cache exists".to_string(),
             )

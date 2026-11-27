@@ -22,6 +22,39 @@ impl FxHasher {
 impl Hasher for FxHasher {
     #[inline]
     fn write(&mut self, bytes: &[u8]) {
+        let len = bytes.len();
+        if len <= 8 {
+            if len == 0 {
+                return;
+            }
+            let word = match len {
+                1 => u64::from(bytes[0]),
+                2 => u64::from(u16::from_le_bytes([bytes[0], bytes[1]])),
+                3 => {
+                    u64::from(u16::from_le_bytes([bytes[0], bytes[1]]))
+                        | (u64::from(bytes[2]) << 16)
+                }
+                4 => u64::from(u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]])),
+                5 => {
+                    u64::from(u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
+                        | (u64::from(bytes[4]) << 32)
+                }
+                6 => {
+                    u64::from(u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
+                        | (u64::from(u16::from_le_bytes([bytes[4], bytes[5]])) << 32)
+                }
+                7 => {
+                    u64::from(u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
+                        | (u64::from(u16::from_le_bytes([bytes[4], bytes[5]])) << 32)
+                        | (u64::from(bytes[6]) << 48)
+                }
+                _ => u64::from_le_bytes([
+                    bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7],
+                ]),
+            };
+            self.add_to_hash(word);
+            return;
+        }
         let (chunks, rest) = bytes.as_chunks::<8>();
         for chunk in chunks {
             self.add_to_hash(u64::from_le_bytes(*chunk));
