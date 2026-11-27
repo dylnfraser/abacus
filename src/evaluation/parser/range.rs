@@ -27,10 +27,15 @@ impl RangeSeq {
         let step_abs = match custom_step {
             Some(step_val) => {
                 if step_val.unit.is_compatible_with(&start.unit) {
-                    step_val.canonical.abs()
-                } else if step_val.unit.is_dimensionless() && !start.unit.is_dimensionless() {
-                    let amount = step_val.amount();
-                    (amount * start.unit.scalar).abs()
+                    // For affine units (`2 °C`), the step is a temperature delta (`2 K`), not an
+                    // absolute temperature (`275.15 K`).
+                    if step_val.unit.is_affine() {
+                        (step_val.canonical - step_val.unit.offset).abs()
+                    } else {
+                        step_val.canonical.abs()
+                    }
+                } else if step_val.unit.is_plain_number() && !start.unit.is_dimensionless() {
+                    (step_val.canonical * start.unit.scalar).abs()
                 } else {
                     return Err(AbacusError::IncompatibleDimensions);
                 }
@@ -38,12 +43,18 @@ impl RangeSeq {
             None => start.unit.scalar.abs(),
         };
 
-        if !start_val.is_finite() || !end_val.is_finite() || step_abs.is_nan() || step_abs <= 0.0 {
+        if !start_val.is_finite()
+            || !end_val.is_finite()
+            || !step_abs.is_finite()
+            || step_abs <= 0.0
+        {
             return Err(AbacusError::IncompatibleFunctionArguments);
         }
 
         let diff = (end_val - start_val).abs();
-        let epsilon = 1e-12 * step_abs.max(1.0);
+        // Scale tolerance to the range span and step (never clamped to 1.0, which corrupted
+        // tiny-unit ranges like `0 fm..5 fm..1 fm`), and cap well below one step.
+        let epsilon = (1e-12 * diff.max(step_abs)).min(1e-6 * step_abs);
         let count_f64 = ((diff + epsilon) / step_abs).floor();
         if !count_f64.is_finite()
             || count_f64 < 0.0

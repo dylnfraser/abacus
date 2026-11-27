@@ -9,10 +9,13 @@ use crate::{
     AbacusError, Token, TokenRegistry, UnitRegistry,
     evaluation::{
         parser::ast::{
-            After, Arg, Ast, At, Buffers, Convert, Kind, Led, LedKind, Located, NodeId, RelPrefix,
-            Target,
+            After, Arg, Ast, At, Buffers, CompactSpan, Convert, Kind, LedKind, Located, NodeId,
+            RelPrefix, Target,
         },
-        tokenizer::{registry::binary::operators::BinaryOp, tokens::Span},
+        tokenizer::{
+            registry::binary::{arithmetic::builtin_op_ref, operators::BinaryOp},
+            tokens::Span,
+        },
     },
 };
 
@@ -60,12 +63,12 @@ pub(crate) struct Parser<'a> {
     function_arg_depth: usize,
     /// Whether any `in`/`to`/`as` conversion was parsed.
     pub has_explicit_conversion: bool,
-    /// Whether any date literal was parsed (their value depends on when they were lexed).
-    pub has_dates: bool,
     /// The tree being built.
     ast: Ast,
     /// Operations of the chains being parsed, innermost last (see [`Ast::push_leds`]).
-    led_scratch: Vec<Led>,
+    led_scratch: Vec<LedKind>,
+    /// Operator spans parallel to `led_scratch`.
+    led_span_scratch: Vec<CompactSpan>,
     /// Arguments of the calls being parsed, innermost last.
     arg_scratch: Vec<Arg>,
 }
@@ -93,9 +96,9 @@ impl<'a> Parser<'a> {
             stack_base: 0,
             function_arg_depth: 0,
             has_explicit_conversion: false,
-            has_dates: false,
             ast,
             led_scratch: std::mem::take(&mut buffers.leds),
+            led_span_scratch: std::mem::take(&mut buffers.led_spans),
             arg_scratch: std::mem::take(&mut buffers.args),
         }
     }
@@ -103,6 +106,7 @@ impl<'a> Parser<'a> {
     /// The tree built by [`Self::parse`]; the scratch stacks go back to `buffers`.
     pub(crate) fn into_ast(self, buffers: &mut Buffers) -> Ast {
         buffers.leds = self.led_scratch;
+        buffers.led_spans = self.led_span_scratch;
         buffers.args = self.arg_scratch;
         self.ast
     }
@@ -170,10 +174,10 @@ impl<'a> Parser<'a> {
         }
     }
 
-    /// Whether the next token can start a date expression.
+    /// Whether the next token can start a date expression (including variables holding dates).
     fn can_start_date_expr(&self) -> bool {
         match self.peek() {
-            Some(Token::Date(_) | Token::OpenParen) => true,
+            Some(Token::Date(_) | Token::OpenParen | Token::Ident(_)) => true,
             Some(Token::Function(name)) => {
                 matches!(*name, "date" | "today" | "tomorrow" | "yesterday" | "now")
             }
@@ -240,10 +244,11 @@ impl<'a> Parser<'a> {
         if self.recursion_depth >= self.max_depth {
             return Err(AbacusError::RecursionLimitExceeded).at(self.here());
         }
-        let here = stack_position();
         if self.recursion_depth == 0 {
-            self.stack_base = here;
-        } else if self.stack_base.abs_diff(here) > STACK_BUDGET_BYTES {
+            self.stack_base = stack_position();
+        } else if self.recursion_depth & 7 == 0
+            && self.stack_base.abs_diff(stack_position()) > STACK_BUDGET_BYTES
+        {
             return Err(AbacusError::RecursionLimitExceeded).at(self.here());
         }
         self.recursion_depth += 1;
@@ -258,34 +263,32 @@ impl<'a> Parser<'a> {
         // This chain's operations are `led_scratch[mark..]`; nested chains push and drain
         // their own above them.
         let mark = self.led_scratch.len();
+        let mut lhs_may_be_date = self.ast.may_be_date(head);
 
         loop {
             let op_pos = self.pos;
-            let op_span = self.here();
-            let led = |kind| Led {
-                kind,
-                span: op_span,
-            };
-            match self.peek() {
+            let op_span = CompactSpan::from_span(self.here());
+            let kind = match self.peek() {
                 // `18% tip`: a descriptor after a percentage, at any binding power.
                 Some(Token::PercentTag(tag)) => {
                     self.advance();
-                    self.led_scratch.push(led(LedKind::PercentTag(tag)));
+                    LedKind::PercentTag(tag)
                 }
 
-                Some(Token::UnaryOp(name))
-                    if self
-                        .token_registry
-                        .unary_operators
-                        .get(*name)
-                        .is_some_and(|op| !op.prefix || op.alias == "++" || op.alias == "--") =>
-                {
-                    if self.unary_bp(name) < min_bp {
+                Some(Token::UnaryOp(name)) => {
+                    let Some(op) = self.token_registry.unary_operators.get(*name) else {
+                        break;
+                    };
+                    if op.prefix && op.alias != "++" && op.alias != "--" {
                         break;
                     }
-                    let op = Arc::clone(&self.token_registry.unary_operators[*name]);
+                    let bp = op.precedence.saturating_mul(2).saturating_add(2);
+                    if bp < min_bp {
+                        break;
+                    }
+                    let op = Arc::clone(op);
                     self.advance();
-                    self.led_scratch.push(led(LedKind::Postfix(op)));
+                    LedKind::Postfix(op)
                 }
 
                 Some(Token::BinaryOp(name)) => {
@@ -300,10 +303,26 @@ impl<'a> Parser<'a> {
                     if l_bp < min_bp {
                         break;
                     }
-                    let op = Arc::clone(op);
+                    let builtin = builtin_op_ref(op);
+                    let custom_op = if builtin.is_none() {
+                        Some(Arc::clone(op))
+                    } else {
+                        None
+                    };
                     self.advance();
                     let rhs = self.parse_expr(r_bp)?;
-                    self.led_scratch.push(led(LedKind::Binary { op, rhs }));
+                    if let Some((kind, static_op)) = builtin {
+                        LedKind::BuiltinBinary {
+                            op: static_op,
+                            kind,
+                            rhs,
+                        }
+                    } else {
+                        LedKind::Binary {
+                            op: custom_op.expect("non-builtin op cloned above"),
+                            rhs,
+                        }
+                    }
                 }
 
                 Some(Token::Range) if self.function_arg_depth == 0 => {
@@ -312,7 +331,7 @@ impl<'a> Parser<'a> {
                     }
                     self.advance();
                     let hi = self.parse_expr(RANGE_BP.1)?;
-                    self.led_scratch.push(led(LedKind::Range { hi }));
+                    LedKind::Range { hi }
                 }
 
                 Some(Token::ConversionOp) => {
@@ -321,12 +340,8 @@ impl<'a> Parser<'a> {
                     }
                     let lhs_has_unit = self.tokens_contain_unit(start, op_pos);
                     self.advance();
-                    // Whether the value converted so far could be a date (see `parse_conversion`).
-                    let lhs_may_be_date =
-                        self.ast.chain_may_be_date(head, &self.led_scratch[mark..]);
                     let convert = self.parse_conversion(lhs_has_unit, lhs_may_be_date)?;
-                    self.led_scratch
-                        .push(led(LedKind::Convert(Box::new(convert))));
+                    LedKind::Convert(Box::new(convert))
                 }
 
                 Some(Token::RelTimeOp(name)) => {
@@ -334,38 +349,41 @@ impl<'a> Parser<'a> {
                         break;
                     }
                     self.advance();
-                    let kind = match *name {
+                    match *name {
                         "ago" => LedKind::Ago,
                         "from_now" => LedKind::FromNow,
                         "until" => LedKind::Until {
-                            target: self.parse_expr(REL_TIME_BP)?,
+                            target: self.parse_expr(REL_TIME_BP + 1)?,
                         },
                         "before" => LedKind::Before {
                             date: if self.can_start_date_expr() {
-                                Some(self.parse_expr(REL_TIME_BP)?)
+                                Some(self.parse_expr(REL_TIME_BP + 1)?)
                             } else {
                                 None
                             },
                         },
-                        _ => LedKind::After(self.parse_after()?),
-                    };
-                    self.led_scratch.push(led(kind));
+                        _ => LedKind::After(Box::new(self.parse_after()?)),
+                    }
                 }
 
                 Some(Token::DotProperty(prop)) => {
                     self.advance();
-                    self.led_scratch
-                        .push(led(LedKind::Property((*prop).into())));
+                    LedKind::Property((*prop).into())
                 }
 
                 _ => break,
-            }
+            };
+            lhs_may_be_date = self.ast.may_yield_date(&kind, lhs_may_be_date);
+            self.led_scratch.push(kind);
+            self.led_span_scratch.push(op_span);
         }
 
         if self.led_scratch.len() == mark {
             return Ok(head);
         }
-        let ops = self.ast.push_leds(&mut self.led_scratch, mark);
+        let ops = self
+            .ast
+            .push_leds(&mut self.led_scratch, &mut self.led_span_scratch, mark);
         let span = self.span_from(start);
         Ok(self.ast.push(Kind::Chain { head, ops }, span))
     }
@@ -376,7 +394,9 @@ impl<'a> Parser<'a> {
     fn parse_after(&mut self) -> Result<After, Located> {
         let rhs_is_date = self.can_start_date_expr();
         let rhs = if rhs_is_date || self.can_start_operand() {
-            Some(self.parse_expr(REL_TIME_BP)?)
+            // Left-associative (`REL_TIME_BP + 1`) so `$100 after 10% tax after 20% off`
+            // evaluates as `($100 after 10% tax) after 20% off` = `$88`.
+            Some(self.parse_expr(REL_TIME_BP + 1)?)
         } else {
             None
         };
@@ -408,10 +428,7 @@ impl<'a> Parser<'a> {
             Token::Float(num) => Kind::Number(*num),
             Token::Ident(name) => Kind::Ident((*name).into()),
             Token::Unit(sym) => Kind::Unit(self.unit_registry.unit(sym).at(span)?),
-            Token::Date(d) => {
-                self.has_dates = true;
-                Kind::Date(Box::new(d.clone()))
-            }
+            Token::Date(d) => Kind::Date(d.clone()),
 
             // `in 3 hours`, `before 07-08-2026`, `until 2026-12-25`
             Token::ConversionOp => Kind::RelPrefix {
@@ -469,7 +486,8 @@ impl<'a> Parser<'a> {
                     .cloned()
                     .ok_or_else(|| AbacusError::UnexpectedToken("-".to_string()))
                     .at(span)?;
-                let operand = self.parse_expr(self.unary_bp("-"))?;
+                let bp = op.precedence.saturating_mul(2).saturating_add(2);
+                let operand = self.parse_expr(bp)?;
                 Kind::Prefix { op, operand }
             }
 
@@ -477,14 +495,16 @@ impl<'a> Parser<'a> {
             Token::BinaryOp("+") => return self.parse_expr(self.unary_bp("-")),
 
             Token::UnaryOp(name) => {
-                let operand = self.parse_expr(self.unary_bp(name))?;
                 let op = self
                     .token_registry
                     .unary_operators
                     .get(*name)
+                    .filter(|op| op.prefix)
                     .cloned()
                     .ok_or_else(|| AbacusError::UnexpectedToken((*name).to_string()))
                     .at(span)?;
+                let bp = op.precedence.saturating_mul(2).saturating_add(2);
+                let operand = self.parse_expr(bp)?;
                 Kind::Prefix { op, operand }
             }
 
@@ -629,13 +649,14 @@ impl<'a> Parser<'a> {
                     .at(at);
                 }
                 Token::UnaryOp(name) => {
-                    // Postfix operators (`!`) keep the operand; prefix ones start a new one.
+                    // Postfix operators (`!`, postfix `++`/`--`) keep the operand; prefix ones
+                    // start a new one.
                     prev_is_operand = prev_is_operand
                         && self
                             .token_registry
                             .unary_operators
                             .get(*name)
-                            .is_some_and(|op| !op.prefix);
+                            .is_some_and(|op| !op.prefix || op.alias == "++" || op.alias == "--");
                 }
                 Token::Function(_) | Token::Comma => prev_is_operand = false,
                 _ => prev_is_operand = true,
@@ -680,7 +701,9 @@ impl<'a> Parser<'a> {
         if is_pct_of {
             self.advance();
             self.advance();
-            return Ok(convert(Target::PercentOf(self.parse_expr(CONVERSION_BP)?)));
+            return Ok(convert(Target::PercentOf(
+                self.parse_expr(CONVERSION_BP + 1)?,
+            )));
         }
 
         // Targets that only make sense after a date are recognised from the tokens alone, when
@@ -703,8 +726,7 @@ impl<'a> Parser<'a> {
                 return Ok(convert(Target::BareHour(h)));
             }
             Some(Token::Date(d)) => {
-                let d = Box::new(d.clone());
-                self.has_dates = true;
+                let d = d.clone();
                 self.advance();
                 return Ok(convert(Target::Date(d)));
             }
@@ -725,7 +747,9 @@ impl<'a> Parser<'a> {
         }
 
         let target_start = self.pos;
-        let node = self.parse_expr(CONVERSION_BP)?;
+        // Left-associative (`CONVERSION_BP + 1`) so `10 m/s in 5 s in cm` evaluates as
+        // `(10 m/s in 5 s) in cm` = `5000 cm`.
+        let node = self.parse_expr(CONVERSION_BP + 1)?;
         let target = &self.tokens[target_start..self.pos];
         let has_magnitude = target.iter().enumerate().any(|(i, tok)| {
             matches!(tok, Token::Val(_))

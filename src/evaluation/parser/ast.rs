@@ -1,9 +1,9 @@
 //! Syntax tree produced by [`super::Parser`] and walked by [`super::eval::Evaluator`].
 //!
-//! Nodes live in one arena ([`Ast`]) and refer to each other by index, so building a tree
-//! costs a handful of amortised vector pushes rather than an allocation per node. Operator
-//! sequences at one precedence level are stored flat ([`Kind::Chain`]), so the tree's depth is
-//! bounded by the parser's recursion depth even for long inputs like `1 + 1 + … + 1`.
+//! Nodes live in a Structure-of-Arrays arena ([`Ast`]) and refer to each other by index, so
+//! building a tree costs a handful of amortised vector pushes rather than an allocation per node.
+//! Spans live in parallel `u32` arrays (`CompactSpan`, 8 B) so the hot `Kind` and `LedKind`
+//! arrays stay compact (24 B each) and cache-dense.
 
 use std::sync::Arc;
 
@@ -11,6 +11,7 @@ use crate::{
     AbacusError, BinaryOp, Date, FunctionOp, TimeZone, UnaryOp, Unit, Value,
     evaluation::tokenizer::{
         lexer::Lexed,
+        registry::binary::arithmetic::OpKind,
         tokens::{Span, Token},
     },
 };
@@ -18,6 +19,29 @@ use crate::{
 /// Index of a node in [`Ast::nodes`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct NodeId(u32);
+
+/// Compact 8-byte byte-range span stored in parallel SoA arrays (expressions exceeding 4 GiB
+/// saturate safely at `u32::MAX`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) struct CompactSpan {
+    start: u32,
+    end: u32,
+}
+
+impl CompactSpan {
+    #[inline]
+    pub(crate) fn from_span(span: Span) -> Self {
+        Self {
+            start: u32::try_from(span.start).unwrap_or(u32::MAX),
+            end: u32::try_from(span.end).unwrap_or(u32::MAX),
+        }
+    }
+
+    #[inline]
+    pub(crate) fn to_span(self) -> Span {
+        Span::new(self.start as usize, self.end as usize)
+    }
+}
 
 /// A contiguous range of [`Ast::leds`] or [`Ast::args`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -27,16 +51,20 @@ pub(crate) struct Slice {
 }
 
 impl Slice {
-    fn range(self) -> std::ops::Range<usize> {
+    #[inline]
+    pub(crate) fn range(self) -> std::ops::Range<usize> {
         self.start as usize..(self.start + self.len) as usize
     }
 }
 
-/// A parsed expression.
+/// A parsed expression stored in SoA layout: hot `nodes`/`leds` arrays are separated from
+/// error-only `node_spans`/`led_spans`.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Ast {
-    nodes: Vec<Node>,
-    leds: Vec<Led>,
+    nodes: Vec<Kind>,
+    node_spans: Vec<CompactSpan>,
+    leds: Vec<LedKind>,
+    led_spans: Vec<CompactSpan>,
     args: Vec<Arg>,
 }
 
@@ -46,15 +74,16 @@ pub(crate) struct Ast {
 #[derive(Default)]
 pub(crate) struct Buffers {
     pub ast: Ast,
-    pub leds: Vec<Led>,
+    pub leds: Vec<LedKind>,
+    pub led_spans: Vec<CompactSpan>,
     pub args: Vec<Arg>,
     /// Always empty; `'static` only so it can be stored (see [`Buffers::lexed`]).
     tokens: Vec<Token<'static>>,
     spans: Vec<Span>,
 }
 
-/// Buffers larger than this (in elements) are freed rather than kept.
-const MAX_SPARE_CAPACITY: usize = 4096;
+/// Total heap bytes across all pooled vectors above which buffers are freed instead of kept.
+const MAX_SPARE_BYTES: usize = 128 * 1024;
 
 thread_local! {
     static SPARE: std::cell::Cell<Buffers> = std::cell::Cell::new(Buffers::default());
@@ -66,23 +95,27 @@ impl Buffers {
         SPARE.try_with(std::cell::Cell::take).unwrap_or_default()
     }
 
+    fn total_bytes(&self) -> usize {
+        self.ast.nodes.capacity() * std::mem::size_of::<Kind>()
+            + self.ast.node_spans.capacity() * std::mem::size_of::<CompactSpan>()
+            + self.ast.leds.capacity() * std::mem::size_of::<LedKind>()
+            + self.ast.led_spans.capacity() * std::mem::size_of::<CompactSpan>()
+            + self.ast.args.capacity() * std::mem::size_of::<Arg>()
+            + self.leds.capacity() * std::mem::size_of::<LedKind>()
+            + self.led_spans.capacity() * std::mem::size_of::<CompactSpan>()
+            + self.args.capacity() * std::mem::size_of::<Arg>()
+            + self.tokens.capacity() * std::mem::size_of::<Token<'static>>()
+            + self.spans.capacity() * std::mem::size_of::<Span>()
+    }
+
     /// Empties the buffers and keeps them for the next [`Buffers::take`] on this thread.
     pub(crate) fn recycle(mut self) {
-        let fits = |len: usize| len <= MAX_SPARE_CAPACITY;
-        if !(fits(self.ast.nodes.capacity())
-            && fits(self.ast.leds.capacity())
-            && fits(self.ast.args.capacity())
-            && fits(self.leds.capacity())
-            && fits(self.args.capacity())
-            && fits(self.tokens.capacity())
-            && fits(self.spans.capacity()))
-        {
+        if self.total_bytes() > MAX_SPARE_BYTES {
             return;
         }
-        self.ast.nodes.clear();
-        self.ast.leds.clear();
-        self.ast.args.clear();
+        self.ast.clear();
         self.leds.clear();
+        self.led_spans.clear();
         self.args.clear();
         self.spans.clear();
         let _ = SPARE.try_with(|spare| spare.set(self));
@@ -107,40 +140,76 @@ impl Buffers {
 }
 
 impl Ast {
+    fn clear(&mut self) {
+        self.nodes.clear();
+        self.node_spans.clear();
+        self.leds.clear();
+        self.led_spans.clear();
+        self.args.clear();
+    }
+
     /// Makes room for an expression of `tokens` tokens (every node and operation consumes at
     /// least one token, so this avoids regrowing).
     pub(crate) fn reserve_for(&mut self, tokens: usize) {
         self.nodes.reserve(tokens);
-        self.leds.reserve(tokens / 2 + 1);
+        self.node_spans.reserve(tokens);
+        let led_cap = tokens / 2 + 1;
+        self.leds.reserve(led_cap);
+        self.led_spans.reserve(led_cap);
     }
 
     pub(crate) fn shrink_to_fit(&mut self) {
         self.nodes.shrink_to_fit();
+        self.node_spans.shrink_to_fit();
         self.leds.shrink_to_fit();
+        self.led_spans.shrink_to_fit();
         self.args.shrink_to_fit();
     }
 
-    pub(crate) fn node(&self, id: NodeId) -> &Node {
+    #[inline]
+    pub(crate) fn kind(&self, id: NodeId) -> &Kind {
         &self.nodes[id.0 as usize]
     }
 
-    pub(crate) fn leds(&self, slice: Slice) -> &[Led] {
+    #[inline]
+    pub(crate) fn span(&self, id: NodeId) -> Span {
+        self.node_spans[id.0 as usize].to_span()
+    }
+
+    #[inline]
+    pub(crate) fn leds(&self, slice: Slice) -> &[LedKind] {
         &self.leds[slice.range()]
     }
 
+    #[inline]
+    pub(crate) fn led_span(&self, slice: Slice, offset: usize) -> Span {
+        self.led_spans[slice.start as usize + offset].to_span()
+    }
+
+    #[inline]
     pub(crate) fn args(&self, slice: Slice) -> &[Arg] {
         &self.args[slice.range()]
     }
 
     pub(crate) fn push(&mut self, kind: Kind, span: Span) -> NodeId {
         let id = NodeId(u32::try_from(self.nodes.len()).expect("expression too large"));
-        self.nodes.push(Node { kind, span });
+        self.nodes.push(kind);
+        self.node_spans.push(CompactSpan::from_span(span));
         id
     }
 
-    /// Moves `scratch[mark..]` into the arena, returning where it now lives.
-    pub(crate) fn push_leds(&mut self, scratch: &mut Vec<Led>, mark: usize) -> Slice {
-        Self::move_into(&mut self.leds, scratch, mark)
+    /// Moves `scratch[mark..]` and `span_scratch[mark..]` into the arena.
+    pub(crate) fn push_leds(
+        &mut self,
+        scratch: &mut Vec<LedKind>,
+        span_scratch: &mut Vec<CompactSpan>,
+        mark: usize,
+    ) -> Slice {
+        debug_assert_eq!(scratch.len(), span_scratch.len());
+        let slice = Self::move_into(&mut self.leds, scratch, mark);
+        let span_slice = Self::move_into(&mut self.led_spans, span_scratch, mark);
+        debug_assert_eq!(slice, span_slice);
+        slice
     }
 
     /// Moves `scratch[mark..]` into the arena, returning where it now lives.
@@ -163,7 +232,7 @@ impl Ast {
     /// Whether `id` could evaluate to a date. Conservative: `false` only when it certainly
     /// doesn't (numbers, units, intervals, arithmetic on those).
     pub(crate) fn may_be_date(&self, id: NodeId) -> bool {
-        match &self.node(id).kind {
+        match self.kind(id) {
             Kind::Value(_)
             | Kind::Number(_)
             | Kind::Unit(_)
@@ -171,21 +240,18 @@ impl Ast {
             | Kind::PercentChange { .. } => false,
             Kind::Prefix { operand, .. } => self.may_be_date(*operand),
             Kind::Ident(_) | Kind::Date(_) | Kind::Call { .. } | Kind::RelPrefix { .. } => true,
-            Kind::Chain { head, ops } => self.chain_may_be_date(*head, self.leds(*ops)),
+            Kind::Chain { head, ops } => self.leds(*ops).iter().fold(self.may_be_date(*head), |d, l| {
+                self.may_yield_date(l, d)
+            }),
         }
     }
 
-    /// Whether `head` followed by `ops` could evaluate to a date.
-    pub(crate) fn chain_may_be_date(&self, head: NodeId, ops: &[Led]) -> bool {
-        ops.iter().fold(self.may_be_date(head), |date, led| {
-            self.may_yield_date(led, date)
-        })
-    }
-
     /// Whether applying `led` to a value that may be a date (`lhs`) may give a date.
-    fn may_yield_date(&self, led: &Led, lhs: bool) -> bool {
-        match &led.kind {
-            LedKind::Binary { rhs, .. } => lhs || self.may_be_date(*rhs),
+    pub(crate) fn may_yield_date(&self, led: &LedKind, lhs: bool) -> bool {
+        match led {
+            LedKind::BuiltinBinary { rhs, .. } | LedKind::Binary { rhs, .. } => {
+                lhs || self.may_be_date(*rhs)
+            }
             LedKind::Postfix(_) => lhs,
             LedKind::Convert(c) => match &c.target {
                 Target::Zone { .. } | Target::Expr { .. } => lhs,
@@ -201,13 +267,15 @@ impl Ast {
 
     /// The last percentage tag written in `id` (`15% tax` -> `tax`), in source order.
     pub(crate) fn last_percent_tag(&self, id: NodeId) -> Option<&'static str> {
-        match &self.node(id).kind {
+        match self.kind(id) {
             Kind::Chain { head, ops } => {
                 let mut tag = self.last_percent_tag(*head);
                 for led in self.leds(*ops) {
-                    match &led.kind {
+                    match led {
                         LedKind::PercentTag(t) => tag = Some(t),
-                        LedKind::Binary { rhs, .. } => tag = self.last_percent_tag(*rhs).or(tag),
+                        LedKind::BuiltinBinary { rhs, .. } | LedKind::Binary { rhs, .. } => {
+                            tag = self.last_percent_tag(*rhs).or(tag);
+                        }
                         LedKind::After(after) => {
                             let inner = after.rhs.and_then(|rhs| self.last_percent_tag(rhs));
                             tag = after.tag.map(|(t, _)| t).or(inner).or(tag);
@@ -221,13 +289,6 @@ impl Ast {
             _ => None,
         }
     }
-}
-
-/// A node of the syntax tree with the source span it was parsed from.
-#[derive(Debug, Clone)]
-pub(crate) struct Node {
-    pub kind: Kind,
-    pub span: Span,
 }
 
 #[derive(Debug, Clone)]
@@ -280,19 +341,19 @@ pub(crate) enum Arg {
 
 /// An infix or postfix operation applied to the value accumulated so far in a [`Kind::Chain`].
 #[derive(Debug, Clone)]
-pub(crate) struct Led {
-    pub kind: LedKind,
-    /// Span of the operator token (where errors from this operation point).
-    pub span: Span,
-}
-
-#[derive(Debug, Clone)]
 pub(crate) enum LedKind {
     /// `20% tip`: requires a percentage.
     PercentTag(&'static str),
     /// `5!`
     Postfix(Arc<UnaryOp>),
-    /// `a + b`
+    /// Built-in arithmetic operator (`+`, `-`, `*`, `/`, `per`, `%`, `^`), resolved once at parse
+    /// time so evaluation skips `op_kind` and avoids `Arc<BinaryOp>` refcount traffic.
+    BuiltinBinary {
+        op: &'static BinaryOp,
+        kind: OpKind,
+        rhs: NodeId,
+    },
+    /// Any other binary operator (`of`, `off`, `more than`, `less than`, custom ops).
     Binary { op: Arc<BinaryOp>, rhs: NodeId },
     /// `a..b` outside a function call: an interval.
     Range { hi: NodeId },
@@ -304,13 +365,16 @@ pub(crate) enum LedKind {
     FromNow,
     /// `3 days before [date]`
     Before { date: Option<NodeId> },
-    /// `3 days after [date]` or `$50 after 15% tax`.
-    After(After),
+    /// `3 days after [date]` or `$50 after 15% tax` (boxed to keep `LedKind` at 24 B).
+    After(Box<After>),
     /// `x until <date>`
     Until { target: NodeId },
     /// `.slope`
     Property(Box<str>),
 }
+
+const _: () = assert!(std::mem::size_of::<Kind>() <= 24);
+const _: () = assert!(std::mem::size_of::<LedKind>() <= 24);
 
 /// Operands of `after`, which is either date arithmetic or a percentage increase depending on
 /// the left-hand side (decided when evaluated).
@@ -389,8 +453,27 @@ impl UnitsNote {
 }
 
 impl Located {
+    #[cold]
+    #[inline(never)]
     pub(crate) fn new(error: AbacusError, span: Option<Span>, note: Option<UnitsNote>) -> Self {
         Self(Box::new(LocatedError { error, span, note }))
+    }
+
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn from_error_at(error: AbacusError, span: Span) -> Self {
+        Self(Box::new(LocatedError {
+            error,
+            span: Some(span),
+            note: None,
+        }))
+    }
+
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn attach_span(mut self, span: Span) -> Self {
+        self.0.span.get_or_insert(span);
+        self
     }
 
     pub(crate) fn into_inner(self) -> LocatedError {
@@ -406,6 +489,8 @@ impl std::ops::Deref for Located {
 }
 
 impl From<AbacusError> for Located {
+    #[cold]
+    #[inline(never)]
     fn from(error: AbacusError) -> Self {
         Self::new(error, None, None)
     }
@@ -417,18 +502,21 @@ pub(crate) trait At<T> {
 }
 
 impl<T> At<T> for Result<T, AbacusError> {
-    #[inline]
+    #[inline(always)]
     fn at(self, span: Span) -> Result<T, Located> {
-        self.map_err(|error| Located::new(error, Some(span), None))
+        match self {
+            Ok(v) => Ok(v),
+            Err(error) => Err(Located::from_error_at(error, span)),
+        }
     }
 }
 
 impl<T> At<T> for Result<T, Located> {
-    #[inline]
+    #[inline(always)]
     fn at(self, span: Span) -> Result<T, Located> {
-        self.map_err(|mut located| {
-            located.0.span.get_or_insert(span);
-            located
-        })
+        match self {
+            Ok(v) => Ok(v),
+            Err(located) => Err(located.attach_span(span)),
+        }
     }
 }

@@ -52,7 +52,7 @@ pub use units::{
     eval_result::EvalResult,
     hash::Hash,
     interval::{Interval, IntervalStyle},
-    unit::{Sym, SymList, Unit, UnitExpr},
+    unit::{Sym, SymList, Unit, UnitExpr, UnitStyle},
     value::Value,
 };
 
@@ -85,7 +85,14 @@ pub enum Notation {
     Engineering,
 }
 
-use crate::evaluation::parser::config::EvalConfig;
+use crate::evaluation::parser::config::EvalSettings;
+use std::borrow::Cow;
+
+fn empty_variables() -> Arc<HashMap<String, EvalResult>> {
+    static EMPTY: std::sync::OnceLock<Arc<HashMap<String, EvalResult>>> =
+        std::sync::OnceLock::new();
+    Arc::clone(EMPTY.get_or_init(|| Arc::new(HashMap::new())))
+}
 
 /// A configured evaluation engine: unit and operator registries, variables and settings.
 ///
@@ -115,6 +122,7 @@ pub struct Abacus {
     strict_dimensions: bool,
     decimal_places: Option<usize>,
     interval_style: Option<IntervalStyle>,
+    unit_style: UnitStyle,
     notation: Notation,
     default_timezone: Option<TimeZone>,
     weekend: WeekendDays,
@@ -125,20 +133,24 @@ pub struct Abacus {
     live_rates: bool,
     currency_cache_path: Option<std::path::PathBuf>,
     unit_display_overrides: HashMap<String, String>,
-    variables: HashMap<String, EvalResult>,
+    /// Shared copy-on-write variable map so warm `Abacus::standard()` performs zero allocations.
+    variables: Arc<HashMap<String, EvalResult>>,
     anchor_date: Option<Date>,
     /// Identifies this engine to the expressions it compiles (see [`Expr`]).
     engine_id: u64,
-    /// Bumped whenever something that affects how expressions are read changes (units,
-    /// operators, variable names, settings), so stale compiled expressions are re-read.
-    generation: u64,
+    /// Bumped whenever something that affects lexing or parsing changes (units, operators,
+    /// input settings), so stale compiled expressions are re-parsed.
+    parse_generation: u64,
+    /// Bumped only when the *set* of variable names changes (insert new key, remove, clear,
+    /// reset), so value updates skip scanning `variable_lookups` in `eval_compiled`.
+    var_set_generation: u64,
 }
 
 /// Source of [`Abacus::engine_id`]s.
 static NEXT_ENGINE_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
-/// Generates `with_*` / `set_*` / getter triples for plain `Copy` settings.
-macro_rules! settings {
+/// Generates `with_*` / `set_*` / getter triples for plain `Copy` settings that affect parsing.
+macro_rules! parse_settings {
     ($( $(#[$doc:meta])* $field:ident: $ty:ty => $with:ident, $set:ident; )*) => {
         $(
             $(#[$doc])*
@@ -165,7 +177,34 @@ macro_rules! settings {
     };
 }
 
-/// Generates `with_*` / `set_*` / getter triples for optional `Copy` settings.
+/// Generates `with_*` / `set_*` / getter triples for `Copy` eval/output settings that do not
+/// affect how expressions are lexed or parsed (compiled [`Expr`]s remain valid).
+macro_rules! eval_settings {
+    ($( $(#[$doc:meta])* $field:ident: $ty:ty => $with:ident, $set:ident; )*) => {
+        $(
+            $(#[$doc])*
+            #[must_use]
+            pub fn $with(mut self, value: $ty) -> Self {
+                self.$field = value;
+                self
+            }
+
+            $(#[$doc])*
+            pub fn $set(&mut self, value: $ty) -> &mut Self {
+                self.$field = value;
+                self
+            }
+
+            $(#[$doc])*
+            #[must_use]
+            pub fn $field(&self) -> $ty {
+                self.$field
+            }
+        )*
+    };
+}
+
+/// Generates `with_*` / `set_*` / getter triples for optional `Copy` output settings.
 macro_rules! optional_settings {
     ($( $(#[$doc:meta])* $field:ident: $ty:ty => $with:ident, $set:ident; )*) => {
         $(
@@ -173,14 +212,12 @@ macro_rules! optional_settings {
             #[must_use]
             pub fn $with(mut self, value: impl Into<Option<$ty>>) -> Self {
                 self.$field = value.into();
-                self.changed();
                 self
             }
 
             $(#[$doc])*
             pub fn $set(&mut self, value: impl Into<Option<$ty>>) -> &mut Self {
                 self.$field = value.into();
-                self.changed();
                 self
             }
 
@@ -227,6 +264,7 @@ impl Abacus {
             strict_dimensions: false,
             decimal_places: None,
             interval_style: None,
+            unit_style: UnitStyle::default(),
             notation: Notation::default(),
             default_timezone: None,
             weekend: WeekendDays::default(),
@@ -239,22 +277,26 @@ impl Abacus {
             // is configured. Live-rate methods fall back to `default_currency_cache_path()`.
             currency_cache_path: None,
             unit_display_overrides: HashMap::new(),
-            variables: HashMap::new(),
+            variables: empty_variables(),
             anchor_date: None,
             engine_id: NEXT_ENGINE_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
-            generation: 0,
+            parse_generation: 0,
+            var_set_generation: 0,
         }
     }
 
     /// Records a change that may affect how expressions are read (see [`Expr`]).
     fn changed(&mut self) {
-        self.generation = self.generation.wrapping_add(1);
+        self.parse_generation = self.parse_generation.wrapping_add(1);
     }
 
-    /// Defines or updates a variable. Compiled expressions track the variable names they
-    /// depend on, so this doesn't invalidate them.
+    /// Defines or updates a variable. Updating an existing variable's value never bumps
+    /// `var_set_generation`, so compiled expressions skip re-checking `variable_lookups`.
     fn insert_variable(&mut self, name: String, value: EvalResult) {
-        self.variables.insert(name, value);
+        let map = Arc::make_mut(&mut self.variables);
+        if map.insert(name, value).is_none() {
+            self.var_set_generation = self.var_set_generation.wrapping_add(1);
+        }
     }
 
     /// An engine with the standard units, operators and mathematical constants (`pi`, `e`, `tau`, `phi`).
@@ -273,7 +315,8 @@ impl Abacus {
     #[must_use]
     pub fn standard() -> Self {
         let mut abacus = Self::from_registry(UnitRegistry::standard(), TokenRegistry::standard());
-        abacus.variables = Self::standard_variables();
+        abacus.variables =
+            crate::evaluation::tokenizer::registry::constants::shared_standard_variables();
         abacus
     }
 
@@ -305,9 +348,16 @@ impl Abacus {
 
     // Settings
 
-    settings! {
+    parse_settings! {
         /// Output date format. `MMDDYYYY` also reads ambiguous `NN-NN-YYYY` input month-first.
         date_format: DateFormat => with_date_format, set_date_format;
+        /// Allow implicit multiplication (`2(3)`, `2 pi`).
+        implicit_multiplication: bool => with_implicit_multiplication, set_implicit_multiplication;
+        /// Recognise scale words (`million`, `dozen`, ...) as multipliers.
+        number_scales: bool => with_number_scales, set_number_scales;
+    }
+
+    eval_settings! {
         /// Round results to the fewest significant figures among the input's numeric literals.
         follow_significant_figures: bool => with_follow_significant_figures, set_follow_significant_figures;
         /// Reduce composite results to derived SI units (`N*m` → `J`).
@@ -319,12 +369,11 @@ impl Abacus {
         strict_dimensions: bool => with_strict_dimensions, set_strict_dimensions;
         /// Number notation used by [`Abacus::format_result`] and [`Abacus::eval_to_string`].
         notation: Notation => with_notation, set_notation;
+        /// Unit display style (`mixed`, `fractional`, `exponents`) used by [`Abacus::format_result`]
+        /// and [`Abacus::eval_to_string`].
+        unit_style: UnitStyle => with_unit_style, set_unit_style;
         /// Days treated as the weekend in business-day calculations.
         weekend: WeekendDays => with_weekend, set_weekend;
-        /// Allow implicit multiplication (`2(3)`, `2 pi`).
-        implicit_multiplication: bool => with_implicit_multiplication, set_implicit_multiplication;
-        /// Recognise scale words (`million`, `dozen`, ...) as multipliers.
-        number_scales: bool => with_number_scales, set_number_scales;
         /// Report `+`/`-` results that are pure floating-point cancellation noise as 0
         /// (`0.1 + 0.2 - 0.3` = 0, on by default). Turn off for exact IEEE results
         /// (`1.0000000000000002 - 1` = 2.220446049250313e-16). `Value`'s own `+`/`-` never snap.
@@ -724,17 +773,26 @@ impl Abacus {
 
     /// Removes a variable, returning its value.
     pub fn remove_variable(&mut self, name: &str) -> Option<EvalResult> {
-        self.variables.remove(name)
+        let removed = Arc::make_mut(&mut self.variables).remove(name);
+        if removed.is_some() {
+            self.var_set_generation = self.var_set_generation.wrapping_add(1);
+        }
+        removed
     }
 
     /// Removes all variables, including the standard constants.
     pub fn clear_variables(&mut self) {
-        self.variables.clear();
+        if !self.variables.is_empty() {
+            self.variables = empty_variables();
+            self.var_set_generation = self.var_set_generation.wrapping_add(1);
+        }
     }
 
     /// Replaces all variables with the standard constants (`pi`, `e`, `tau`, `phi`).
     pub fn reset_standard_variables(&mut self) {
-        self.variables = Self::standard_variables();
+        self.variables =
+            crate::evaluation::tokenizer::registry::constants::shared_standard_variables();
+        self.var_set_generation = self.var_set_generation.wrapping_add(1);
     }
 
     /// The standard speed display overrides (`"mi/h"` -> `"mph"`, `"km/h"` -> `"kmph"`).
@@ -785,7 +843,9 @@ impl Abacus {
 
     /// Enables common speed overrides (`"mi/h"` -> `"mph"`, `"km/h"` -> `"kmph"`).
     pub fn enable_common_speed_overrides(&mut self) {
-        self.set_unit_display_overrides(Self::standard_unit_display_overrides());
+        crate::units::speed_overrides::insert_standard_speed_overrides(
+            &mut self.unit_display_overrides,
+        );
     }
 
     /// Removes a unit display override.
@@ -853,6 +913,12 @@ impl Abacus {
             .map_err(|located| located.into_inner().error)
     }
 
+    /// [`Abacus::eval_unformatted`], returning a [`Diagnostic`] with span and note on error.
+    pub fn eval_unformatted_detailed(&self, expr: &str) -> Result<EvalResult, Diagnostic> {
+        self.eval_located(expr)
+            .map_err(|located| diagnostic(located, expr))
+    }
+
     /// Evaluates an expression, reporting where in it an error occurred.
     ///
     /// ```rust
@@ -866,9 +932,7 @@ impl Abacus {
     /// # }
     /// ```
     pub fn eval_detailed(&self, expr: &str) -> Result<EvalResult, Diagnostic> {
-        let res = self
-            .eval_located(expr)
-            .map_err(|located| diagnostic(located, expr))?;
+        let res = self.eval_unformatted_detailed(expr)?;
         Ok(self.apply_output_settings(res, expr))
     }
 
@@ -881,7 +945,7 @@ impl Abacus {
             &self.units,
             Some(&self.variables),
             expr,
-            EvalConfig::from(self),
+            EvalSettings::from(self),
         )?;
         Ok(self.finish_date(res))
     }
@@ -920,17 +984,17 @@ impl Abacus {
     /// variable's value never requires re-reading the source; [`Abacus::eval_compiled`] only
     /// re-reads it when the engine has changed in a way that could read it differently (a
     /// variable now shadows, or no longer shadows, a unit name the expression uses; or units,
-    /// operators or input settings changed), or when it contains date literals (which depend
-    /// on the current date). The result is always the same as [`Abacus::eval`] would give.
+    /// operators or input settings changed), or when it contains clock-dependent date literals
+    /// (`today`, `now`, `3pm`). The result is always the same as [`Abacus::eval`] would give.
     pub fn compile(&self, expr: &str) -> Result<Expr, Diagnostic> {
-        let config = EvalConfig::from(self);
+        let config = EvalSettings::from(self);
         let lazy_now = std::cell::OnceCell::new();
         let compiled = crate::evaluation::parser::compile(
             &self.tokens,
             &self.units,
             Some(&self.variables),
             expr,
-            &config,
+            config,
             &lazy_now,
             true,
         )
@@ -939,7 +1003,8 @@ impl Abacus {
             source: expr.into(),
             compiled: Arc::new(compiled),
             engine_id: self.engine_id,
-            generation: self.generation,
+            parse_generation: self.parse_generation,
+            var_set_generation: self.var_set_generation,
         })
     }
 
@@ -953,28 +1018,24 @@ impl Abacus {
     /// [`Abacus::eval_compiled`] without output settings (see [`Abacus::eval_unformatted`]).
     pub fn eval_compiled_unformatted(&self, expr: &Expr) -> Result<EvalResult, AbacusError> {
         if expr.engine_id != self.engine_id
-            || expr.generation != self.generation
-            || expr.compiled.has_dates
-            || expr
-                .compiled
-                .variable_lookups
-                .iter()
-                .any(|(name, was)| self.variables.contains_key(&**name) != *was)
+            || expr.parse_generation != self.parse_generation
+            || expr.compiled.depends_on_clock
+            || (expr.var_set_generation != self.var_set_generation
+                && expr
+                    .compiled
+                    .variable_lookups
+                    .iter()
+                    .any(|(name, was)| self.variables.contains_key(&**name) != *was))
         {
             return self.eval_unformatted(&expr.source);
         }
-        let mut config = EvalConfig::from(self);
-        if config.anchor_date.is_some() {
-            config.anchor_date = Some(Date::reference_now(
-                config.anchor_date.as_ref(),
-                config.default_timezone.as_ref(),
-            ));
-        }
+        let config = EvalSettings::from(self);
         let res = crate::evaluation::parser::run(
             &expr.compiled,
             &self.units,
             Some(&self.variables),
-            &config,
+            config,
+            None,
         )
         .map_err(|located| located.into_inner().error)?;
         Ok(self.finish_date(res))
@@ -1075,29 +1136,37 @@ impl Abacus {
     }
 
     /// Formats a result with the engine's display settings: decimal places, significant
-    /// figures, notation, interval style and display overrides.
+    /// figures, notation, unit style, interval style and display overrides.
     ///
-    /// `EvalResult`'s own `Display` cannot see engine settings, so [`Notation`] only takes
-    /// effect here (and in [`Abacus::eval_to_string`]).
+    /// `EvalResult`'s own `Display` cannot see engine settings, so [`Notation`] and
+    /// [`UnitStyle`] only take effect here (and in [`Abacus::eval_to_string`]).
     #[must_use]
     pub fn format_result(&self, res: &EvalResult) -> String {
-        let mut res = res.clone();
-        if let Some(style) = self.interval_style {
-            res = res.with_interval_style(style);
-        }
-        if !self.unit_display_overrides.is_empty() {
-            res = res.with_display_override(&self.unit_display_overrides);
-        }
+        let needs_clone = (self.interval_style.is_some() && matches!(res, EvalResult::Interval(_)))
+            || !self.unit_display_overrides.is_empty();
+        let res: Cow<'_, EvalResult> = if needs_clone {
+            let mut owned = res.clone();
+            if let Some(style) = self.interval_style {
+                owned = owned.with_interval_style(style);
+            }
+            if !self.unit_display_overrides.is_empty() {
+                owned = owned.with_display_override(&self.unit_display_overrides);
+            }
+            Cow::Owned(owned)
+        } else {
+            Cow::Borrowed(res)
+        };
+        let unit_style = self.unit_style;
         match self.notation {
-            Notation::Scientific => res.to_display_scientific(),
-            Notation::Engineering => res.to_display_engineering(),
+            Notation::Scientific => res.to_display_scientific_styled(unit_style),
+            Notation::Engineering => res.to_display_engineering_styled(unit_style),
             Notation::Standard => {
                 if let Some(decimals) = self.decimal_places {
-                    res.to_display_with_decimals(decimals)
+                    res.to_display_with_decimals_styled(decimals, unit_style)
                 } else if let Some(sig_figs) = self.significant_figures {
-                    res.to_display_with_sig_figs(sig_figs)
+                    res.to_display_with_sig_figs_styled(sig_figs, unit_style)
                 } else {
-                    res.to_display()
+                    res.to_display_styled(unit_style)
                 }
             }
         }
@@ -1162,7 +1231,8 @@ pub struct Expr {
     source: Box<str>,
     compiled: Arc<crate::evaluation::parser::Compiled>,
     engine_id: u64,
-    generation: u64,
+    parse_generation: u64,
+    var_set_generation: u64,
 }
 
 impl Expr {
@@ -1444,13 +1514,20 @@ mod tests {
     #[test]
     #[cfg(feature = "units")]
     fn denominator_only_units_are_kept() {
-        assert_eq!(crate::eval("2 / 1 km").unwrap().to_display(), "2 1/km");
+        assert_eq!(crate::eval("2 / 1 km").unwrap().to_display(), "2 km^-1");
         assert_eq!(
             crate::eval("1 / 5 s to 1/s").unwrap().to_display(),
-            "0.2 1/s"
+            "0.2 s^-1"
         );
         assert_eq!(
             crate::eval("1 / (1 km * 1 m)").unwrap().to_display(),
+            "1000 km^-2"
+        );
+        let frac = Abacus::standard().with_unit_style(UnitStyle::Fractional);
+        assert_eq!(frac.eval_to_string("2 / 1 km").unwrap(), "2 1/km");
+        assert_eq!(frac.eval_to_string("1 / 5 s to 1/s").unwrap(), "0.2 1/s");
+        assert_eq!(
+            frac.eval_to_string("1 / (1 km * 1 m)").unwrap(),
             "1000 1/km^2"
         );
     }
@@ -1521,6 +1598,6 @@ mod tests {
         let product = abacus.eval_mut("x * x * 3 m").unwrap().to_display();
         assert_eq!(power, "0.075 km^3");
         assert_eq!(power, product);
-        assert_eq!(abacus.eval_mut("x^-1").unwrap().to_display(), "0.2 1/km");
+        assert_eq!(abacus.eval_mut("x^-1").unwrap().to_display(), "0.2 km^-1");
     }
 }
