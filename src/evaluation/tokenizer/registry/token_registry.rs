@@ -27,12 +27,15 @@ use crate::evaluation::tokenizer::registry::function::{
 /// methods, which keep the lexer's operator index up to date.
 #[derive(Debug, Default)]
 pub struct TokenRegistry {
-    // Looked up for every operator token, so these use the fast Fx hasher.
-    pub(crate) binary_operators: FxHashMap<String, Arc<BinaryOp>>,
-    pub(crate) unary_operators: FxHashMap<String, Arc<UnaryOp>>,
-    pub(crate) function_operators: FxHashMap<String, Arc<FunctionOp>>,
-    /// Lexer index over all patterns, built on first use and reset by the `register_*` methods.
-    index: std::sync::OnceLock<OperatorIndex>,
+    // Looked up for every operator token, so these use the fast Fx hasher. The standard
+    // tables are built once and shared by every [`TokenRegistry::standard`]; the `register_*`
+    // and `remove_*` methods copy them first (copy-on-write).
+    pub(crate) binary_operators: Arc<FxHashMap<String, Arc<BinaryOp>>>,
+    pub(crate) unary_operators: Arc<FxHashMap<String, Arc<UnaryOp>>>,
+    pub(crate) function_operators: Arc<FxHashMap<String, Arc<FunctionOp>>>,
+    /// Lexer index over all patterns, built on first use (shared, for the standard tables) and
+    /// reset by the `register_*` and `remove_*` methods.
+    index: std::sync::OnceLock<Arc<OperatorIndex>>,
 }
 
 /// Operator patterns grouped by first character, longest pattern first.
@@ -43,6 +46,9 @@ pub struct OperatorIndex {
     symbolic_by_first_char: FxHashMap<char, Vec<(Box<str>, MatchedOpKind)>>,
     /// Plain-word patterns (see [`is_word_pattern`]) mapped to their kinds in tie-break order.
     words: FxHashMap<Box<str>, Vec<MatchedOpKind>>,
+    /// Bit `b` is set when some pattern starts with the ASCII byte `b`, so the lexer can skip
+    /// both lookups for the many characters (digits, most letters) that start none.
+    ascii_starts: u128,
 }
 
 /// Characters that continue an identifier for operator word-boundary purposes.
@@ -72,6 +78,13 @@ impl OperatorIndex {
             .map_or(&[], Vec::as_slice)
     }
 
+    /// Whether some pattern may start with `c` (always true for non-ASCII `c`).
+    #[inline]
+    #[must_use]
+    pub(crate) fn may_start_with(&self, c: char) -> bool {
+        !c.is_ascii() || self.ascii_starts & (1u128 << (c as u32)) != 0
+    }
+
     /// Kinds registered for the plain-word pattern `word`, in tie-break order.
     #[must_use]
     pub(crate) fn word_kinds(&self, word: &str) -> &[MatchedOpKind] {
@@ -95,9 +108,26 @@ impl TokenRegistry {
         Self::default()
     }
 
+    /// The built-in operators and functions. Cheap: every standard registry shares one copy
+    /// of the tables (and of the lexer's index over them) until it is changed.
     #[must_use]
-    #[allow(unused_mut)]
     pub fn standard() -> Self {
+        static STANDARD: std::sync::OnceLock<TokenRegistry> = std::sync::OnceLock::new();
+        let shared = STANDARD.get_or_init(|| {
+            let registry = Self::build_standard();
+            registry.operator_index();
+            registry
+        });
+        Self {
+            binary_operators: Arc::clone(&shared.binary_operators),
+            unary_operators: Arc::clone(&shared.unary_operators),
+            function_operators: Arc::clone(&shared.function_operators),
+            index: shared.index.clone(),
+        }
+    }
+
+    #[allow(unused_mut)]
+    fn build_standard() -> Self {
         let mut unary: Vec<UnaryOp> = Vec::new();
         unary.append(&mut register_general());
 
@@ -130,18 +160,24 @@ impl TokenRegistry {
             index: std::sync::OnceLock::new(),
             // Shared built-in instances: their identity is how built-ins are recognised
             // (see `arithmetic::standard_binary_ops`).
-            binary_operators: standard_binary_ops()
-                .iter()
-                .map(|(op, _)| (op.alias.to_string(), Arc::clone(op)))
-                .collect(),
-            unary_operators: unary
-                .into_iter()
-                .map(|op| (op.alias.to_string(), Arc::new(op)))
-                .collect(),
-            function_operators: functions
-                .into_iter()
-                .map(|op| (op.name.to_string(), Arc::new(op)))
-                .collect(),
+            binary_operators: Arc::new(
+                standard_binary_ops()
+                    .iter()
+                    .map(|(op, _)| (op.alias.to_string(), Arc::clone(op)))
+                    .collect(),
+            ),
+            unary_operators: Arc::new(
+                unary
+                    .into_iter()
+                    .map(|op| (op.alias.to_string(), Arc::new(op)))
+                    .collect(),
+            ),
+            function_operators: Arc::new(
+                functions
+                    .into_iter()
+                    .map(|op| (op.name.to_string(), Arc::new(op)))
+                    .collect(),
+            ),
         }
     }
 
@@ -149,23 +185,21 @@ impl TokenRegistry {
     /// operator's own `alias` field is rewritten to match the key it was registered under.
     pub fn register_binary_operator(&mut self, alias: &str, mut op: BinaryOp) {
         op.alias = static_alias(alias, op.alias);
-        self.binary_operators
-            .insert(alias.to_string(), Arc::new(op));
+        Arc::make_mut(&mut self.binary_operators).insert(alias.to_string(), Arc::new(op));
         self.invalidate_index();
     }
 
     /// Registers a unary operator under `alias` (see [`Self::register_binary_operator`]).
     pub fn register_unary_operator(&mut self, alias: &str, mut op: UnaryOp) {
         op.alias = static_alias(alias, op.alias);
-        self.unary_operators.insert(alias.to_string(), Arc::new(op));
+        Arc::make_mut(&mut self.unary_operators).insert(alias.to_string(), Arc::new(op));
         self.invalidate_index();
     }
 
     /// Registers a function under `alias` (see [`Self::register_binary_operator`]).
     pub fn register_function_operator(&mut self, alias: &str, mut op: FunctionOp) {
         op.name = static_alias(alias, op.name);
-        self.function_operators
-            .insert(alias.to_string(), Arc::new(op));
+        Arc::make_mut(&mut self.function_operators).insert(alias.to_string(), Arc::new(op));
         self.invalidate_index();
     }
 
@@ -175,7 +209,7 @@ impl TokenRegistry {
 
     /// The lexer's operator index, built on first use.
     pub(crate) fn operator_index(&self) -> &OperatorIndex {
-        self.index.get_or_init(|| self.build_index())
+        self.index.get_or_init(|| Arc::new(self.build_index()))
     }
 
     /// The binary operator registered under `alias`.
@@ -199,19 +233,19 @@ impl TokenRegistry {
     /// Removes the binary operator registered under `alias`.
     pub fn remove_binary_operator(&mut self, alias: &str) -> Option<Arc<BinaryOp>> {
         self.invalidate_index();
-        self.binary_operators.remove(alias)
+        Arc::make_mut(&mut self.binary_operators).remove(alias)
     }
 
     /// Removes the unary operator registered under `alias`.
     pub fn remove_unary_operator(&mut self, alias: &str) -> Option<Arc<UnaryOp>> {
         self.invalidate_index();
-        self.unary_operators.remove(alias)
+        Arc::make_mut(&mut self.unary_operators).remove(alias)
     }
 
     /// Removes the function registered under `name`.
     pub fn remove_function(&mut self, name: &str) -> Option<Arc<FunctionOp>> {
         self.invalidate_index();
-        self.function_operators.remove(name)
+        Arc::make_mut(&mut self.function_operators).remove(name)
     }
 
     /// Names of all registered functions, in no particular order.
@@ -279,9 +313,14 @@ impl TokenRegistry {
                 }
             }
         }
+        let ascii_starts = map
+            .keys()
+            .filter(|c| c.is_ascii())
+            .fold(0u128, |bits, &c| bits | 1u128 << (c as u32));
         OperatorIndex {
             symbolic_by_first_char,
             words,
+            ascii_starts,
         }
     }
 }
@@ -299,6 +338,33 @@ impl MatchedOpKind {
             Self::Binary(_) => 0,
             Self::Unary(_) => 1,
             Self::Func(_) => 2,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn standard_registries_share_tables_until_changed() {
+        let mut changed = TokenRegistry::standard();
+        let untouched = TokenRegistry::standard();
+        assert!(Arc::ptr_eq(&changed.function_operators, &untouched.function_operators));
+        assert!(std::ptr::eq(changed.operator_index(), untouched.operator_index()));
+
+        let sin = changed.remove_function("sin").expect("sin is built in");
+        changed.register_function_operator("sine", (*sin).clone());
+        assert!(changed.function("sin").is_none());
+        assert!(changed.operator_index().word_kinds("sin").is_empty());
+        assert!(!changed.operator_index().word_kinds("sine").is_empty());
+
+        // Neither the other registry nor new ones see the change.
+        for other in [untouched, TokenRegistry::standard()] {
+            assert!(other.function("sin").is_some());
+            assert!(other.function("sine").is_none());
+            assert!(!other.operator_index().word_kinds("sin").is_empty());
+            assert!(other.operator_index().word_kinds("sine").is_empty());
         }
     }
 }

@@ -26,6 +26,9 @@ const PRIORITY_DERIVED_SYMBOLS: [&str; 15] = [
 /// Maximum number of generated `base^exp` units kept in the lookup cache.
 const MAX_CACHED_EXPONENT_UNITS: usize = 4_096;
 
+/// [`PRIORITY_DERIVED_SYMBOLS`] that are registered, with their dimensions.
+type PriorityUnits = Vec<(Dimensions, Arc<Unit>)>;
+
 /// Unit lookups happen several times per token, so the internal maps use the fast Fx hasher.
 type UnitMap = FxHashMap<String, Arc<Unit>>;
 
@@ -46,7 +49,8 @@ fn standard_unit_map() -> &'static Arc<UnitMap> {
 pub struct UnitRegistry {
     units: Arc<UnitMap>,
     cache: RwLock<FxHashMap<String, Arc<Unit>>>,
-    priority_derived_units: Vec<(Dimensions, Arc<Unit>)>,
+    /// Shared, like `units`, until changed.
+    priority_derived_units: Arc<PriorityUnits>,
     max_exponent: f64,
 }
 
@@ -62,18 +66,23 @@ impl UnitRegistry {
         Self {
             units: Arc::new(UnitMap::default()),
             cache: RwLock::new(FxHashMap::default()),
-            priority_derived_units: Vec::new(),
+            priority_derived_units: Arc::default(),
             max_exponent: 1_000.0,
         }
     }
 
     #[must_use]
     pub fn standard() -> Self {
+        static PRIORITY: std::sync::OnceLock<Arc<PriorityUnits>> = std::sync::OnceLock::new();
         let units = Arc::clone(standard_unit_map());
-        let priority_derived_units = PRIORITY_DERIVED_SYMBOLS
-            .iter()
-            .filter_map(|&s| units.get(s).map(|u| (u.dimensions, Arc::clone(u))))
-            .collect();
+        let priority_derived_units = Arc::clone(PRIORITY.get_or_init(|| {
+            Arc::new(
+                PRIORITY_DERIVED_SYMBOLS
+                    .iter()
+                    .filter_map(|&s| units.get(s).map(|u| (u.dimensions, Arc::clone(u))))
+                    .collect(),
+            )
+        }));
         Self {
             units,
             cache: RwLock::new(FxHashMap::default()),
@@ -209,9 +218,10 @@ impl UnitRegistry {
                 .iter()
                 .position(|(_, u)| u.display.is_single(&key))
             {
-                self.priority_derived_units[pos] = (unit.dimensions, Arc::clone(&unit));
+                Arc::make_mut(&mut self.priority_derived_units)[pos] =
+                    (unit.dimensions, Arc::clone(&unit));
             } else {
-                self.priority_derived_units
+                Arc::make_mut(&mut self.priority_derived_units)
                     .push((unit.dimensions, Arc::clone(&unit)));
             }
         }
@@ -250,7 +260,7 @@ impl UnitRegistry {
             ));
         } else {
             Arc::make_mut(&mut self.units).retain(|_, u| u.dimensions != Dimensions::CURRENCY);
-            self.priority_derived_units
+            Arc::make_mut(&mut self.priority_derived_units)
                 .retain(|(dims, _)| *dims != Dimensions::CURRENCY);
         }
         self.clear_cache();

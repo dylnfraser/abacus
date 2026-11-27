@@ -432,11 +432,15 @@ fn denoised(v: f64) -> f64 {
     if sig_digits < 16 {
         return v;
     }
+    // The decimal exponent is the same for every candidate, so find it once.
+    #[allow(clippy::cast_possible_truncation)]
+    let magnitude = v.abs().log10().floor() as i32;
     for precision in 0..NOISE_MAX_DIGITS {
         // Cheap arithmetic screen: if a `precision + 1` digit decimal is within 2 ulps of `v`,
         // `v * 10^k` is within a few ulps of an integer, so rounding arithmetically lands within
         // a few ulps of `v` too. Candidates far outside that can't pass the exact check below.
-        let approx = round_f64_sig_figs(v, precision + 1);
+        #[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)]
+        let approx = round_to_decimal_exponent(v, precision as i32 - magnitude);
         if !approx.is_finite() || ulp_distance(approx, v) > NOISE_SCREEN_ULPS {
             continue;
         }
@@ -539,6 +543,26 @@ pub(crate) fn snap_float_noise(value: f64) -> f64 {
         snapped
     } else {
         value
+    }
+}
+
+/// `val` rounded to a multiple of `10^-k`, using exact powers of ten where possible
+/// (`10^0` to `10^22` are exact in an f64) and falling back to [`f64::powi`] otherwise.
+fn round_to_decimal_exponent(val: f64, k: i32) -> f64 {
+    const EXACT: [f64; 23] = [
+        1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15, 1e16,
+        1e17, 1e18, 1e19, 1e20, 1e21, 1e22,
+    ];
+    match usize::try_from(k.unsigned_abs())
+        .ok()
+        .and_then(|i| EXACT.get(i))
+    {
+        Some(&p) if k >= 0 => (val * p).round() / p,
+        Some(&p) => (val / p).round() * p,
+        None => {
+            let scale = 10.0f64.powi(k);
+            (val * scale).round() / scale
+        }
     }
 }
 

@@ -443,8 +443,8 @@ pub(crate) fn lex<'a>(
     tokens.reserve(capacity);
     spans.reserve(capacity);
     let mut lexer = Lexer {
-        input: input_text,
         pos: 0,
+        rest: input_text,
         tokens,
         spans,
         in_conversion_target: false,
@@ -459,13 +459,13 @@ pub(crate) fn lex<'a>(
     };
     while let Some(c) = lexer.peek_char() {
         if c.is_whitespace() {
-            lexer.pos += c.len_utf8();
+            lexer.advance(c.len_utf8());
             continue;
         }
         let start = lexer.pos;
         match lexer.next_token(c) {
             Ok((token, len)) => {
-                lexer.pos = start + len;
+                lexer.advance(len);
                 lexer.tokens.push(token);
                 lexer.spans.push(Span::new(start, lexer.pos));
             }
@@ -501,8 +501,9 @@ pub(crate) fn lex<'a>(
 
 /// Lexer state: a byte cursor into the input and the tokens produced so far.
 struct Lexer<'a, 'r> {
-    input: &'a str,
     pos: usize,
+    /// `input[pos..]`, kept alongside `pos` because every lexing rule reads it.
+    rest: &'a str,
     tokens: Vec<Token<'a>>,
     spans: Vec<Span>,
     /// True while lexing the target of an `in`/`to`/`as` conversion, where unit names take
@@ -526,8 +527,16 @@ struct Lexer<'a, 'r> {
 type Lexeme<'a> = (Token<'a>, usize);
 
 impl<'a> Lexer<'a, '_> {
+    #[inline]
     fn rest(&self) -> &'a str {
-        &self.input[self.pos..]
+        self.rest
+    }
+
+    /// Moves the cursor `len` bytes forward.
+    #[inline]
+    fn advance(&mut self, len: usize) {
+        self.pos += len;
+        self.rest = &self.rest[len..];
     }
 
     fn peek_char(&self) -> Option<char> {
@@ -775,6 +784,9 @@ impl<'a> Lexer<'a, '_> {
     /// patterns can only match the whole leading word, so they are found with one map lookup;
     /// symbolic patterns are scanned, but only those longer than the leading word can match.
     fn registered_operator(&mut self, c: char) -> Result<Option<Lexeme<'a>>, AbacusError> {
+        if !self.op_index.may_start_with(c) {
+            return Ok(None);
+        }
         let remaining = self.rest();
         let word_len = if is_word_char(c) {
             remaining
@@ -898,7 +910,12 @@ impl<'a> Lexer<'a, '_> {
         let cached = self
             .word_lookup
             .filter(|&(pos, len, _)| pos == self.pos && len == sym.len())
-            .map(|(_, _, kinds)| kinds);
+            .map(|(_, _, kinds)| kinds)
+            .or_else(|| {
+                // No pattern starts with this character, so there is nothing to look up.
+                let first = sym.chars().next()?;
+                (!self.op_index.may_start_with(first)).then_some(&[][..])
+            });
         let registered = RegisteredOps::lookup(self.op_index, self.token_registry, sym, cached);
         if let Some(name) = registered.find(OpMap::Func) {
             let followed_by_call = after.trim_start().starts_with('(');

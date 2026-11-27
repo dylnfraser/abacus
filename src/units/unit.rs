@@ -549,19 +549,52 @@ impl UnitExpr {
     }
 }
 
+/// How units with a denominator are written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub enum UnitStyle {
+    /// Always as a fraction: `m/s`, `1/cm`.
+    Fractional,
+    /// A fraction when there is something to divide (`m/s`), negative powers when there is
+    /// not (`cm^-1`, `m^-1*s^-1`).
+    #[default]
+    Mixed,
+    /// Always as powers: `m*s^-1`, `cm^-1`.
+    Exponential,
+}
+
+impl UnitExpr {
+    /// Writes this expression in `style`. `Display` uses [`UnitStyle::Mixed`].
+    pub fn write_styled(&self, f: &mut impl std::fmt::Write, style: UnitStyle) -> std::fmt::Result {
+        let numerator = UnitList(&self.numerator);
+        let denominator = UnitList(&self.denominator);
+        let reciprocal = ReciprocalList(&self.denominator);
+        match (
+            self.numerator.is_empty(),
+            self.denominator.is_empty(),
+            style,
+        ) {
+            (true, true, _) => Ok(()),
+            (false, true, _) => write!(f, "{numerator}"),
+            (true, false, UnitStyle::Fractional) => write!(f, "1/{denominator}"),
+            (true, false, _) => write!(f, "{reciprocal}"),
+            (false, false, UnitStyle::Exponential) => write!(f, "{numerator}*{reciprocal}"),
+            (false, false, _) => write!(f, "{numerator}/{denominator}"),
+        }
+    }
+
+    /// This expression as a string in `style`.
+    #[must_use]
+    pub fn render_styled(&self, style: UnitStyle) -> String {
+        let mut out = String::new();
+        let _ = self.write_styled(&mut out, style);
+        out
+    }
+}
+
 impl std::fmt::Display for UnitExpr {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match (self.numerator.is_empty(), self.denominator.is_empty()) {
-            (true, true) => Ok(()),
-            (false, true) => write!(f, "{}", UnitList(&self.numerator)),
-            (true, false) => write!(f, "1/{}", UnitList(&self.denominator)),
-            (false, false) => write!(
-                f,
-                "{}/{}",
-                UnitList(&self.numerator),
-                UnitList(&self.denominator)
-            ),
-        }
+        self.write_styled(f, UnitStyle::Mixed)
     }
 }
 
@@ -585,6 +618,35 @@ impl std::fmt::Display for UnitList<'_> {
             } else {
                 write!(f, "{unit}^{count}")?;
             }
+        }
+        Ok(())
+    }
+}
+
+/// Renders a denominator on its own as negative powers, collapsing repeats and folding in
+/// written exponents (`[cm]` → `cm^-1`, `[m, m^2]` → `m^-3`, `[m^(1/3)]` → `m^(-1/3)`).
+struct ReciprocalList<'a>(&'a [Sym]);
+
+impl std::fmt::Display for ReciprocalList<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let units = self.0;
+        let mut first = true;
+        for (i, unit) in units.iter().enumerate() {
+            let (base, _) = split_power(unit.as_str());
+            if units[..i].iter().any(|u| split_power(u.as_str()).0 == base) {
+                continue;
+            }
+            let total: f64 = units[i..]
+                .iter()
+                .map(|u| split_power(u.as_str()))
+                .filter(|(b, _)| *b == base)
+                .map(|(_, e)| e)
+                .sum();
+            if !first {
+                write!(f, "*")?;
+            }
+            first = false;
+            write!(f, "{base}^{}", ExponentDisplay(-total))?;
         }
         Ok(())
     }
@@ -850,7 +912,46 @@ mod tests {
     fn renders_denominator_only_expressions() {
         let inverse_seconds = UnitExpr::dimensionless().divide(&UnitExpr::single("s"));
 
-        assert_eq!(inverse_seconds.render(), "1/s");
+        assert_eq!(inverse_seconds.render(), "s^-1");
+        // Repeats and written powers combine, and each unit gets its own power.
+        let per_area = UnitExpr::dimensionless().divide(&UnitExpr::single("m").powf(2.0));
+        assert_eq!(per_area.divide(&UnitExpr::single("m")).render(), "m^-3");
+        let per_metre_second = UnitExpr::dimensionless()
+            .divide(&UnitExpr::single("m"))
+            .divide(&UnitExpr::single("s"));
+        assert_eq!(per_metre_second.render(), "m^-1*s^-1");
+        let root = UnitExpr::dimensionless().divide(&UnitExpr::single("m").powf(1.0 / 3.0));
+        assert_eq!(root.render(), "m^(-1/3)");
+        // With a numerator, the slash stays.
+        assert_eq!(
+            UnitExpr::single("m")
+                .divide(&UnitExpr::single("s"))
+                .render(),
+            "m/s"
+        );
+    }
+
+    #[test]
+    fn unit_styles() {
+        let per_cm = UnitExpr::dimensionless().divide(&UnitExpr::single("cm"));
+        let speed = UnitExpr::single("m").divide(&UnitExpr::single("s"));
+        let pressure = UnitExpr::single("kg")
+            .divide(&UnitExpr::single("m"))
+            .divide(&UnitExpr::single("s").powf(2.0));
+        let area = UnitExpr::single("m").powf(2.0);
+        let cases = [
+            (UnitStyle::Fractional, ["1/cm", "m/s", "kg/m*s^2", "m^2"]),
+            (UnitStyle::Mixed, ["cm^-1", "m/s", "kg/m*s^2", "m^2"]),
+            (
+                UnitStyle::Exponential,
+                ["cm^-1", "m*s^-1", "kg*m^-1*s^-2", "m^2"],
+            ),
+        ];
+        for (style, want) in cases {
+            let got = [&per_cm, &speed, &pressure, &area].map(|u| u.render_styled(style));
+            assert_eq!(got, want, "{style:?}");
+        }
+        assert_eq!(per_cm.render(), per_cm.render_styled(UnitStyle::Mixed));
     }
 
     #[test]

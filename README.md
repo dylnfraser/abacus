@@ -112,7 +112,7 @@ assert_eq!(calc.decimal_places(), Some(2));
 ```
 
 ```rust
-use abacus::{Abacus, AngleMode, DateFormat, IntervalStyle, Notation, TimeZone, WeekendDays};
+use abacus::{Abacus, AngleMode, DateFormat, IntervalStyle, Notation, TimeZone, UnitStyle, WeekendDays};
 
 // 1. Angle Mode (Degrees, Radians, Gradians)
 let calc_deg = Abacus::standard().with_angle_mode(AngleMode::Degrees);
@@ -138,6 +138,12 @@ println!("{}", calc_range.eval("[1 m, 5 m] + 2 m").unwrap()); // 3 m..7 m
 let calc_eng = Abacus::standard().with_notation(Notation::Engineering);
 println!("{}", calc_eng.eval_to_string("45000").unwrap()); // 45e3
 println!("{}", calc_eng.format_result(&calc_eng.eval("0.045").unwrap())); // 45e-3
+
+//    Unit style is a rendering setting too. By default a unit with something to divide is a
+//    fraction (`3 m/s`) and a pure reciprocal uses negative powers (`1 cm^-1`); `Fractional`
+//    always uses fractions (`1 1/cm`) and `Exponential` always uses powers.
+let calc_pow = Abacus::standard().with_unit_style(UnitStyle::Exponential);
+println!("{}", calc_pow.eval_to_string("3 m/s").unwrap()); // 3 m*s^-1
 
 // 6. Default Timezone (bare dates/times are in this zone; `now` is converted into it)
 let calc_tz = Abacus::standard().with_default_timezone(TimeZone::parse("EST").unwrap());
@@ -567,7 +573,7 @@ $ abacus --notation eng --date-format iso "45000 m" "07-08-2026 + 1 day"
 2026-08-08
 ```
 
-The options are `--degrees`/`--radians`/`--gradians`, `--decimals N`, `--sig-figs N`, `--notation standard|scientific|engineering`, `--timezone TZ`, `--date-format long|iso|us|eu`, `--strict`, `--no-implicit`, `--exact` (no cancellation snapping), `--demo` (prints a tour of the features), `--help` and `--version`.
+The options are `--degrees`/`--radians`/`--gradians`, `--decimals N`, `--sig-figs N`, `--notation standard|scientific|engineering`, `--unit-style mixed|fractional|exponential` (`m/s` and `cm^-1`, always `1/cm`, or always `m*s^-1`), `--timezone TZ`, `--date-format long|iso|us|eu`, `--strict`, `--no-implicit`, `--exact` (no cancellation snapping), `--demo` (prints a tour of the features), `--help` and `--version`.
 
 ### REPL
 
@@ -575,21 +581,28 @@ The options are `--degrees`/`--radians`/`--gradians`, `--decimals N`, `--sig-fig
 cargo run --bin repl --features=repl
 ```
 
-The REPL takes the same options as `abacus` and saves its history. Highlighting and Tab completion use the engine's own parser, so a name is coloured as a unit, variable or function the same way it will be evaluated, and unknown names are underlined as you type. `ans` is the last result.
+The REPL takes the same options as `abacus` and saves its history. Highlighting and Tab completion use the engine's own parser, so a name is coloured as a unit, variable or function the same way it will be evaluated, and unknown names are underlined as you type.
+
+- **Live preview:** the result appears dimly after the cursor as you type, or what is wrong with the line (`✗ cannot perform operation on incompatible dimensions`). Problems that are probably unfinished typing, like `2 +`, are not shown.
+- **Numbered results:** each result is kept as `_1`, `_2`, ... as well as `ans`, so earlier ones can be reused (`_3 * 2`).
+- **Brackets:** the bracket at the cursor and its partner are highlighted (an unmatched one is marked), and a line with an unclosed bracket continues on the next.
+- **Tab completion** says what each name is (`kilogram  unit · mass`, `sqrt  function · 1 arg`), completes `:set` options and their values, and after `to` or `in` offers only the units the value converts to.
+- **Colours** follow the terminal's background (dark or light); choose with `:set theme` or `ABACUS_THEME=dark|light`, or turn them off with `NO_COLOR`.
+- **Terminal integration:** the window title is set while it runs, and prompts are marked (OSC 133) so terminals such as iTerm2, WezTerm and Ghostty can jump between results.
 
 ```text
 › x = 5 m
-5 m
+_1 = 5 m
 › x + 3 s
     ^
 error: cannot perform operation on incompatible dimensions
 note: m + s
 › :set decimals 2
-› ans / 3
-1.67 m
+› _1 / 3
+_2 = 1.67 m
 ```
 
-Commands: `:set` (show options) and `:set NAME VALUE` (`angle`, `decimals`, `sig-figs`, `notation`, `timezone`, `date-format`, `strict`, `implicit`, `exact`), `:vars [all]`, `:unset NAME`, `:reset`, `:clear`, `:help`, `:quit`. Ctrl-C clears the current line; Ctrl-D exits. Set `NO_COLOR` to turn colours off.
+Commands: `:set` (show options) and `:set NAME VALUE` (`angle`, `decimals`, `sig-figs`, `notation`, `unit-style`, `timezone`, `date-format`, `strict`, `implicit`, `exact`, plus `grouping on|off` for thousands separators and `theme auto|dark|light`), `:vars [all]`, `:unset NAME`, `:reset`, `:copy [EXPR]` (the last result, or EXPR's, to the clipboard), `:clear`, `:help`, `:quit`. Ctrl-C clears the current line; Ctrl-D exits. With input piped in, results are printed plain, one per line.
 
 ---
 

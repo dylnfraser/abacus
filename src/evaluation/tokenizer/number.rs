@@ -70,9 +70,16 @@ pub(crate) fn parse_number_token<'a>(
     }
 
     let num_str = &input[..end];
-    let val = num_str
-        .parse::<f64>()
-        .map_err(|_| AbacusError::InvalidNumber(num_str.to_string()))?;
+    // Short integers (most literals) are exact in an f64, so skip the general float parser.
+    let val = if !has_dot && !has_exp && (1..=15).contains(&end) {
+        num_str
+            .bytes()
+            .fold(0u64, |n, d| n * 10 + u64::from(d - b'0')) as f64
+    } else {
+        num_str
+            .parse::<f64>()
+            .map_err(|_| AbacusError::InvalidNumber(num_str.to_string()))?
+    };
     if !val.is_finite() {
         return Err(AbacusError::InvalidNumber(num_str.to_string()));
     }
@@ -136,4 +143,30 @@ pub(crate) fn parse_number_token<'a>(
     }
 
     Ok((Token::Float(val), end))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn integers_parse_exactly_as_floats_do() {
+        let units = UnitRegistry::new();
+        for text in [
+            "0",
+            "007",
+            "42",
+            "999999999999999",
+            "1000000000000000",
+            "9007199254740993",
+            "123456789012345678901234567890",
+        ] {
+            let Ok((Token::Float(n), len)) = parse_number_token(text, &units, |_| false, false)
+            else {
+                panic!("{text} is a number");
+            };
+            assert_eq!(len, text.len());
+            assert_eq!(n.to_bits(), text.parse::<f64>().unwrap().to_bits(), "{text}");
+        }
+    }
 }
