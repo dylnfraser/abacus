@@ -1,6 +1,6 @@
-use std::{collections::HashMap, sync::Arc};
+use std::sync::Arc;
 
-use crate::registry::helpers::fx_hash::FxHashMap;
+use crate::registry::helpers::fx_hash::{FxBuildHasher, FxHashMap};
 
 use crate::evaluation::tokenizer::registry::{
     binary::{arithmetic::standard_binary_ops, operators::BinaryOp},
@@ -27,15 +27,45 @@ use crate::evaluation::tokenizer::registry::function::{
 /// methods, which keep the lexer's operator index up to date.
 #[derive(Debug, Default)]
 pub struct TokenRegistry {
-    // Looked up for every operator token, so these use the fast Fx hasher. The standard
-    // tables are built once and shared by every [`TokenRegistry::standard`]; the `register_*`
-    // and `remove_*` methods copy them first (copy-on-write).
-    pub(crate) binary_operators: Arc<FxHashMap<String, Arc<BinaryOp>>>,
-    pub(crate) unary_operators: Arc<FxHashMap<String, Arc<UnaryOp>>>,
-    pub(crate) function_operators: Arc<FxHashMap<String, Arc<FunctionOp>>>,
+    // Looked up for every operator token, so these use the fast Fx hasher with static keys
+    // (zero key heap allocation). The standard tables are built once and shared by every
+    // [`TokenRegistry::standard`]; `register_*` and `remove_*` copy on write.
+    pub(crate) binary_operators: Arc<FxHashMap<&'static str, Arc<BinaryOp>>>,
+    pub(crate) unary_operators: Arc<FxHashMap<&'static str, Arc<UnaryOp>>>,
+    pub(crate) function_operators: Arc<FxHashMap<&'static str, Arc<FunctionOp>>>,
     /// Lexer index over all patterns, built on first use (shared, for the standard tables) and
     /// reset by the `register_*` and `remove_*` methods.
     index: std::sync::OnceLock<Arc<OperatorIndex>>,
+}
+
+/// Inline storage for the up to 3 operator kinds (`Binary`, `Unary`, `Func`) that a plain word
+/// pattern can be registered under, eliminating a heap `Vec` per word in [`OperatorIndex`].
+#[derive(Debug, Clone, Copy)]
+struct WordKinds {
+    len: u8,
+    items: [MatchedOpKind; 3],
+}
+
+impl WordKinds {
+    const fn new(first: MatchedOpKind) -> Self {
+        Self {
+            len: 1,
+            items: [first, first, first],
+        }
+    }
+
+    fn push(&mut self, kind: MatchedOpKind) {
+        let idx = usize::from(self.len);
+        if idx < self.items.len() {
+            self.items[idx] = kind;
+            self.len += 1;
+        }
+    }
+
+    #[inline]
+    fn as_slice(&self) -> &[MatchedOpKind] {
+        &self.items[..usize::from(self.len)]
+    }
 }
 
 /// Operator patterns grouped by first character, longest pattern first.
@@ -43,12 +73,14 @@ pub struct TokenRegistry {
 pub struct OperatorIndex {
     /// Patterns that are not plain words (contain a symbol or `-`), by first character,
     /// longest first. Plain-word patterns live in `words` instead.
-    symbolic_by_first_char: FxHashMap<char, Vec<(Box<str>, MatchedOpKind)>>,
+    symbolic_by_first_char: FxHashMap<char, Vec<MatchedOpKind>>,
     /// Plain-word patterns (see [`is_word_pattern`]) mapped to their kinds in tie-break order.
-    words: FxHashMap<Box<str>, Vec<MatchedOpKind>>,
+    words: FxHashMap<&'static str, WordKinds>,
     /// Bit `b` is set when some pattern starts with the ASCII byte `b`, so the lexer can skip
     /// both lookups for the many characters (digits, most letters) that start none.
     ascii_starts: u128,
+    /// Bit `b` is set when some *symbolic* (non-word) pattern starts with the ASCII byte `b`.
+    symbolic_ascii_starts: u128,
 }
 
 /// Characters that continue an identifier for operator word-boundary purposes.
@@ -71,8 +103,12 @@ pub(crate) fn is_word_pattern(pattern: &str) -> bool {
 
 impl OperatorIndex {
     /// Non-word candidate patterns starting with `c`, sorted by descending length.
+    #[inline]
     #[must_use]
-    pub(crate) fn symbolic_candidates(&self, c: char) -> &[(Box<str>, MatchedOpKind)] {
+    pub(crate) fn symbolic_candidates(&self, c: char) -> &[MatchedOpKind] {
+        if !self.may_start_symbolic(c) {
+            return &[];
+        }
         self.symbolic_by_first_char
             .get(&c)
             .map_or(&[], Vec::as_slice)
@@ -85,10 +121,18 @@ impl OperatorIndex {
         !c.is_ascii() || self.ascii_starts & (1u128 << (c as u32)) != 0
     }
 
+    /// Whether some symbolic (non-word) pattern may start with `c`.
+    #[inline]
+    #[must_use]
+    pub(crate) fn may_start_symbolic(&self, c: char) -> bool {
+        !c.is_ascii() || self.symbolic_ascii_starts & (1u128 << (c as u32)) != 0
+    }
+
     /// Kinds registered for the plain-word pattern `word`, in tie-break order.
+    #[inline]
     #[must_use]
     pub(crate) fn word_kinds(&self, word: &str) -> &[MatchedOpKind] {
-        self.words.get(word).map_or(&[], Vec::as_slice)
+        self.words.get(word).map_or(&[], WordKinds::as_slice)
     }
 }
 
@@ -128,78 +172,78 @@ impl TokenRegistry {
 
     #[allow(unused_mut)]
     fn build_standard() -> Self {
-        let mut unary: Vec<UnaryOp> = Vec::new();
-        unary.append(&mut register_general());
+        let bin_ops = standard_binary_ops();
+        let mut binary_map =
+            FxHashMap::with_capacity_and_hasher(bin_ops.len(), FxBuildHasher::default());
+        for (op, _) in bin_ops {
+            binary_map.insert(op.alias, Arc::clone(op));
+        }
 
-        let mut functions = [
-            register_trig(),
-            register_math(),
-            register_combinatorics(),
-            register_math_helpers(),
-        ]
-        .concat();
+        let unary = register_general();
+        let mut unary_map =
+            FxHashMap::with_capacity_and_hasher(unary.len(), FxBuildHasher::default());
+        for op in unary {
+            unary_map.insert(op.alias, Arc::new(op));
+        }
+
+        let mut func_map = FxHashMap::with_capacity_and_hasher(256, FxBuildHasher::default());
+        let mut insert_funcs = |list: Vec<FunctionOp>| {
+            for op in list {
+                func_map.insert(op.name, Arc::new(op));
+            }
+        };
+        insert_funcs(register_trig());
+        insert_funcs(register_math());
+        insert_funcs(register_combinatorics());
+        insert_funcs(register_math_helpers());
 
         #[cfg(feature = "financial")]
-        functions.extend(register_financial());
+        insert_funcs(register_financial());
 
         #[cfg(feature = "stats")]
         {
-            functions.extend(register_stats());
-            functions.extend(register_ci());
-            functions.extend(register_regression());
-            functions.extend(register_hypothesis());
+            insert_funcs(register_stats());
+            insert_funcs(register_ci());
+            insert_funcs(register_regression());
+            insert_funcs(register_hypothesis());
         }
 
         #[cfg(feature = "distributions")]
-        functions.extend(register_distributions());
+        insert_funcs(register_distributions());
 
         #[cfg(feature = "date")]
-        functions.extend(register_date_functions());
+        insert_funcs(register_date_functions());
 
         Self {
             index: std::sync::OnceLock::new(),
-            // Shared built-in instances: their identity is how built-ins are recognised
-            // (see `arithmetic::standard_binary_ops`).
-            binary_operators: Arc::new(
-                standard_binary_ops()
-                    .iter()
-                    .map(|(op, _)| (op.alias.to_string(), Arc::clone(op)))
-                    .collect(),
-            ),
-            unary_operators: Arc::new(
-                unary
-                    .into_iter()
-                    .map(|op| (op.alias.to_string(), Arc::new(op)))
-                    .collect(),
-            ),
-            function_operators: Arc::new(
-                functions
-                    .into_iter()
-                    .map(|op| (op.name.to_string(), Arc::new(op)))
-                    .collect(),
-            ),
+            binary_operators: Arc::new(binary_map),
+            unary_operators: Arc::new(unary_map),
+            function_operators: Arc::new(func_map),
         }
     }
 
     /// Registers a binary operator under `alias`. The lexer emits the registered alias, so the
     /// operator's own `alias` field is rewritten to match the key it was registered under.
     pub fn register_binary_operator(&mut self, alias: &str, mut op: BinaryOp) {
-        op.alias = static_alias(alias, op.alias);
-        Arc::make_mut(&mut self.binary_operators).insert(alias.to_string(), Arc::new(op));
+        let key = static_alias(alias, op.alias);
+        op.alias = key;
+        Arc::make_mut(&mut self.binary_operators).insert(key, Arc::new(op));
         self.invalidate_index();
     }
 
     /// Registers a unary operator under `alias` (see [`Self::register_binary_operator`]).
     pub fn register_unary_operator(&mut self, alias: &str, mut op: UnaryOp) {
-        op.alias = static_alias(alias, op.alias);
-        Arc::make_mut(&mut self.unary_operators).insert(alias.to_string(), Arc::new(op));
+        let key = static_alias(alias, op.alias);
+        op.alias = key;
+        Arc::make_mut(&mut self.unary_operators).insert(key, Arc::new(op));
         self.invalidate_index();
     }
 
     /// Registers a function under `alias` (see [`Self::register_binary_operator`]).
     pub fn register_function_operator(&mut self, alias: &str, mut op: FunctionOp) {
-        op.name = static_alias(alias, op.name);
-        Arc::make_mut(&mut self.function_operators).insert(alias.to_string(), Arc::new(op));
+        let key = static_alias(alias, op.name);
+        op.name = key;
+        Arc::make_mut(&mut self.function_operators).insert(key, Arc::new(op));
         self.invalidate_index();
     }
 
@@ -250,77 +294,84 @@ impl TokenRegistry {
 
     /// Names of all registered functions, in no particular order.
     pub fn function_names(&self) -> impl Iterator<Item = &str> {
-        self.function_operators.keys().map(String::as_str)
+        self.function_operators.keys().copied()
     }
 
     /// Aliases of all registered unary operators (`sqrt`, `!`, `-`, …), in no particular order.
     pub fn unary_operator_names(&self) -> impl Iterator<Item = &str> {
-        self.unary_operators.keys().map(String::as_str)
+        self.unary_operators.keys().copied()
     }
 
     /// Aliases of all registered binary operators (`+`, `mod`, `per`, …), in no particular
     /// order.
     pub fn binary_operator_names(&self) -> impl Iterator<Item = &str> {
-        self.binary_operators.keys().map(String::as_str)
+        self.binary_operators.keys().copied()
     }
 
     fn build_index(&self) -> OperatorIndex {
-        let mut map: HashMap<char, Vec<(Box<str>, MatchedOpKind)>> = HashMap::new();
+        let total =
+            self.binary_operators.len() + self.unary_operators.len() + self.function_operators.len();
+        let mut symbolic_by_first_char: FxHashMap<char, Vec<MatchedOpKind>> =
+            FxHashMap::with_capacity_and_hasher(16, FxBuildHasher::default());
+        let mut words: FxHashMap<&'static str, WordKinds> =
+            FxHashMap::with_capacity_and_hasher(total, FxBuildHasher::default());
+        let mut ascii_starts = 0u128;
+        let mut symbolic_ascii_starts = 0u128;
+
+        // Iterating Binary -> Unary -> Func inserts word kinds directly in tie-break rank order.
         let entries = self
             .binary_operators
-            .iter()
-            .map(|(k, op)| (k, MatchedOpKind::Binary(op.alias)))
+            .values()
+            .map(|op| MatchedOpKind::Binary(op.alias))
             .chain(
                 self.unary_operators
-                    .iter()
-                    .map(|(k, op)| (k, MatchedOpKind::Unary(op.alias))),
+                    .values()
+                    .map(|op| MatchedOpKind::Unary(op.alias)),
             )
             .chain(
                 self.function_operators
-                    .iter()
-                    .map(|(k, op)| (k, MatchedOpKind::Func(op.name))),
+                    .values()
+                    .map(|op| MatchedOpKind::Func(op.name)),
             );
-        for (pattern, kind) in entries {
-            if let Some(c) = pattern.chars().next() {
-                map.entry(c)
-                    .or_default()
-                    .push((pattern.as_str().into(), kind));
+
+        for kind in entries {
+            let pattern = kind.pattern();
+            let Some(c) = pattern.chars().next() else {
+                continue;
+            };
+            if c.is_ascii() {
+                ascii_starts |= 1u128 << (c as u32);
+            }
+            if is_word_pattern(pattern) {
+                words
+                    .entry(pattern)
+                    .and_modify(|wk| wk.push(kind))
+                    .or_insert_with(|| WordKinds::new(kind));
+            } else {
+                if c.is_ascii() {
+                    symbolic_ascii_starts |= 1u128 << (c as u32);
+                }
+                symbolic_by_first_char.entry(c).or_default().push(kind);
             }
         }
-        for candidates in map.values_mut() {
+
+        for candidates in symbolic_by_first_char.values_mut() {
             // Longest match first; equal-length ties resolve Binary < Unary < Func, then by pattern,
             // so the result never depends on HashMap iteration order.
             candidates.sort_unstable_by(|a, b| {
-                b.0.len()
-                    .cmp(&a.0.len())
-                    .then_with(|| a.1.rank().cmp(&b.1.rank()))
-                    .then_with(|| a.0.cmp(&b.0))
+                b.pattern()
+                    .len()
+                    .cmp(&a.pattern().len())
+                    .then_with(|| a.rank().cmp(&b.rank()))
+                    .then_with(|| a.pattern().cmp(b.pattern()))
             });
         }
-        let mut symbolic_by_first_char: FxHashMap<char, Vec<(Box<str>, MatchedOpKind)>> =
-            FxHashMap::default();
-        let mut words: FxHashMap<Box<str>, Vec<MatchedOpKind>> = FxHashMap::default();
-        for (&c, candidates) in &map {
-            for (pattern, kind) in candidates {
-                if is_word_pattern(pattern) {
-                    // Candidates are already in tie-break order, so pushing preserves it.
-                    words.entry(pattern.clone()).or_default().push(*kind);
-                } else {
-                    symbolic_by_first_char
-                        .entry(c)
-                        .or_default()
-                        .push((pattern.clone(), *kind));
-                }
-            }
-        }
-        let ascii_starts = map
-            .keys()
-            .filter(|c| c.is_ascii())
-            .fold(0u128, |bits, &c| bits | 1u128 << (c as u32));
+
         OperatorIndex {
             symbolic_by_first_char,
             words,
             ascii_starts,
+            symbolic_ascii_starts,
         }
     }
 }
@@ -333,6 +384,14 @@ pub enum MatchedOpKind {
 }
 
 impl MatchedOpKind {
+    #[inline]
+    #[must_use]
+    pub const fn pattern(self) -> &'static str {
+        match self {
+            Self::Binary(s) | Self::Unary(s) | Self::Func(s) => s,
+        }
+    }
+
     const fn rank(self) -> u8 {
         match self {
             Self::Binary(_) => 0,

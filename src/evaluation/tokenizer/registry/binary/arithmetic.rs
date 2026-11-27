@@ -37,25 +37,87 @@ pub(crate) fn div(a: Value, b: Value) -> Result<Value, AbacusError> {
     check_overflow(result, x, y)
 }
 
+fn gcd_u64(mut a: u64, mut b: u64) -> u64 {
+    while b != 0 {
+        let r = a % b;
+        a = b;
+        b = r;
+    }
+    a
+}
+
+/// Fast power for positive unit scalars (uses `powi` for small integers).
+#[inline]
+pub(crate) fn pow_unit_scalar(scalar: f64, exp: f64) -> f64 {
+    if scalar == 1.0 {
+        return 1.0;
+    }
+    if exp == 2.0 {
+        return scalar * scalar;
+    }
+    if exp == 3.0 {
+        return scalar * scalar * scalar;
+    }
+    if exp == -1.0 {
+        return 1.0 / scalar;
+    }
+    if exp == 0.5 {
+        return scalar.sqrt();
+    }
+    if exp.is_finite() && exp.fract() == 0.0 && exp.abs() <= 64.0 {
+        #[allow(clippy::cast_possible_truncation)]
+        return scalar.powi(exp as i32);
+    }
+    scalar.powf(exp)
+}
+
 /// `x^e` with a real result where one exists: a negative base raised to `p/q` with `q` odd
 /// (`1/3`, `2/3`, `-1/5`, …) is real (`(-8)^(1/3)` = -2), whereas `powf` returns NaN.
 /// Even denominators (`(-8)^(1/2)`) have no real value and stay NaN.
 #[must_use]
 pub fn real_powf(x: f64, e: f64) -> f64 {
+    if e == 2.0 {
+        return x * x;
+    }
+    if e == 3.0 {
+        return x * x * x;
+    }
+    if e == 0.5 && x > 0.0 {
+        return x.sqrt();
+    }
+    if e == -1.0 {
+        return 1.0 / x;
+    }
+    if e.is_finite() && e.fract() == 0.0 && e.abs() <= 64.0 {
+        #[allow(clippy::cast_possible_truncation)]
+        return x.powi(e as i32);
+    }
     let r = x.powf(e);
     if !r.is_nan() || x >= 0.0 || !e.is_finite() {
         return r;
     }
+    // Use a constant absolute tolerance on `p = e * q` (never scaled by `|p_int|`) so large
+    // exponents do not snap arbitrary half-integers (like `2e8 + 0.5`) to multiples of 1/3, and
+    // require `gcd(|p|, q) == 1` so reducible fractions with even reduced denominator don't match.
     for q in (3..=99_u32).step_by(2) {
         let p = e * f64::from(q);
         let p_int = p.round();
-        if (p - p_int).abs() <= 1e-9 * p_int.abs().max(1.0) {
-            let magnitude = if q == 3 && p_int.abs() <= 64.0 {
+        if p_int.is_finite()
+            && p_int.abs() <= 9_007_199_254_740_992.0
+            && (p - p_int).abs() <= 1e-12
+        {
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            let p_abs = p_int.abs() as u64;
+            if gcd_u64(p_abs, u64::from(q)) != 1 {
+                continue;
+            }
+            let magnitude = if q == 3 && p_abs <= 3 {
+                #[allow(clippy::cast_possible_truncation)]
                 (-x).cbrt().powi(p_int as i32)
             } else {
                 (-x).powf(p_int / f64::from(q))
             };
-            return if p_int.rem_euclid(2.0) == 0.0 {
+            return if p_abs & 1 == 0 {
                 magnitude
             } else {
                 -magnitude
@@ -94,8 +156,12 @@ pub(crate) fn pow(a: Value, b: Value) -> Result<Value, AbacusError> {
         .dimensions
         .checked_mul_f64(exp)
         .ok_or(AbacusError::ExponentLimitExceeded)?;
+    let new_scalar = pow_unit_scalar(a.unit.scalar, exp);
+    if !new_scalar.is_finite() || (new_scalar == 0.0 && a.unit.scalar != 0.0) {
+        return Err(AbacusError::ExponentLimitExceeded);
+    }
     let new_unit = std::sync::Arc::new(crate::units::unit::Unit {
-        scalar: a.unit.scalar.powf(exp),
+        scalar: new_scalar,
         offset: 0.0,
         dimensions,
         display: a.unit.display.powf(exp),
@@ -148,53 +214,51 @@ pub(crate) fn standard_binary_ops() -> &'static [(Arc<BinaryOp>, Option<OpKind>)
     })
 }
 
+/// Cached pointer-to-kind table for the 7 built-in arithmetic operators (`+`, `-`, `*`, `/`,
+/// `per`, `%`, `^`), avoiding chasing `Arc` pointers in a flat scan.
+fn builtin_op_addrs() -> &'static [(usize, OpKind, &'static BinaryOp); 7] {
+    static ADDRS: OnceLock<[(usize, OpKind, &'static BinaryOp); 7]> = OnceLock::new();
+    ADDRS.get_or_init(|| {
+        let ops = standard_binary_ops();
+        let first = &*ops[0].0;
+        let mut table = [(0usize, OpKind::Add, first); 7];
+        let mut i = 0;
+        for (builtin, kind) in ops {
+            if let Some(k) = *kind {
+                let r: &'static BinaryOp = &**builtin;
+                table[i] = (std::ptr::from_ref::<BinaryOp>(r) as usize, k, r);
+                i += 1;
+            }
+        }
+        debug_assert_eq!(i, 7);
+        table
+    })
+}
+
+/// Resolves a built-in operator to its `(OpKind, &'static BinaryOp)` in O(1), returning `None`
+/// for custom or non-arithmetic operators. Used by the parser to avoid storing/cloning `Arc`
+/// or calling `op_kind` during evaluation.
+#[inline]
+#[must_use]
+pub(crate) fn builtin_op_ref(op: &BinaryOp) -> Option<(OpKind, &'static BinaryOp)> {
+    let addr = std::ptr::from_ref::<BinaryOp>(op) as usize;
+    for &(builtin_addr, kind, static_ref) in builtin_op_addrs() {
+        if builtin_addr == addr {
+            return Some((kind, static_ref));
+        }
+    }
+    None
+}
+
 /// The built-in kind of `op`, or `None` for custom operators.
 ///
 /// Built-ins are recognised by the identity of the shared instances installed by
 /// `TokenRegistry::standard()`, not by function pointer, so user-registered operators are
 /// always custom.
+#[inline]
 #[must_use]
 pub fn op_kind(op: &BinaryOp) -> Option<OpKind> {
-    standard_binary_ops()
-        .iter()
-        .find(|(builtin, _)| std::ptr::eq(&**builtin, op))
-        .and_then(|&(_, kind)| kind)
-}
-
-/// Returns `true` if `op` is the built-in division (`/` or `per`).
-#[must_use]
-pub fn is_division(op: &BinaryOp) -> bool {
-    op_kind(op) == Some(OpKind::Div)
-}
-
-/// Returns `true` if `op` is the built-in addition.
-#[must_use]
-pub fn is_addition(op: &BinaryOp) -> bool {
-    op_kind(op) == Some(OpKind::Add)
-}
-
-/// Returns `true` if `op` is the built-in subtraction.
-#[must_use]
-pub fn is_subtraction(op: &BinaryOp) -> bool {
-    op_kind(op) == Some(OpKind::Sub)
-}
-
-/// Returns `true` if `op` is the built-in multiplication.
-#[must_use]
-pub fn is_multiplication(op: &BinaryOp) -> bool {
-    op_kind(op) == Some(OpKind::Mul)
-}
-
-/// Returns `true` if `op` is the built-in exponentiation.
-#[must_use]
-pub fn is_power(op: &BinaryOp) -> bool {
-    op_kind(op) == Some(OpKind::Pow)
-}
-
-/// Returns `true` if `op` is the built-in remainder.
-#[must_use]
-pub fn is_remainder(op: &BinaryOp) -> bool {
-    op_kind(op) == Some(OpKind::Rem)
+    builtin_op_ref(op).map(|(kind, _)| kind)
 }
 
 fn rem(a: Value, b: Value) -> Result<Value, AbacusError> {
@@ -202,76 +266,89 @@ fn rem(a: Value, b: Value) -> Result<Value, AbacusError> {
 }
 
 fn percent_of(a: Value, b: Value) -> Result<Value, AbacusError> {
-    a * b
+    if a.unit.is_affine() || b.unit.is_affine() {
+        return Err(AbacusError::AffineUnitOperation("multiply"));
+    }
+    let (x, y) = (a.canonical, b.canonical);
+    check_overflow((a * b)?, x, y)
 }
 
 fn percent_off(a: Value, b: Value) -> Result<Value, AbacusError> {
-    if a.unit.is_percent() {
-        let factor = 1.0 - a.canonical;
-        Ok(Value {
-            canonical: b.canonical * factor,
-            unit: std::sync::Arc::clone(&b.unit),
-        })
-    } else if b.unit.is_percent() {
-        let factor = 1.0 - b.canonical;
-        Ok(Value {
-            canonical: a.canonical * factor,
-            unit: std::sync::Arc::clone(&a.unit),
-        })
-    } else if a.unit.is_compatible_with(&b.unit) {
-        Ok(Value {
-            canonical: b.canonical - a.canonical,
-            unit: std::sync::Arc::clone(&b.unit),
-        })
-    } else {
-        Err(AbacusError::IncompatibleDimensions)
+    if a.unit.is_affine() || b.unit.is_affine() {
+        return Err(AbacusError::AffineUnitOperation("subtract"));
     }
+    let (x, y) = (a.canonical, b.canonical);
+    let res = if a.unit.is_percent() {
+        Value {
+            canonical: y * (1.0 - x),
+            unit: b.unit,
+        }
+    } else if b.unit.is_percent() {
+        Value {
+            canonical: x * (1.0 - y),
+            unit: a.unit,
+        }
+    } else if a.unit.is_compatible_with(&b.unit) {
+        Value {
+            canonical: y - x,
+            unit: b.unit,
+        }
+    } else {
+        return Err(AbacusError::IncompatibleDimensions);
+    };
+    check_overflow(res, x, y)
 }
 
 fn more_than(a: Value, b: Value) -> Result<Value, AbacusError> {
-    if a.unit.is_percent() {
-        let factor = 1.0 + a.canonical;
-        Ok(Value {
-            canonical: b.canonical * factor,
-            unit: std::sync::Arc::clone(&b.unit),
-        })
-    } else if b.unit.is_percent() {
-        let factor = 1.0 + b.canonical;
-        Ok(Value {
-            canonical: a.canonical * factor,
-            unit: std::sync::Arc::clone(&a.unit),
-        })
-    } else if a.unit.is_compatible_with(&b.unit) {
-        Ok(Value {
-            canonical: b.canonical + a.canonical,
-            unit: std::sync::Arc::clone(&b.unit),
-        })
-    } else {
-        Err(AbacusError::IncompatibleDimensions)
+    if a.unit.is_affine() || b.unit.is_affine() {
+        return Err(AbacusError::AffineUnitOperation("add"));
     }
+    let (x, y) = (a.canonical, b.canonical);
+    let res = if a.unit.is_percent() {
+        Value {
+            canonical: y * (1.0 + x),
+            unit: b.unit,
+        }
+    } else if b.unit.is_percent() {
+        Value {
+            canonical: x * (1.0 + y),
+            unit: a.unit,
+        }
+    } else if a.unit.is_compatible_with(&b.unit) {
+        Value {
+            canonical: y + x,
+            unit: b.unit,
+        }
+    } else {
+        return Err(AbacusError::IncompatibleDimensions);
+    };
+    check_overflow(res, x, y)
 }
 
 fn less_than(a: Value, b: Value) -> Result<Value, AbacusError> {
-    if a.unit.is_percent() {
-        let factor = 1.0 - a.canonical;
-        Ok(Value {
-            canonical: b.canonical * factor,
-            unit: std::sync::Arc::clone(&b.unit),
-        })
-    } else if b.unit.is_percent() {
-        let factor = 1.0 - b.canonical;
-        Ok(Value {
-            canonical: a.canonical * factor,
-            unit: std::sync::Arc::clone(&a.unit),
-        })
-    } else if a.unit.is_compatible_with(&b.unit) {
-        Ok(Value {
-            canonical: b.canonical - a.canonical,
-            unit: std::sync::Arc::clone(&b.unit),
-        })
-    } else {
-        Err(AbacusError::IncompatibleDimensions)
+    if a.unit.is_affine() || b.unit.is_affine() {
+        return Err(AbacusError::AffineUnitOperation("subtract"));
     }
+    let (x, y) = (a.canonical, b.canonical);
+    let res = if a.unit.is_percent() {
+        Value {
+            canonical: y * (1.0 - x),
+            unit: b.unit,
+        }
+    } else if b.unit.is_percent() {
+        Value {
+            canonical: x * (1.0 - y),
+            unit: a.unit,
+        }
+    } else if a.unit.is_compatible_with(&b.unit) {
+        Value {
+            canonical: y - x,
+            unit: b.unit,
+        }
+    } else {
+        return Err(AbacusError::IncompatibleDimensions);
+    };
+    check_overflow(res, x, y)
 }
 
 #[must_use]
@@ -383,6 +460,5 @@ mod tests {
             right_associative: false,
         };
         assert_eq!(op_kind(&copied), None);
-        assert!(!is_division(&copied));
     }
 }

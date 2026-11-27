@@ -36,22 +36,38 @@ pub fn is_currency_symbol(c: char) -> bool {
     matches!(c, '$' | '€' | '£' | '¥' | '₹' | '₩' | '₺' | '₪' | '฿')
 }
 
-/// Folds a compound measurement such as `5 ft 3 in` or `1 h 30 min` into a single value.
+/// Whether `v` is a calendar (`mo`/`yr`) or business-day duration whose semantics cannot be
+/// folded into a fixed-seconds compound measurement (`1 year 2 months`, `1 week 2 business days`).
+#[inline]
+fn is_calendar_or_business_duration(v: &Value) -> bool {
+    if v.unit.dimensions != crate::units::dimensions::Dimensions::TIME {
+        return false;
+    }
+    if !v.unit.display.denominator.is_empty() || v.unit.display.numerator.len() != 1 {
+        return false;
+    }
+    let sym = v.unit.display.numerator[0].as_str();
+    matches!(sym, "mo" | "yr")
+        || crate::registry::units::temporal_units::is_business_day_symbol(sym)
+}
+
+/// Folds a compound measurement such as `5 ft 3 in` or `1 h 30 min 15 s` into a single value.
 ///
-/// Only applies to adjacent values of the same dimensions written largest unit first. Never
-/// applies to percentages, currencies or affine (offset) units, where juxtaposition has no
-/// conventional "sum" reading.
-fn fold_compound_measurement(lhs: &Value, rhs: &Value) -> Option<Value> {
+/// Only applies to adjacent values of the same dimensions written strictly largest unit first
+/// (checked against `prev_scalar`, the scalar of the most recently folded unit). Never applies to
+/// percentages, currencies, affine (offset) units, calendar months/years or business days.
+fn fold_compound_measurement(lhs: &Value, prev_scalar: f64, rhs: &Value) -> Option<Value> {
     let foldable = |v: &Value| {
         !v.unit.is_percent()
             && !v.unit.is_affine()
             && !v.unit.is_dimensionless()
             && v.unit.dimensions != crate::units::dimensions::Dimensions::CURRENCY
+            && !is_calendar_or_business_duration(v)
     };
     if foldable(lhs)
         && foldable(rhs)
         && lhs.unit.dimensions == rhs.unit.dimensions
-        && lhs.unit.scalar > rhs.unit.scalar
+        && prev_scalar > rhs.unit.scalar
     {
         Some(Value {
             canonical: lhs.canonical + rhs.canonical,
@@ -85,30 +101,43 @@ pub(crate) fn resolve_tokens<'a>(
     // written and unread input is never overwritten. `spans` is kept in step with `tokens`.
     let len = tokens.len();
     let (mut r, mut w) = (0, 0);
+    // Scalar of the most recently emitted/folded component of `tokens[w - 1]` when it is a `Val`.
+    let mut last_val_scalar: Option<f64> = None;
     while r < len {
         let first = r;
         let tok = std::mem::replace(&mut tokens[r], Token::Comma);
         r += 1;
         // Span of the input tokens consumed so far by this step.
         let consumed = |r: usize, spans: &[Span]| spans[first].to(spans[r - 1]);
-        // Prefix currency: `$ 50`, `€100`, `$ 3 million`
-        if let Token::Unit(unit_sym) = tok
-            && let Ok(unit) = unit_registry.unit(unit_sym)
-            && unit.dimensions == crate::units::dimensions::Dimensions::CURRENCY
-        {
-            if let Some(&Token::Float(mut num)) = tokens.get(r) {
+        // Prefix currency: `$ 50`, `€100`, `$ 3 million`. Check for a following `Float` first so
+        // ordinary unit tokens (`10 m + 5 m`) skip `unit_registry.unit` completely.
+        if let Token::Unit(unit_sym) = tok {
+            if let Some(&Token::Float(mut num)) = tokens.get(r)
+                && let Ok(unit) = unit_registry.unit(unit_sym)
+                && unit.dimensions == crate::units::dimensions::Dimensions::CURRENCY
+            {
                 r += 1;
                 if number_scales {
                     while let Some(Token::Unit(scale_sym)) = tokens.get(r) {
                         if let Some(scale) = number_scale_factor(scale_sym) {
                             r += 1;
                             num *= scale;
+                            if !num.is_finite() {
+                                return Err((
+                                    AbacusError::EvaluationError(
+                                        "result overflows the largest representable number (~1.8e308)"
+                                            .to_string(),
+                                    ),
+                                    consumed(r, &spans),
+                                ));
+                            }
                             continue;
                         }
                         break;
                     }
                 }
                 let span = consumed(r, &spans);
+                last_val_scalar = Some(unit.scalar);
                 emit(
                     &mut tokens,
                     &mut spans,
@@ -119,6 +148,7 @@ pub(crate) fn resolve_tokens<'a>(
                 continue;
             }
             let span = consumed(r, &spans);
+            last_val_scalar = None;
             emit(&mut tokens, &mut spans, &mut w, Token::Unit(unit_sym), span);
             continue;
         }
@@ -130,29 +160,53 @@ pub(crate) fn resolve_tokens<'a>(
                     if let Some(scale) = number_scale_factor(unit_sym) {
                         r += 1;
                         num *= scale;
+                        if !num.is_finite() {
+                            return Err((
+                                AbacusError::EvaluationError(
+                                    "result overflows the largest representable number (~1.8e308)"
+                                        .to_string(),
+                                ),
+                                consumed(r, &spans),
+                            ));
+                        }
                         continue;
                     }
                     break;
                 }
             }
 
-            // A following unit: `5.0 km`, `3 million km`
+            // A following unit: `5.0 km`, `3 million km` (scale words were already consumed above).
             if let Some(&Token::Unit(unit_sym)) = tokens.get(r)
                 && let Ok(unit) = unit_registry.unit(unit_sym)
-                && (!number_scales || number_scale_factor(unit_sym).is_none())
             {
                 r += 1;
                 let span = consumed(r, &spans);
-                push_value(&mut tokens, &mut spans, &mut w, Value::new(num, unit), span);
+                push_value(
+                    &mut tokens,
+                    &mut spans,
+                    &mut w,
+                    &mut last_val_scalar,
+                    Value::new(num, unit),
+                    span,
+                );
                 continue;
             }
             let span = consumed(r, &spans);
+            last_val_scalar = None;
             emit(&mut tokens, &mut spans, &mut w, Token::Float(num), span);
         } else if let Token::Val(v) = tok {
             let span = consumed(r, &spans);
-            push_value(&mut tokens, &mut spans, &mut w, v, span);
+            push_value(
+                &mut tokens,
+                &mut spans,
+                &mut w,
+                &mut last_val_scalar,
+                v,
+                span,
+            );
         } else {
             let span = consumed(r, &spans);
+            last_val_scalar = None;
             emit(&mut tokens, &mut spans, &mut w, tok, span);
         }
     }
@@ -220,10 +274,13 @@ pub(crate) fn resolve_tokens<'a>(
         | Token::OpenParen
         | Token::OpenBracket
         | Token::Function(_) => true,
-        Token::UnaryOp(name) => token_registry
-            .unary_operators
-            .get(*name)
-            .is_some_and(|op| op.prefix && op.alias != "++" && op.alias != "--"),
+        Token::UnaryOp(name) => {
+            !matches!(*name, "++" | "--")
+                && token_registry
+                    .unary_operators
+                    .get(*name)
+                    .is_some_and(|op| op.prefix)
+        }
         _ => false,
     };
 
@@ -283,17 +340,22 @@ fn push_value<'a>(
     tokens: &mut [Token<'a>],
     spans: &mut [Span],
     w: &mut usize,
+    last_val_scalar: &mut Option<f64>,
     v: Value,
     span: Span,
 ) {
+    let next_scalar = v.unit.scalar;
     if *w > 0
+        && let Some(prev_scalar) = *last_val_scalar
         && let Token::Val(prev) = &mut tokens[*w - 1]
-        && let Some(sum) = fold_compound_measurement(prev, &v)
+        && let Some(sum) = fold_compound_measurement(prev, prev_scalar, &v)
     {
         *prev = sum;
+        *last_val_scalar = Some(next_scalar);
         spans[*w - 1] = spans[*w - 1].to(span);
         return;
     }
+    *last_val_scalar = Some(next_scalar);
     emit(tokens, spans, w, Token::Val(v), span);
 }
 
@@ -318,6 +380,7 @@ mod reference_tests {
         // 1. Fold a number and a following unit into a `Val` (`5.0 km`), fold prefix currency
         // (`€ 100`, `$ 3 million`), and apply scale words (`3 million km`) if enabled.
         let mut resolved: Vec<Token<'a>> = Vec::with_capacity(tokens.len());
+        let mut last_val_scalar: Option<f64> = None;
         // Drain (rather than consume) so `tokens`' buffer can be reused for the final output.
         let mut iter = tokens.drain(..).peekable();
         while let Some(tok) = iter.next() {
@@ -333,14 +396,22 @@ mod reference_tests {
                             if let Some(scale) = number_scale_factor(scale_sym) {
                                 iter.next();
                                 num *= scale;
+                                if !num.is_finite() {
+                                    return Err(AbacusError::EvaluationError(
+                                        "result overflows the largest representable number (~1.8e308)"
+                                            .to_string(),
+                                    ));
+                                }
                                 continue;
                             }
                             break;
                         }
                     }
+                    last_val_scalar = Some(unit.scalar);
                     resolved.push(Token::Val(Value::new(num, unit)));
                     continue;
                 }
+                last_val_scalar = None;
                 resolved.push(Token::Unit(unit_sym));
                 continue;
             }
@@ -352,6 +423,12 @@ mod reference_tests {
                         if let Some(scale) = number_scale_factor(unit_sym) {
                             iter.next();
                             num *= scale;
+                            if !num.is_finite() {
+                                return Err(AbacusError::EvaluationError(
+                                    "result overflows the largest representable number (~1.8e308)"
+                                        .to_string(),
+                                ));
+                            }
                             continue;
                         }
                         break;
@@ -364,13 +441,19 @@ mod reference_tests {
                     && (!number_scales || number_scale_factor(unit_sym).is_none())
                 {
                     iter.next();
-                    push_value_reference(&mut resolved, Value::new(num, unit));
+                    push_value_reference(
+                        &mut resolved,
+                        &mut last_val_scalar,
+                        Value::new(num, unit),
+                    );
                     continue;
                 }
+                last_val_scalar = None;
                 resolved.push(Token::Float(num));
             } else if let Token::Val(v) = tok {
-                push_value_reference(&mut resolved, v);
+                push_value_reference(&mut resolved, &mut last_val_scalar, v);
             } else {
+                last_val_scalar = None;
                 resolved.push(tok);
             }
         }
@@ -453,13 +536,21 @@ mod reference_tests {
 
     /// Pushes a value token, merging it into a preceding value when the pair forms a compound
     /// measurement (`5 ft 3 in` -> `5.25 ft`).
-    fn push_value_reference<'a>(resolved: &mut Vec<Token<'a>>, v: Value) {
-        if let Some(Token::Val(prev)) = resolved.last_mut()
-            && let Some(sum) = fold_compound_measurement(prev, &v)
+    fn push_value_reference<'a>(
+        resolved: &mut Vec<Token<'a>>,
+        last_val_scalar: &mut Option<f64>,
+        v: Value,
+    ) {
+        let next_scalar = v.unit.scalar;
+        if let Some(prev_scalar) = *last_val_scalar
+            && let Some(Token::Val(prev)) = resolved.last_mut()
+            && let Some(sum) = fold_compound_measurement(prev, prev_scalar, &v)
         {
             *prev = sum;
+            *last_val_scalar = Some(next_scalar);
             return;
         }
+        *last_val_scalar = Some(next_scalar);
         resolved.push(Token::Val(v));
     }
 

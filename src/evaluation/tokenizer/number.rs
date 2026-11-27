@@ -37,11 +37,23 @@ pub(crate) fn parse_number_token<'a>(
                 }
                 // `..` is the range operator.
                 Some(b'.') => break,
-                // A property access such as `.year` ends the number.
+                // A property access such as `.year` ends the number, except for trailing-decimal
+                // scientific notation (`150.e2`, `150.E-3`).
                 Some(_)
                     if input[end + 1..].starts_with(|n: char| n.is_alphabetic() || n == '_') =>
                 {
-                    break;
+                    if matches!(at(end + 1), Some(b'e' | b'E')) && {
+                        let mut look = end + 2;
+                        if matches!(at(look), Some(b'+' | b'-')) {
+                            look += 1;
+                        }
+                        at(look).is_some_and(|d| d.is_ascii_digit())
+                    } {
+                        has_dot = true;
+                        end += 1;
+                    } else {
+                        break;
+                    }
                 }
                 _ => {
                     has_dot = true;
@@ -102,40 +114,64 @@ pub(crate) fn parse_number_token<'a>(
             || matches!(c, '°' | 'Å' | 'Ω')
             || crate::evaluation::tokenizer::implicit::is_currency_symbol(c)
     }) {
-        let mut unit_end = 0;
+        let mut base_end = 0;
         let mut iter = rest.char_indices().peekable();
         while let Some(&(idx, c)) = iter.peek() {
             if is_unit_suffix_char(c) {
-                unit_end = idx + c.len_utf8();
+                base_end = idx + c.len_utf8();
                 iter.next();
-            } else if c == '^' {
-                unit_end = idx + 1;
-                iter.next();
-                if let Some(&(sign_idx, sign @ ('+' | '-'))) = iter.peek() {
-                    unit_end = sign_idx + sign.len_utf8();
-                    iter.next();
-                }
-                while let Some(&(digit_idx, d)) = iter.peek() {
-                    if d.is_ascii_digit() || d == '.' {
-                        unit_end = digit_idx + 1;
-                        iter.next();
-                    } else {
-                        break;
-                    }
-                }
             } else {
                 break;
             }
         }
+        let base_candidate = &rest[..base_end];
+        // Leave `5min(2, 3)` as `5 * min(2, 3)` and let variables shadow units even before `^`
+        // (so with `m = 3`, `5m^2` matches `5 m^2 = 45`).
+        if rest[base_end..].trim_start().starts_with('(') || is_variable(base_candidate) {
+            return Ok((Token::Float(val), end));
+        }
+
+        // Optional single numeric exponent on the unit (`5m^2`, `1s^-1`), stopping before `..`
+        // (`1m^2..5m^2`) or non-numeric exponents (`10m^(1/3)`).
+        let mut unit_end = base_end;
+        if let Some(&(caret_idx, '^')) = iter.peek() {
+            let mut look = caret_idx + 1;
+            let rb = rest.as_bytes();
+            if matches!(rb.get(look), Some(b'+' | b'-')) {
+                look += 1;
+            }
+            let digits_start = look;
+            let mut has_dot = false;
+            while let Some(&d) = rb.get(look) {
+                if d.is_ascii_digit() {
+                    look += 1;
+                } else if d == b'.' && !has_dot && rb.get(look + 1) != Some(&b'.') {
+                    has_dot = true;
+                    look += 1;
+                } else {
+                    break;
+                }
+            }
+            if look > digits_start {
+                unit_end = look;
+            }
+        }
+
         let unit_candidate = &rest[..unit_end];
-        if is_variable(unit_candidate) {
+        if unit_end != base_end && is_variable(unit_candidate) {
             return Ok((Token::Float(val), end));
         }
         if number_scales
             && let Some(scale) =
                 crate::evaluation::tokenizer::implicit::number_scale_factor(unit_candidate)
         {
-            return Ok((Token::Float(val * scale), end + unit_end));
+            let scaled = val * scale;
+            if !scaled.is_finite() {
+                return Err(AbacusError::InvalidNumber(
+                    input[..end + unit_end].to_string(),
+                ));
+            }
+            return Ok((Token::Float(scaled), end + unit_end));
         }
         if let Ok(unit) = unit_registry.unit(unit_candidate) {
             return Ok((Token::Val(Value::new(val, unit)), end + unit_end));

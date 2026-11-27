@@ -27,9 +27,11 @@ pub enum Token<'a> {
     Range,                // `..`, as in `mean(1..10)`
     DotProperty(&'a str), // `.intercept`, `.slope`, `.r2`, ...
 
-    Val(Value), // final value
-    Date(Date), // parsed date
+    Val(Value),      // final value
+    Date(Box<Date>), // parsed date (boxed to keep Token compact at 24 B)
 }
+
+const _: () = assert!(std::mem::size_of::<Token<'static>>() <= 24);
 
 /// A byte range of the source expression.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Hash)]
@@ -64,7 +66,13 @@ impl std::fmt::Display for Token<'_> {
             Self::BinaryOp(s) | Self::UnaryOp(s) | Self::Function(s) | Self::PercentTag(s) => {
                 f.write_str(s)
             }
-            Self::RelTimeOp(s) => f.write_str(&s.replace('_', " ")),
+            Self::RelTimeOp(s) => {
+                if *s == "from_now" {
+                    f.write_str("from now")
+                } else {
+                    f.write_str(s)
+                }
+            }
             Self::ConversionOp => f.write_str("in"),
             Self::PercentChangeFrom => f.write_str("% change from"),
             Self::Float(n) => write!(f, "{n}"),

@@ -1,14 +1,30 @@
+use std::cell::OnceCell;
+
 use crate::AbacusError;
 use crate::units::date::{Date, DayOfWeek, FLAG_EXPLICIT_MERIDIEM, FLAG_TIME_ONLY, Time, TimeZone};
 
+/// Whether the start of `rest` continues an identifier (alphanumeric or `_`, including Unicode
+/// letters/digits so `"maý"` does not match `"may"` and `"today_sales"` does not match `"today"`).
+#[inline]
+fn continues_word(rest: &str) -> bool {
+    let Some(&first) = rest.as_bytes().first() else {
+        return false;
+    };
+    if first < 0x80 {
+        first.is_ascii_alphanumeric() || first == b'_'
+    } else {
+        rest.chars().next().is_some_and(char::is_alphanumeric)
+    }
+}
+
 /// The length of `word` if `haystack` starts with it (case-insensitively) followed by a
-/// non-alphanumeric character or the end of the string.
+/// word boundary (not an alphanumeric character or `_`).
 #[inline]
 pub(crate) fn strip_word_prefix(haystack: &str, word: &str) -> Option<usize> {
     let len = word.len();
     if haystack.len() >= len
         && haystack.as_bytes()[..len].eq_ignore_ascii_case(word.as_bytes())
-        && (haystack.len() == len || !haystack.as_bytes()[len].is_ascii_alphanumeric())
+        && !continues_word(&haystack[len..])
     {
         Some(len)
     } else {
@@ -110,72 +126,75 @@ const DATE_PHRASE_FIRST_WORDS: &[&str] = &[
 ];
 
 /// For each ASCII first byte, a bitmask of the word lengths (bit `n` = length `n`) that occur in
-/// [`DATE_PHRASE_FIRST_WORDS`].
-fn first_word_shapes() -> &'static [u16; 128] {
-    static SHAPES: std::sync::OnceLock<[u16; 128]> = std::sync::OnceLock::new();
-    SHAPES.get_or_init(|| {
-        let mut shapes = [0u16; 128];
-        for word in DATE_PHRASE_FIRST_WORDS {
-            shapes[usize::from(word.as_bytes()[0])] |= 1 << word.len();
-        }
-        shapes
-    })
-}
+/// [`DATE_PHRASE_FIRST_WORDS`], computed at compile time.
+const FIRST_WORD_SHAPES: [u16; 128] = {
+    let mut shapes = [0u16; 128];
+    let mut i = 0;
+    while i < DATE_PHRASE_FIRST_WORDS.len() {
+        let b = DATE_PHRASE_FIRST_WORDS[i].as_bytes();
+        shapes[b[0] as usize] |= 1 << b.len();
+        i += 1;
+    }
+    shapes
+};
 
 /// Whether the word at the start of `s` can begin a textual date phrase.
 pub(crate) fn could_start_date_phrase(s: &str) -> bool {
-    let len = s
-        .bytes()
-        .position(|b| !b.is_ascii_alphanumeric())
-        .unwrap_or(s.len());
-    if len == 0 || len > 12 {
+    let bytes = s.as_bytes();
+    let len = bytes
+        .iter()
+        .position(|&b| !(b.is_ascii_alphanumeric() || b == b'_'))
+        .unwrap_or(bytes.len());
+    if len == 0 || len > 12 || continues_word(&s[len..]) {
         return false;
     }
     // Exact pre-filter: most identifiers (`m`, `km`, `sqrt`) have a first letter / length pair
     // that no phrase word has, so they are rejected without any string comparison.
-    let first = s.as_bytes()[0].to_ascii_lowercase();
-    if !first_word_shapes()
+    let first = bytes[0].to_ascii_lowercase();
+    if !FIRST_WORD_SHAPES
         .get(usize::from(first))
         .is_some_and(|lens| lens & (1 << len) != 0)
     {
         return false;
     }
     let mut buf = [0u8; 12];
-    for (dst, src) in buf.iter_mut().zip(s.as_bytes()[..len].iter()) {
+    for (dst, src) in buf.iter_mut().zip(&bytes[..len]) {
         *dst = src.to_ascii_lowercase();
     }
     let Ok(word) = std::str::from_utf8(&buf[..len]) else {
         return false;
     };
-    DATE_PHRASE_FIRST_WORDS.binary_search(&word).is_ok()
+    if DATE_PHRASE_FIRST_WORDS.binary_search(&word).is_err() {
+        return false;
+    }
+    // `"second"` (unit) and `"st"` (stone) only begin multi-word date phrases (`second monday of`,
+    // `st patricks day`), so skip them when not followed by whitespace + an alphabetic word.
+    if matches!(word, "second" | "st") {
+        let rest = &s[len..];
+        let trimmed = rest.trim_start();
+        if trimmed.len() == rest.len()
+            || !trimmed.as_bytes().first().is_some_and(u8::is_ascii_alphabetic)
+        {
+            return false;
+        }
+    }
+    true
 }
 
 pub(crate) fn parse_weekday(s: &str) -> Option<(DayOfWeek, usize)> {
-    let matches = [
-        ("wednesday", DayOfWeek::Wednesday),
-        ("thursday", DayOfWeek::Thursday),
-        ("saturday", DayOfWeek::Saturday),
-        ("tuesday", DayOfWeek::Tuesday),
-        ("monday", DayOfWeek::Monday),
-        ("friday", DayOfWeek::Friday),
-        ("sunday", DayOfWeek::Sunday),
-        ("thurs", DayOfWeek::Thursday),
-        ("tues", DayOfWeek::Tuesday),
-        ("tue", DayOfWeek::Tuesday),
-        ("wed", DayOfWeek::Wednesday),
-        ("thu", DayOfWeek::Thursday),
-        ("fri", DayOfWeek::Friday),
-        ("sat", DayOfWeek::Saturday),
-        ("sun", DayOfWeek::Sunday),
-        ("mon", DayOfWeek::Monday),
-    ];
-
-    for (name, dow) in matches {
-        if let Some(len) = strip_word_prefix(s, name) {
-            return Some((dow, len));
-        }
-    }
-    None
+    let mut buf = [0u8; 9];
+    let word = lowercase_leading_word(s, &mut buf)?;
+    let dow = match word {
+        "monday" | "mon" => DayOfWeek::Monday,
+        "tuesday" | "tues" | "tue" => DayOfWeek::Tuesday,
+        "wednesday" | "wed" => DayOfWeek::Wednesday,
+        "thursday" | "thurs" | "thu" => DayOfWeek::Thursday,
+        "friday" | "fri" => DayOfWeek::Friday,
+        "saturday" | "sat" => DayOfWeek::Saturday,
+        "sunday" | "sun" => DayOfWeek::Sunday,
+        _ => return None,
+    };
+    Some((dow, word.len()))
 }
 
 pub(crate) enum RelUnit {
@@ -185,21 +204,15 @@ pub(crate) enum RelUnit {
 }
 
 pub(crate) fn parse_rel_unit(s: &str) -> Option<(RelUnit, usize)> {
-    let matches = [
-        ("months", RelUnit::Month),
-        ("month", RelUnit::Month),
-        ("weeks", RelUnit::Week),
-        ("week", RelUnit::Week),
-        ("years", RelUnit::Year),
-        ("year", RelUnit::Year),
-    ];
-
-    for (name, u) in matches {
-        if let Some(len) = strip_word_prefix(s, name) {
-            return Some((u, len));
-        }
-    }
-    None
+    let mut buf = [0u8; 6];
+    let word = lowercase_leading_word(s, &mut buf)?;
+    let u = match word {
+        "week" | "weeks" => RelUnit::Week,
+        "month" | "months" => RelUnit::Month,
+        "year" | "years" => RelUnit::Year,
+        _ => return None,
+    };
+    Some((u, word.len()))
 }
 
 #[derive(Clone, Copy)]
@@ -210,42 +223,30 @@ pub(crate) enum RelModifier {
 }
 
 pub(crate) fn parse_rel_modifier(s: &str) -> Option<(RelModifier, usize)> {
-    let matches = [
-        ("previous", RelModifier::Last),
-        ("last", RelModifier::Last),
-        ("past", RelModifier::Last),
-        ("next", RelModifier::Next),
-        ("this", RelModifier::This),
-    ];
-
-    for (name, m) in matches {
-        if let Some(len) = strip_word_prefix(s, name) {
-            return Some((m, len));
-        }
-    }
-    None
+    let mut buf = [0u8; 8];
+    let word = lowercase_leading_word(s, &mut buf)?;
+    let m = match word {
+        "previous" | "last" | "past" => RelModifier::Last,
+        "next" => RelModifier::Next,
+        "this" => RelModifier::This,
+        _ => return None,
+    };
+    Some((m, word.len()))
 }
 
 pub(crate) fn parse_ordinal(s: &str) -> Option<(i8, usize)> {
-    let matches: &[(&str, i8)] = &[
-        ("first", 1),
-        ("1st", 1),
-        ("second", 2),
-        ("2nd", 2),
-        ("third", 3),
-        ("3rd", 3),
-        ("fourth", 4),
-        ("4th", 4),
-        ("fifth", 5),
-        ("5th", 5),
-        ("last", -1),
-    ];
-    for &(word, val) in matches {
-        if let Some(len) = strip_word_prefix(s, word) {
-            return Some((val, len));
-        }
-    }
-    None
+    let mut buf = [0u8; 6];
+    let word = lowercase_leading_word(s, &mut buf)?;
+    let val = match word {
+        "first" | "1st" => 1,
+        "second" | "2nd" => 2,
+        "third" | "3rd" => 3,
+        "fourth" | "4th" => 4,
+        "fifth" | "5th" => 5,
+        "last" => -1,
+        _ => return None,
+    };
+    Some((val, word.len()))
 }
 
 pub(crate) fn parse_month(s: &str) -> Option<(u32, usize)> {
@@ -271,28 +272,30 @@ pub(crate) fn parse_month(s: &str) -> Option<(u32, usize)> {
     Some((month, word.len()))
 }
 
-/// ASCII-lowercases the leading alphanumeric run of `s` into `buf`, returning it if it is
-/// non-empty and fits (longer runs can't equal any of the short keywords matched against it).
+/// ASCII-lowercases the leading identifier run (`[A-Za-z0-9_]`) of `s` into `buf`, returning it
+/// if it is non-empty, fits, and is followed by a word boundary.
 fn lowercase_leading_word<'b>(s: &str, buf: &'b mut [u8]) -> Option<&'b str> {
-    let len = s
-        .bytes()
-        .position(|b| !b.is_ascii_alphanumeric())
-        .unwrap_or(s.len());
-    if len == 0 || len > buf.len() {
+    let bytes = s.as_bytes();
+    let len = bytes
+        .iter()
+        .position(|&b| !(b.is_ascii_alphanumeric() || b == b'_'))
+        .unwrap_or(bytes.len());
+    if len == 0 || len > buf.len() || continues_word(&s[len..]) {
         return None;
     }
-    for (dst, src) in buf.iter_mut().zip(&s.as_bytes()[..len]) {
+    for (dst, src) in buf.iter_mut().zip(&bytes[..len]) {
         *dst = src.to_ascii_lowercase();
     }
     std::str::from_utf8(&buf[..len]).ok()
 }
 
-/// Parses an optional four-digit year preceded by whitespace (`" 2026"`). Shorter digit runs
-/// and digits that start a time (`10:00`) are not years.
-pub(crate) fn parse_optional_year(s: &str) -> Option<(i32, usize)> {
+/// Parses an optional four-digit year preceded by whitespace (or directly after a comma when
+/// `allow_no_ws` is true, e.g. `May 16,2026`). Shorter digit runs and digits starting a time
+/// (`10:00`) are not years.
+fn parse_optional_year_ext(s: &str, allow_no_ws: bool) -> Option<(i32, usize)> {
     let s_trim = s.trim_start();
     let ws_len = s.len() - s_trim.len();
-    if ws_len == 0 {
+    if ws_len == 0 && !allow_no_ws {
         return None;
     }
     let end = s_trim
@@ -308,6 +311,46 @@ pub(crate) fn parse_optional_year(s: &str) -> Option<(i32, usize)> {
         }
     }
     None
+}
+
+pub(crate) fn parse_optional_year(s: &str) -> Option<(i32, usize)> {
+    parse_optional_year_ext(s, false)
+}
+
+/// Lazily resolves the reference "now" date only when a clock-dependent pattern matches.
+struct LazyRefDate<'d> {
+    opts: DateLexOptions<'d>,
+    fallback: OnceCell<Date>,
+}
+
+impl<'d> LazyRefDate<'d> {
+    fn new(opts: DateLexOptions<'d>) -> Self {
+        Self {
+            opts,
+            fallback: OnceCell::new(),
+        }
+    }
+
+    fn get(&self) -> &Date {
+        if let Some(a) = self.opts.anchor {
+            a
+        } else if let Some((cell, tz)) = self.opts.lazy_now {
+            cell.get_or_init(|| Date::reference_now(None, tz))
+        } else {
+            self.fallback.get_or_init(Date::now)
+        }
+    }
+
+    /// The configured default timezone, without reading the wall clock.
+    fn default_timezone(&self) -> Option<&TimeZone> {
+        if let Some(a) = self.opts.anchor {
+            a.timezone.as_ref()
+        } else if let Some((_, tz)) = self.opts.lazy_now {
+            tz
+        } else {
+            None
+        }
+    }
 }
 
 /// Parses a day-of-month number with an optional ordinal suffix (`16`, `16th`, `1st`, `22nd`).
@@ -340,15 +383,15 @@ fn parse_day_number(s: &str) -> Option<(u32, usize)> {
 /// date) when no year is given.
 fn next_occurrence_year(ref_date: &Date, this_year: &Date) -> i32 {
     if this_year.to_epoch_days() < ref_date.to_epoch_days() {
-        ref_date.year + 1
+        ref_date.year.saturating_add(1)
     } else {
         ref_date.year
     }
 }
 
-pub(crate) fn try_parse_nth_weekday_of_month(
+fn try_parse_nth_weekday_of_month(
     s: &str,
-    ref_date: &Date,
+    ref_date: &LazyRefDate<'_>,
 ) -> Result<Option<(Date, usize)>, AbacusError> {
     let Some((n, ord_len)) = parse_ordinal(s) else {
         return Ok(None);
@@ -380,10 +423,11 @@ pub(crate) fn try_parse_nth_weekday_of_month(
     let (year, year_len) = if let Some((y, y_len)) = parse_optional_year(rest4) {
         (y, y_len)
     } else {
+        let rd = ref_date.get();
         // Pick this year's occurrence unless it has already passed (a nonexistent occurrence this
         // year is checked again for the chosen year below).
-        let year = crate::units::events::nth_weekday_of_month(ref_date.year, month, dow, n)
-            .map_or(ref_date.year, |d| next_occurrence_year(ref_date, &d));
+        let year = crate::units::events::nth_weekday_of_month(rd.year, month, dow, n)
+            .map_or(rd.year, |d| next_occurrence_year(rd, &d));
         (year, 0)
     };
 
@@ -392,9 +436,9 @@ pub(crate) fn try_parse_nth_weekday_of_month(
     Ok(Some((date, total_len)))
 }
 
-pub(crate) fn try_parse_period_boundary(s: &str, ref_date: &Date) -> Option<(Date, usize)> {
+fn try_parse_period_boundary(s: &str, ref_date: &LazyRefDate<'_>) -> Option<(Date, usize)> {
     if let Some(len) = strip_word_prefix(s, "quarter end") {
-        return Some((crate::units::events::end_of_quarter(ref_date), len));
+        return Some((crate::units::events::end_of_quarter(ref_date.get()), len));
     }
 
     let is_end = if let Some(len) = strip_word_prefix(s, "end of") {
@@ -423,23 +467,25 @@ pub(crate) fn try_parse_period_boundary(s: &str, ref_date: &Date) -> Option<(Dat
         }
 
         if let Some(len) = strip_word_prefix(rest, "next quarter") {
+            let rd = ref_date.get();
             let total = prefix_len + ws_after_prefix + article_len + len;
             let date = if is_end {
-                crate::units::events::end_of_next_quarter(ref_date)
+                crate::units::events::end_of_next_quarter(rd)
             } else {
-                crate::units::events::start_of_next_quarter(ref_date)
+                crate::units::events::start_of_next_quarter(rd)
             };
             return Some((date, total));
         }
 
         if let Some(len) = strip_word_prefix(rest, "quarter") {
+            let rd = ref_date.get();
             let after_q = &rest[len..];
             let (year, year_len) = if let Some((y, y_len)) = parse_optional_year(after_q) {
                 (y, y_len)
             } else {
-                (ref_date.year, 0)
+                (rd.year, 0)
             };
-            let q = crate::units::events::quarter_of(ref_date);
+            let q = crate::units::events::quarter_of(rd);
             let date = if is_end {
                 crate::units::events::quarter_end_date(q, year)
             } else {
@@ -455,7 +501,7 @@ pub(crate) fn try_parse_period_boundary(s: &str, ref_date: &Date) -> Option<(Dat
                 let (year, year_len) = if let Some((y, y_len)) = parse_optional_year(after_q) {
                     (y, y_len)
                 } else {
-                    (ref_date.year, 0)
+                    (ref_date.get().year, 0)
                 };
                 let date = if is_end {
                     crate::units::events::quarter_end_date(q_num, year)
@@ -468,41 +514,45 @@ pub(crate) fn try_parse_period_boundary(s: &str, ref_date: &Date) -> Option<(Dat
         }
 
         if let Some(len) = strip_word_prefix(rest, "next month") {
+            let rd = ref_date.get();
             let total = prefix_len + ws_after_prefix + article_len + len;
             let date = if is_end {
-                crate::units::events::end_of_next_month(ref_date)
+                crate::units::events::end_of_next_month(rd)
             } else {
-                Date::new(ref_date.year, ref_date.month, 1).add_months(1)
+                Date::new(rd.year, rd.month, 1).add_months(1)
             };
             return Some((date, total));
         }
 
         if let Some(len) = strip_word_prefix(rest, "month") {
+            let rd = ref_date.get();
             let total = prefix_len + ws_after_prefix + article_len + len;
             let date = if is_end {
-                crate::units::events::end_of_month(ref_date)
+                crate::units::events::end_of_month(rd)
             } else {
-                crate::units::events::start_of_month(ref_date)
+                crate::units::events::start_of_month(rd)
             };
             return Some((date, total));
         }
 
         if let Some(len) = strip_word_prefix(rest, "next year") {
+            let rd = ref_date.get();
             let total = prefix_len + ws_after_prefix + article_len + len;
             let date = if is_end {
-                Date::new(ref_date.year + 1, 12, 31)
+                Date::new(rd.year.saturating_add(1), 12, 31)
             } else {
-                crate::units::events::start_of_next_year(ref_date)
+                crate::units::events::start_of_next_year(rd)
             };
             return Some((date, total));
         }
 
         if let Some(len) = strip_word_prefix(rest, "year") {
+            let rd = ref_date.get();
             let total = prefix_len + ws_after_prefix + article_len + len;
             let date = if is_end {
-                crate::units::events::end_of_year(ref_date)
+                crate::units::events::end_of_year(rd)
             } else {
-                crate::units::events::start_of_year(ref_date)
+                crate::units::events::start_of_year(rd)
             };
             return Some((date, total));
         }
@@ -511,62 +561,115 @@ pub(crate) fn try_parse_period_boundary(s: &str, ref_date: &Date) -> Option<(Dat
     None
 }
 
+#[derive(Clone, Copy)]
+enum Holiday {
+    ChristmasEve,
+    Christmas,
+    BoxingDay,
+    NewYearsEve,
+    NewYear,
+    Thanksgiving,
+    BlackFriday,
+    CyberMonday,
+    Halloween,
+    ValentinesDay,
+    StPatricksDay,
+    FourthOfJuly,
+    LaborDay,
+    MemorialDay,
+    MlkDay,
+    PresidentsDay,
+    Juneteenth,
+    VeteransDay,
+    Easter,
+}
+
+impl Holiday {
+    fn date(self, year: i32) -> Date {
+        use crate::units::events;
+        match self {
+            Self::ChristmasEve => events::christmas_eve(year),
+            Self::Christmas => events::christmas(year),
+            Self::BoxingDay => events::boxing_day(year),
+            Self::NewYearsEve => events::new_years_eve(year),
+            Self::NewYear => events::new_year(year),
+            Self::Thanksgiving => events::thanksgiving(year),
+            Self::BlackFriday => events::black_friday(year),
+            Self::CyberMonday => events::cyber_monday(year),
+            Self::Halloween => events::halloween(year),
+            Self::ValentinesDay => events::valentines_day(year),
+            Self::StPatricksDay => events::st_patricks_day(year),
+            Self::FourthOfJuly => events::fourth_of_july(year),
+            Self::LaborDay => events::labor_day(year),
+            Self::MemorialDay => events::memorial_day(year),
+            Self::MlkDay => events::mlk_day(year),
+            Self::PresidentsDay => events::presidents_day(year),
+            Self::Juneteenth => events::juneteenth(year),
+            Self::VeteransDay => events::veterans_day(year),
+            Self::Easter => events::easter(year),
+        }
+    }
+}
+
+const HOLIDAYS: &[(&str, Holiday)] = &[
+    ("christmas eve", Holiday::ChristmasEve),
+    ("christmas day", Holiday::Christmas),
+    ("christmas", Holiday::Christmas),
+    ("xmas", Holiday::Christmas),
+    ("boxing day", Holiday::BoxingDay),
+    ("new year's eve", Holiday::NewYearsEve),
+    ("new years eve", Holiday::NewYearsEve),
+    ("new year eve", Holiday::NewYearsEve),
+    ("new year's day", Holiday::NewYear),
+    ("new years day", Holiday::NewYear),
+    ("new year's", Holiday::NewYear),
+    ("new years", Holiday::NewYear),
+    ("new year", Holiday::NewYear),
+    ("thanksgiving day", Holiday::Thanksgiving),
+    ("thanksgiving", Holiday::Thanksgiving),
+    ("black friday", Holiday::BlackFriday),
+    ("cyber monday", Holiday::CyberMonday),
+    ("halloween", Holiday::Halloween),
+    ("valentines day", Holiday::ValentinesDay),
+    ("valentine's day", Holiday::ValentinesDay),
+    ("valentines", Holiday::ValentinesDay),
+    ("st patricks day", Holiday::StPatricksDay),
+    ("st patrick's day", Holiday::StPatricksDay),
+    ("st paddy's day", Holiday::StPatricksDay),
+    ("fourth of july", Holiday::FourthOfJuly),
+    ("4th of july", Holiday::FourthOfJuly),
+    ("independence day", Holiday::FourthOfJuly),
+    ("labor day", Holiday::LaborDay),
+    ("labour day", Holiday::LaborDay),
+    ("memorial day", Holiday::MemorialDay),
+    ("martin luther king jr day", Holiday::MlkDay),
+    ("martin luther king day", Holiday::MlkDay),
+    ("mlk day", Holiday::MlkDay),
+    ("presidents day", Holiday::PresidentsDay),
+    ("president's day", Holiday::PresidentsDay),
+    ("juneteenth", Holiday::Juneteenth),
+    ("veterans day", Holiday::VeteransDay),
+    ("remembrance day", Holiday::VeteransDay),
+    ("easter sunday", Holiday::Easter),
+    ("easter", Holiday::Easter),
+];
+
 /// Parses a named holiday (`christmas`, `thanksgiving 2027`). Without a year, the next occurrence
 /// on or after the reference calendar date is used.
-pub(crate) fn try_parse_named_holiday(s: &str, ref_date: &Date) -> Option<(Date, usize)> {
-    type HolidayFn = fn(i32) -> Date;
-    let holidays: &[(&str, HolidayFn)] = &[
-        ("christmas eve", crate::units::events::christmas_eve),
-        ("christmas day", crate::units::events::christmas),
-        ("christmas", crate::units::events::christmas),
-        ("xmas", crate::units::events::christmas),
-        ("boxing day", crate::units::events::boxing_day),
-        ("new year's eve", crate::units::events::new_years_eve),
-        ("new years eve", crate::units::events::new_years_eve),
-        ("new year eve", crate::units::events::new_years_eve),
-        ("new year's day", crate::units::events::new_year),
-        ("new years day", crate::units::events::new_year),
-        ("new year's", crate::units::events::new_year),
-        ("new years", crate::units::events::new_year),
-        ("new year", crate::units::events::new_year),
-        ("thanksgiving day", crate::units::events::thanksgiving),
-        ("thanksgiving", crate::units::events::thanksgiving),
-        ("black friday", crate::units::events::black_friday),
-        ("cyber monday", crate::units::events::cyber_monday),
-        ("halloween", crate::units::events::halloween),
-        ("valentines day", crate::units::events::valentines_day),
-        ("valentine's day", crate::units::events::valentines_day),
-        ("valentines", crate::units::events::valentines_day),
-        ("st patricks day", crate::units::events::st_patricks_day),
-        ("st patrick's day", crate::units::events::st_patricks_day),
-        ("st paddy's day", crate::units::events::st_patricks_day),
-        ("fourth of july", crate::units::events::fourth_of_july),
-        ("4th of july", crate::units::events::fourth_of_july),
-        ("independence day", crate::units::events::fourth_of_july),
-        ("labor day", crate::units::events::labor_day),
-        ("labour day", crate::units::events::labor_day),
-        ("memorial day", crate::units::events::memorial_day),
-        ("martin luther king jr day", crate::units::events::mlk_day),
-        ("martin luther king day", crate::units::events::mlk_day),
-        ("mlk day", crate::units::events::mlk_day),
-        ("presidents day", crate::units::events::presidents_day),
-        ("president's day", crate::units::events::presidents_day),
-        ("juneteenth", crate::units::events::juneteenth),
-        ("veterans day", crate::units::events::veterans_day),
-        ("remembrance day", crate::units::events::veterans_day),
-        ("easter sunday", crate::units::events::easter),
-        ("easter", crate::units::events::easter),
-    ];
-
-    for &(name, func) in holidays {
-        if let Some(name_len) = strip_word_prefix(s, name) {
+fn try_parse_named_holiday(s: &str, ref_date: &LazyRefDate<'_>) -> Option<(Date, usize)> {
+    let first = s.as_bytes().first()?.to_ascii_lowercase();
+    for &(name, holiday) in HOLIDAYS {
+        if name.as_bytes()[0] == first
+            && let Some(name_len) = strip_word_prefix(s, name)
+        {
             let after_name = &s[name_len..];
             let (year, year_len) = if let Some((y, y_len)) = parse_optional_year(after_name) {
                 (y, y_len)
             } else {
-                (next_occurrence_year(ref_date, &func(ref_date.year)), 0)
+                let rd = ref_date.get();
+                (next_occurrence_year(rd, &holiday.date(rd.year)), 0)
             };
-            let date = func(year);
+            let date = holiday.date(year);
             return Some((date, name_len + year_len));
         }
     }
@@ -586,13 +689,24 @@ fn make_textual_date(year: i32, month: u32, day: u32) -> Result<Date, AbacusErro
     }
 }
 
-/// Parses textual dates such as `May 16, 2010`, `May 16th`, `16 May 2010`, `16th of May`.
-/// Without a year, the reference date's year is used.
+/// Parses textual dates such as `May 16, 2010`, `May 16,2010`, `May 16th`, `16 May 2010`,
+/// `16th of May`. Without a year, `ref_date`'s year is used.
 pub(crate) fn try_parse_textual_date(
     s: &str,
     ref_date: &Date,
 ) -> Result<Option<(Date, usize)>, AbacusError> {
-    // 1. Month first: "May 16th, 2010", "May 16 2010", "May 16"
+    let lazy = LazyRefDate::new(DateLexOptions {
+        anchor: Some(ref_date),
+        ..DateLexOptions::default()
+    });
+    try_parse_textual_date_lazy(s, &lazy)
+}
+
+fn try_parse_textual_date_lazy(
+    s: &str,
+    ref_date: &LazyRefDate<'_>,
+) -> Result<Option<(Date, usize)>, AbacusError> {
+    // 1. Month first: "May 16th, 2010", "May 16,2010", "May 16 2010", "May 16"
     if let Some((month, m_len)) = parse_month(s) {
         let rest1 = s[m_len..].trim_start();
         let ws1 = s[m_len..].len() - rest1.len();
@@ -605,14 +719,17 @@ pub(crate) fn try_parse_textual_date(
                 && (1..=31).contains(&day)
             {
                 let rest2 = &rest1[d_len..];
-                let rest_after_comma = rest2.strip_prefix(',').unwrap_or(rest2);
-
-                let (year, yr_len) = if let Some((y, y_len)) = parse_optional_year(rest_after_comma)
-                {
-                    (y, (rest2.len() - rest_after_comma.len()) + y_len)
-                } else {
-                    (ref_date.year, 0)
+                let (has_comma, rest_after_comma) = match rest2.strip_prefix(',') {
+                    Some(r) => (true, r),
+                    None => (false, rest2),
                 };
+
+                let (year, yr_len) =
+                    if let Some((y, y_len)) = parse_optional_year_ext(rest_after_comma, has_comma) {
+                        (y, usize::from(has_comma) + y_len)
+                    } else {
+                        (ref_date.get().year, 0)
+                    };
 
                 let total_len = m_len + ws1 + d_len + yr_len;
                 return Ok(Some((make_textual_date(year, month, day)?, total_len)));
@@ -642,14 +759,17 @@ pub(crate) fn try_parse_textual_date(
 
             if let Some((month, m_len)) = parse_month(rest2) {
                 let rest3 = &rest2[m_len..];
-                let rest_after_comma = rest3.strip_prefix(',').unwrap_or(rest3);
-
-                let (year, yr_len) = if let Some((y, y_len)) = parse_optional_year(rest_after_comma)
-                {
-                    (y, (rest3.len() - rest_after_comma.len()) + y_len)
-                } else {
-                    (ref_date.year, 0)
+                let (has_comma, rest_after_comma) = match rest3.strip_prefix(',') {
+                    Some(r) => (true, r),
+                    None => (false, rest3),
                 };
+
+                let (year, yr_len) =
+                    if let Some((y, y_len)) = parse_optional_year_ext(rest_after_comma, has_comma) {
+                        (y, usize::from(has_comma) + y_len)
+                    } else {
+                        (ref_date.get().year, 0)
+                    };
 
                 let total_len = d_len + ws1 + conn_len + m_len + yr_len;
                 return Ok(Some((make_textual_date(year, month, day)?, total_len)));
@@ -660,20 +780,24 @@ pub(crate) fn try_parse_textual_date(
     Ok(None)
 }
 
-pub(crate) fn try_parse_event_date(
+fn try_parse_event_date(
     s: &str,
-    ref_date: &Date,
+    ref_date: &LazyRefDate<'_>,
+    maybe_phrase: bool,
 ) -> Result<Option<(Date, usize)>, AbacusError> {
-    if let Some(res) = try_parse_textual_date(s, ref_date)? {
+    if let Some(res) = try_parse_textual_date_lazy(s, ref_date)? {
         return Ok(Some(res));
     }
-    if let Some(res) = try_parse_nth_weekday_of_month(s, ref_date)? {
-        return Ok(Some(res));
+    if maybe_phrase {
+        if let Some(res) = try_parse_nth_weekday_of_month(s, ref_date)? {
+            return Ok(Some(res));
+        }
+        if let Some(res) = try_parse_period_boundary(s, ref_date) {
+            return Ok(Some(res));
+        }
+        return Ok(try_parse_named_holiday(s, ref_date));
     }
-    if let Some(res) = try_parse_period_boundary(s, ref_date) {
-        return Ok(Some(res));
-    }
-    Ok(try_parse_named_holiday(s, ref_date))
+    Ok(None)
 }
 
 /// Parses relative date keywords against `ref_date`:
@@ -688,30 +812,33 @@ pub(crate) fn try_parse_event_date(
 ///
 /// When `after_quantity` is set (the previous token is a number or quantity) bare weekdays are
 /// not recognised, so `1 sun` can refer to a unit.
-pub(crate) fn try_parse_relative_date_keyword(
+fn try_parse_relative_date_keyword(
     s: &str,
-    ref_date: &Date,
+    ref_date: &LazyRefDate<'_>,
     after_quantity: bool,
 ) -> Option<(Date, usize)> {
-    let today_dow = ref_date.day_of_week() as i64;
-    let midnight = ref_date.start_of_day();
-
     // 1. Modifier, space, subject (`next friday`, `last month`)
     if let Some((modifier, mod_len)) = parse_rel_modifier(s) {
         let rest = s[mod_len..].trim_start();
         let ws_len = s[mod_len..].len() - rest.len();
         if ws_len > 0 {
             if let Some((target_dow, sub_len)) = parse_weekday(rest) {
+                let rd = ref_date.get();
+                let today_dow = rd.day_of_week() as i64;
                 let target = target_dow as i64;
                 let days_offset: i64 = match modifier {
                     RelModifier::Last => -((today_dow - target + 6).rem_euclid(7) + 1),
                     RelModifier::Next => (target - today_dow + 6).rem_euclid(7) + 1,
                     RelModifier::This => target - today_dow,
                 };
-                return Some((midnight.add_days(days_offset), mod_len + ws_len + sub_len));
+                return Some((
+                    rd.start_of_day().add_days(days_offset),
+                    mod_len + ws_len + sub_len,
+                ));
             }
 
             if let Some((unit, sub_len)) = parse_rel_unit(rest) {
+                let midnight = ref_date.get().start_of_day();
                 let date = match (modifier, unit) {
                     (RelModifier::Last, RelUnit::Week) => midnight.add_days(-7),
                     (RelModifier::Last, RelUnit::Month) => midnight.add_months(-1),
@@ -719,7 +846,7 @@ pub(crate) fn try_parse_relative_date_keyword(
                     (RelModifier::Next, RelUnit::Week) => midnight.add_days(7),
                     (RelModifier::Next, RelUnit::Month) => midnight.add_months(1),
                     (RelModifier::Next, RelUnit::Year) => midnight.add_years(1),
-                    (RelModifier::This, _) => midnight.clone(),
+                    (RelModifier::This, _) => midnight,
                 };
                 return Some((date, mod_len + ws_len + sub_len));
             }
@@ -727,25 +854,24 @@ pub(crate) fn try_parse_relative_date_keyword(
     }
 
     // 2. Standalone relative keywords
-    for (word, days) in [
-        ("today", 0),
-        ("tdy", 0),
-        ("tomorrow", 1),
-        ("tmr", 1),
-        ("yesterday", -1),
-    ] {
-        if let Some(len) = strip_word_prefix(s, word) {
-            return Some((midnight.add_days(days), len));
+    let mut buf = [0u8; 9];
+    if let Some(word) = lowercase_leading_word(s, &mut buf) {
+        let len = word.len();
+        match word {
+            "today" | "tdy" => return Some((ref_date.get().start_of_day(), len)),
+            "tomorrow" | "tmr" => return Some((ref_date.get().start_of_day().add_days(1), len)),
+            "yesterday" => return Some((ref_date.get().start_of_day().add_days(-1), len)),
+            "now" => return Some((ref_date.get().clone(), len)),
+            _ => {}
         }
-    }
-    if let Some(len) = strip_word_prefix(s, "now") {
-        return Some((ref_date.clone(), len));
     }
 
     // 3. Bare weekday
     if !after_quantity && let Some((target_dow, sub_len)) = parse_weekday(s) {
+        let rd = ref_date.get();
+        let today_dow = rd.day_of_week() as i64;
         let days_offset = (target_dow as i64 - today_dow).rem_euclid(7);
-        return Some((midnight.add_days(days_offset), sub_len));
+        return Some((rd.start_of_day().add_days(days_offset), sub_len));
     }
 
     None
@@ -764,9 +890,35 @@ fn strip_at(rest: &str) -> (bool, &str, usize) {
     }
 }
 
+/// Parses an optional glued RFC 3339 numeric timezone offset (`+05:30`, `-04:00`, `+0530`)
+/// directly following an ISO `T<time>` component.
+fn parse_glued_numeric_tz(remaining: &str, end_idx: usize, date: &mut Date) -> usize {
+    let tail = &remaining[end_idx..];
+    if !tail.starts_with(['+', '-']) {
+        return end_idx;
+    }
+    let b = tail.as_bytes();
+    let len = 1 + b[1..]
+        .iter()
+        .take(6)
+        .take_while(|c| c.is_ascii_digit() || **c == b':')
+        .count();
+    let word = &tail[..len];
+    let after = &tail[len..];
+    if !after.starts_with(|c: char| c.is_alphanumeric() || c == '.')
+        && TimeZone::is_literal_offset(word)
+        && let Ok(tz) = TimeZone::parse(word)
+    {
+        date.timezone = Some(tz);
+        return end_idx + len;
+    }
+    end_idx
+}
+
 /// Parses an optional timezone word following a time at `remaining[end_idx..]`. Alphabetic
-/// abbreviations (`EST`) and unambiguous numeric offsets (`+05:30`, `-0400`, `UTC+2`) are
-/// accepted; a bare `-3` is left alone so `10:00 -3 hours` stays arithmetic.
+/// abbreviations (`EST`, including before `+`/`-` as in `15:00 EST+1 hour`) and unambiguous
+/// numeric offsets (`+05:30`, `-0400`, `UTC+2`) are accepted; a bare `-3` is left alone so
+/// `10:00 -3 hours` stays arithmetic.
 fn parse_trailing_timezone(remaining: &str, end_idx: usize, date: &mut Date) -> usize {
     let after = remaining[end_idx..].trim_start();
     let skipped = remaining[end_idx..].len() - after.len();
@@ -777,18 +929,26 @@ fn parse_trailing_timezone(remaining: &str, end_idx: usize, date: &mut Date) -> 
         .find(|c: char| c.is_whitespace() || matches!(c, ')' | ']' | ',' | '*' | '/'))
         .unwrap_or(after.len());
     let word = &after[..word_len];
-    let accepted =
-        if word.bytes().all(|b| b.is_ascii_alphabetic()) || TimeZone::is_literal_offset(word) {
-            TimeZone::parse(word).ok()
-        } else {
-            None
-        };
-    if let Some(tz) = accepted {
+    if TimeZone::is_literal_offset(word)
+        && let Ok(tz) = TimeZone::parse(word)
+    {
         date.timezone = Some(tz);
-        end_idx + skipped + word_len
-    } else {
-        end_idx
+        return end_idx + skipped + word_len;
     }
+    // Check an alphabetic timezone abbreviation (stopping at `+`/`-` too so `15:00 EST+1 hour`
+    // parses `EST` cleanly without swallowing `+1`).
+    let alpha_len = word
+        .bytes()
+        .take_while(u8::is_ascii_alphabetic)
+        .count();
+    if alpha_len > 0
+        && (alpha_len == word_len || matches!(word.as_bytes()[alpha_len], b'+' | b'-'))
+        && let Ok(tz) = TimeZone::parse(&word[..alpha_len])
+    {
+        date.timezone = Some(tz);
+        return end_idx + skipped + alpha_len;
+    }
+    end_idx
 }
 
 /// Parses an optional `[at] <time> [tz]` suffix after a date phrase ending at `end_idx`.
@@ -817,7 +977,7 @@ pub(crate) struct DateLexOptions<'d> {
     pub anchor: Option<&'d Date>,
     /// When there is no anchor: a per-evaluation cell holding the lazily resolved "now" (in
     /// the given default timezone), so the clock is read at most once and only if needed.
-    pub lazy_now: Option<(&'d std::cell::OnceCell<Date>, Option<&'d TimeZone>)>,
+    pub lazy_now: Option<(&'d OnceCell<Date>, Option<&'d TimeZone>)>,
     /// Read ambiguous `NN-NN-YYYY` dates as month-day.
     pub month_first: bool,
     /// The previous token is a number or quantity.
@@ -844,57 +1004,53 @@ pub(crate) fn try_parse_date_literal_with_anchor(
         return Ok(None);
     }
 
-    let starts_alpha = remaining.starts_with(|c: char| c.is_ascii_alphabetic());
+    let first = match remaining.as_bytes().first() {
+        Some(&b) => b,
+        None => return Ok(None),
+    };
+    let starts_alpha = first.is_ascii_alphabetic();
     let maybe_phrase = could_start_date_phrase(remaining);
     if starts_alpha && !maybe_phrase {
         return Ok(None);
     }
 
-    // Only read the clock once a date phrase is plausible and no anchor was supplied.
-    let fallback;
-    let ref_date = if let Some(a) = opts.anchor {
-        a
-    } else if let Some((cell, tz)) = opts.lazy_now {
-        cell.get_or_init(|| Date::reference_now(None, tz))
-    } else {
-        fallback = Date::now();
-        &fallback
-    };
+    let ref_date = LazyRefDate::new(opts);
 
-    if maybe_phrase || remaining.starts_with(|c: char| c.is_ascii_digit()) {
+    if maybe_phrase {
         // Event dates: "third thursday of november 2026", "end of quarter", "christmas"
-        if let Some((mut date, event_len)) = try_parse_event_date(remaining, ref_date)? {
-            if ref_date.timezone.is_some() && date.timezone.is_none() {
-                date.timezone = ref_date.timezone.clone();
+        if let Some((mut date, event_len)) = try_parse_event_date(remaining, &ref_date, true)? {
+            if date.timezone.is_none()
+                && let Some(tz) = ref_date.default_timezone()
+            {
+                date.timezone = Some(tz.clone());
             }
             let end_idx = parse_trailing_time(remaining, event_len, &mut date);
             return Ok(Some((date, end_idx)));
         }
-    }
-
-    if maybe_phrase
-        && let Some((mut date, kw_len)) =
-            try_parse_relative_date_keyword(remaining, ref_date, opts.after_quantity)
-    {
-        let end_idx = parse_trailing_time(remaining, kw_len, &mut date);
-        return Ok(Some((date, end_idx)));
+        if let Some((mut date, kw_len)) =
+            try_parse_relative_date_keyword(remaining, &ref_date, opts.after_quantity)
+        {
+            let end_idx = parse_trailing_time(remaining, kw_len, &mut date);
+            return Ok(Some((date, end_idx)));
+        }
     }
 
     if starts_alpha {
         return Ok(None);
     }
 
-    // A bare time ("3pm", "15:00") is on the reference date.
-    if let Some((time, time_len, meridiem)) = Time::parse_time_spec_ext(remaining, false) {
-        let mut date = ref_date.start_of_day();
-        date.time = time;
-        date.flags = FLAG_TIME_ONLY | if meridiem { FLAG_EXPLICIT_MERIDIEM } else { 0 };
-        let end_idx = parse_trailing_timezone(remaining, time_len, &mut date);
-        return Ok(Some((date, end_idx)));
-    }
+    // Numeric input: check day-first textual dates ("16 May 2010", "16th of May") when digits
+    // aren't followed by `:` / `-` / `/`.
+    let d_len = remaining
+        .bytes()
+        .take_while(u8::is_ascii_digit)
+        .count();
+    let after_digits = remaining.as_bytes().get(d_len).copied();
 
-    // Numeric dates (YYYY-MM-DD, DD-MM-YYYY)
-    if let Some((y, m, d, date_len)) = Date::parse_ymd_components_with(remaining, opts.month_first)?
+    // Numeric dates (YYYY-MM-DD, DD-MM-YYYY, DD/MM/YYYY) — check first when `-` or `/` follows.
+    if matches!(after_digits, Some(b'-' | b'/'))
+        && let Some((y, m, d, date_len)) =
+            Date::parse_ymd_components_with(remaining, opts.month_first)?
     {
         let mut date = Date::new(y, m, d);
         let mut end_idx = date_len;
@@ -908,12 +1064,17 @@ pub(crate) fn try_parse_date_literal_with_anchor(
             }
             end_idx += 1 + time_len;
             if remaining[end_idx..].starts_with(['Z', 'z'])
-                && !remaining[end_idx + 1..].starts_with(|c: char| c.is_alphanumeric())
+                && !continues_word(&remaining[end_idx + 1..])
             {
                 date.timezone = Some(TimeZone::utc());
                 end_idx += 1;
             } else {
-                end_idx = parse_trailing_timezone(remaining, end_idx, &mut date);
+                let glued = parse_glued_numeric_tz(remaining, end_idx, &mut date);
+                end_idx = if glued != end_idx {
+                    glued
+                } else {
+                    parse_trailing_timezone(remaining, end_idx, &mut date)
+                };
             }
         } else {
             let before = end_idx;
@@ -923,6 +1084,29 @@ pub(crate) fn try_parse_date_literal_with_anchor(
                 end_idx = parse_trailing_timezone(remaining, end_idx, &mut date);
             }
         }
+        return Ok(Some((date, end_idx)));
+    }
+
+    // Day-first textual dates ("16 May 2010", "16th of May") — never run holiday/boundary scans.
+    if (1..=2).contains(&d_len)
+        && after_digits != Some(b':')
+        && let Some((mut date, event_len)) = try_parse_event_date(remaining, &ref_date, false)?
+    {
+        if date.timezone.is_none()
+            && let Some(tz) = ref_date.default_timezone()
+        {
+            date.timezone = Some(tz.clone());
+        }
+        let end_idx = parse_trailing_time(remaining, event_len, &mut date);
+        return Ok(Some((date, end_idx)));
+    }
+
+    // A bare time ("3pm", "15:00") is on the reference date.
+    if let Some((time, time_len, meridiem)) = Time::parse_time_spec_ext(remaining, false) {
+        let mut date = ref_date.get().start_of_day();
+        date.time = time;
+        date.flags = FLAG_TIME_ONLY | if meridiem { FLAG_EXPLICIT_MERIDIEM } else { 0 };
+        let end_idx = parse_trailing_timezone(remaining, time_len, &mut date);
         return Ok(Some((date, end_idx)));
     }
 

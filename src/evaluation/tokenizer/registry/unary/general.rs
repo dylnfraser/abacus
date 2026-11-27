@@ -58,11 +58,8 @@ fn cbrt(a: Value) -> Result<Value, AbacusError> {
     if a.unit.is_affine() {
         return Err(AbacusError::AffineUnitOperation("cbrt"));
     }
-    if a.unit.is_plain_number() || a.unit.is_percent() {
-        return Ok(Value {
-            canonical: a.canonical.cbrt(),
-            unit: a.unit,
-        });
+    if a.unit.is_dimensionless() {
+        return Ok(Value::dimensionless(a.canonical.cbrt()));
     }
     let new_dims = a
         .unit
@@ -85,14 +82,13 @@ fn factorial(a: Value) -> Result<Value, AbacusError> {
     if !a.unit.is_dimensionless() {
         return Err(AbacusError::IncompatibleDimensions);
     }
-    if a.canonical < 0.0 || !a.canonical.is_finite() || a.canonical > 170.0 {
+    let n = crate::evaluation::tokenizer::registry::function::math_helpers::non_negative_integer(
+        a.canonical,
+    )?;
+    if n > 170 {
         return Err(AbacusError::IncompatibleFunctionArguments);
     }
-    let n = a.canonical.round() as u64;
-    Ok(Value {
-        canonical: fact_u64(n),
-        unit: a.unit,
-    })
+    Ok(Value::dimensionless(fact_u64(n)))
 }
 
 fn increment(a: Value) -> Result<Value, AbacusError> {

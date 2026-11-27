@@ -16,11 +16,11 @@ const CONVERSION_KEYWORDS: [&str; 2] = ["as", "to"];
 fn match_rel_time_op(remaining: &str) -> Option<(&'static str, usize)> {
     let b = remaining.as_bytes();
     let len = b.len();
+    let is_boundary = |idx: usize| {
+        idx == len || !(b[idx].is_ascii_alphanumeric() || b[idx] == b'_')
+    };
 
-    if len >= 8
-        && b[..8].eq_ignore_ascii_case(b"from now")
-        && (len == 8 || !b[8].is_ascii_alphanumeric())
-    {
+    if len >= 8 && b[..8].eq_ignore_ascii_case(b"from now") && is_boundary(8) {
         return Some(("from_now", 8));
     }
     if len >= 4 && b[..4].eq_ignore_ascii_case(b"from") {
@@ -29,39 +29,25 @@ fn match_rel_time_op(remaining: &str) -> Option<(&'static str, usize)> {
         if ws_len > 0
             && rest.len() >= 3
             && rest.as_bytes()[..3].eq_ignore_ascii_case(b"now")
-            && (rest.len() == 3 || !rest.as_bytes()[3].is_ascii_alphanumeric())
+            && (rest.len() == 3
+                || !(rest.as_bytes()[3].is_ascii_alphanumeric() || rest.as_bytes()[3] == b'_'))
         {
             return Some(("from_now", 4 + ws_len + 3));
         }
     }
-    if len >= 3
-        && b[..3].eq_ignore_ascii_case(b"ago")
-        && (len == 3 || !b[3].is_ascii_alphanumeric())
-    {
+    if len >= 3 && b[..3].eq_ignore_ascii_case(b"ago") && is_boundary(3) {
         return Some(("ago", 3));
     }
-    if len >= 6
-        && b[..6].eq_ignore_ascii_case(b"before")
-        && (len == 6 || !b[6].is_ascii_alphanumeric())
-    {
+    if len >= 6 && b[..6].eq_ignore_ascii_case(b"before") && is_boundary(6) {
         return Some(("before", 6));
     }
-    if len >= 5
-        && b[..5].eq_ignore_ascii_case(b"after")
-        && (len == 5 || !b[5].is_ascii_alphanumeric())
-    {
+    if len >= 5 && b[..5].eq_ignore_ascii_case(b"after") && is_boundary(5) {
         return Some(("after", 5));
     }
-    if len >= 5
-        && b[..5].eq_ignore_ascii_case(b"until")
-        && (len == 5 || !b[5].is_ascii_alphanumeric())
-    {
+    if len >= 5 && b[..5].eq_ignore_ascii_case(b"until") && is_boundary(5) {
         return Some(("until", 5));
     }
-    if len >= 4
-        && b[..4].eq_ignore_ascii_case(b"till")
-        && (len == 4 || !b[4].is_ascii_alphanumeric())
-    {
+    if len >= 4 && b[..4].eq_ignore_ascii_case(b"till") && is_boundary(4) {
         return Some(("until", 4));
     }
     None
@@ -134,8 +120,8 @@ fn leading_word(s: &str) -> &str {
     &s[..len]
 }
 
-/// The byte length of a timezone offset literal (`+05:30`) at the start of `s`. Scans at most a
-/// few bytes.
+/// The byte length of a timezone offset literal (`+05:30`, `-0400`, `+5:30`) at the start of `s`,
+/// validated purely on bytes with zero allocations.
 #[inline]
 fn match_tz_offset_literal(s: &str) -> Option<usize> {
     let b = s.as_bytes();
@@ -147,16 +133,33 @@ fn match_tz_offset_literal(s: &str) -> Option<usize> {
         .take(6)
         .take_while(|c| c.is_ascii_digit() || **c == b':')
         .count();
-    let word = &s[..len];
-    // Accept `±HH:MM` or `±HHMM`, as a complete word (not the start of `+05:30abc` or
-    // `-1:30.5`).
-    let compact = len == 5 && !word.contains(':');
-    if !(word.contains(':') || compact)
-        || s[len..].starts_with(|c: char| c.is_alphanumeric() || c == '.')
-    {
+    if s[len..].starts_with(|c: char| c.is_alphanumeric() || c == '.') {
         return None;
     }
-    crate::units::date::TimeZone::parse(word).ok().map(|_| len)
+    let body = &b[1..len];
+    let (hh, mm) = if let Some(colon) = body.iter().position(|&c| c == b':') {
+        let h_slice = &body[..colon];
+        let m_slice = &body[colon + 1..];
+        if !(1..=2).contains(&h_slice.len()) || m_slice.len() != 2 {
+            return None;
+        }
+        if !h_slice.iter().all(u8::is_ascii_digit) || !m_slice.iter().all(u8::is_ascii_digit) {
+            return None;
+        }
+        let h = h_slice.iter().fold(0u8, |acc, &d| acc * 10 + (d - b'0'));
+        let m = (m_slice[0] - b'0') * 10 + (m_slice[1] - b'0');
+        (h, m)
+    } else if body.len() == 4 && body.iter().all(u8::is_ascii_digit) {
+        let h = (body[0] - b'0') * 10 + (body[1] - b'0');
+        let m = (body[2] - b'0') * 10 + (body[3] - b'0');
+        (h, m)
+    } else {
+        return None;
+    };
+    if hh > 14 || mm > 59 || (hh == 14 && mm > 0) {
+        return None;
+    }
+    Some(len)
 }
 
 /// Whether a `%` followed by `rest` is the modulo operator rather than the percent unit. It is
@@ -182,6 +185,70 @@ pub(crate) fn percent_is_modulo(rest: &str) -> bool {
     }
     rest.starts_with(char::is_whitespace)
         && after.strip_prefix(['-', '+']).is_some_and(starts_operand)
+}
+
+/// Extended modulo check for a standalone `%` operator (not glued to a number): also treats
+/// `% <var>`, `% <const>`, or `% <func>(...)` as modulo (`10 % x`, `x % y`, `10 % pi`,
+/// `10 % abs(-3)`) while leaving percent phrases (`50 % of 200`, `20 % off`, `18 % tip`) as
+/// percentages.
+fn percent_is_modulo_with_idents(
+    rest: &str,
+    mut is_var: impl FnMut(&str) -> bool,
+    token_registry: &TokenRegistry,
+) -> bool {
+    if percent_is_modulo(rest) {
+        return true;
+    }
+    let after = rest.trim_start();
+    let candidate = if rest.starts_with(char::is_whitespace) {
+        after.strip_prefix(['-', '+']).unwrap_or(after)
+    } else {
+        after
+    };
+    let word = leading_word(candidate);
+    if word.is_empty() || word.as_bytes()[0].is_ascii_digit() {
+        return false;
+    }
+    // Percent-consuming keywords always keep `%` as the percent unit.
+    let mut lower_buf = [0u8; 10];
+    if word.len() <= lower_buf.len() {
+        for (dst, src) in lower_buf.iter_mut().zip(word.as_bytes()) {
+            *dst = src.to_ascii_lowercase();
+        }
+        if let Ok(low) = std::str::from_utf8(&lower_buf[..word.len()])
+            && matches!(
+                low,
+                "of" | "off"
+                    | "tip"
+                    | "tax"
+                    | "vat"
+                    | "gst"
+                    | "fee"
+                    | "discount"
+                    | "markup"
+                    | "in"
+                    | "to"
+                    | "as"
+                    | "per"
+                    | "more"
+                    | "less"
+                    | "out"
+                    | "ago"
+                    | "from"
+                    | "before"
+                    | "after"
+                    | "until"
+                    | "till"
+            )
+        {
+            return false;
+        }
+    }
+    if is_standard_constant(word) || is_var(word) {
+        return true;
+    }
+    let tail = candidate[word.len()..].trim_start();
+    tail.starts_with('(') && token_registry.function_operators.contains_key(word)
 }
 
 /// Whether `tok` ends an operand (so a following operator is infix/postfix).
@@ -225,11 +292,12 @@ fn resolve_indefinite_article<'a>(
     if is_cap_a {
         return next_is_scale.then_some(Token::Float(1.0));
     }
-    let next_is_unit = !next_word.is_empty()
+    let next_is_unit = (!next_word.is_empty()
         && !next_is_scale
         && next_word != "in"
         && !CONVERSION_KEYWORDS.contains(&next_word)
-        && unit_registry.contains(next_word);
+        && unit_registry.contains(next_word))
+        || (could_start_multi_word_unit(rest) && matches_multi_word_unit(rest, unit_registry).is_some());
     let prev_is_quantity = matches!(prev, Some(Token::Unit(_) | Token::Val(_) | Token::Float(_)));
 
     if prev_is_quantity && next_is_unit {
@@ -321,12 +389,17 @@ fn accept_operator_candidate(
     rest: &str,
     prev: Option<&Token<'_>>,
     unit_registry: &UnitRegistry,
+    token_registry: &TokenRegistry,
+    is_var: impl FnMut(&str) -> bool,
 ) -> bool {
     let next_char = rest.chars().next();
     let last_char = pattern.chars().last();
     match kind {
         MatchedOpKind::Binary(_) => {
-            if pattern == "%" && !percent_is_modulo(rest) {
+            if pattern == "%"
+                && (!is_operand_token(prev)
+                    || !percent_is_modulo_with_idents(rest, is_var, token_registry))
+            {
                 return false;
             }
             !(last_char.is_some_and(|lc| lc.is_alphanumeric() || lc == '_')
@@ -350,7 +423,8 @@ fn accept_operator_candidate(
                 && next_char.is_some_and(is_word_char))
         }
         MatchedOpKind::Func(_) => {
-            if unit_registry.contains(pattern) && !rest.trim_start().starts_with('(') {
+            // Check `!starts_with('(')` first so every `sin(x)` call skips `unit_registry.contains`.
+            if !rest.trim_start().starts_with('(') && unit_registry.contains(pattern) {
                 return false;
             }
             !(last_char.is_some_and(|lc| lc.is_alphanumeric() || lc == '_' || lc == '-')
@@ -359,40 +433,121 @@ fn accept_operator_candidate(
     }
 }
 
-/// Cheap pre-filter for [`crate::registry::units::MULTI_WORD_UNITS`]: every entry is an
-/// ASCII-alphabetic first word followed by a space (or `$`, as in `R$`), so a match is only
-/// possible when the leading letters of `s` are followed by one of those bytes.
+/// Cheap pre-filter for [`crate::registry::units::MULTI_WORD_UNITS`]: gates on the 10 valid
+/// ASCII first letters before scanning word length for a following `' '` or `'$'`.
 #[inline]
 fn could_start_multi_word_unit(s: &str) -> bool {
     let b = s.as_bytes();
+    let Some(&first) = b.first() else {
+        return false;
+    };
+    if !matches!(
+        first.to_ascii_lowercase(),
+        b'i' | b'p' | b'b' | b'w' | b'f' | b'm' | b's' | b'u' | b'l' | b'r'
+    ) {
+        return false;
+    }
     let word_len = b.iter().take_while(|c| c.is_ascii_alphabetic()).count();
     matches!(b.get(word_len), Some(b' ' | b'$'))
 }
 
+#[inline]
+fn matches_multi_word_unit(rest: &str, unit_registry: &UnitRegistry) -> Option<&'static str> {
+    let first = *rest.as_bytes().first()?;
+    for &unit_name in crate::registry::units::MULTI_WORD_UNITS {
+        let name = unit_name.as_bytes();
+        if rest.len() >= name.len()
+            && name[0].eq_ignore_ascii_case(&first)
+            && rest.as_bytes()[..name.len()].eq_ignore_ascii_case(name)
+        {
+            // Names ending in a symbol ("R$") may be glued to a number ("R$5").
+            let needs_boundary = name[name.len() - 1].is_ascii_alphanumeric();
+            if (!needs_boundary || at_word_boundary(&rest[name.len()..]))
+                && unit_registry.contains(unit_name)
+            {
+                return Some(unit_name);
+            }
+        }
+    }
+    None
+}
+
 /// Whether the digit run at the start of `s` may begin a date or time literal
-/// (`07-08-2026`, `15:30`, `3pm`, `3 PM`, `16th May`, `16 May 2010`).
+/// (`07-08-2026`, `2026-08-07`, `15:30`, `3pm`, `3 PM`, `16th May`, `16 May 2010`, `4th of july`).
+/// Tightly rejects arithmetic like `1m+1m`, `1e5`, `1-1-1`, and `10/2` in O(1) without touching
+/// the clock or date/time parsers.
+#[inline]
 fn is_numeric_date_candidate(s: &str) -> bool {
     let bytes = s.as_bytes();
-    for (idx, &b) in bytes.iter().enumerate().take(20) {
-        if b == b'-' || b == b'/' || b == b':' || b.is_ascii_alphabetic() {
-            return true;
+    let d_len = bytes.iter().take(5).take_while(|b| b.is_ascii_digit()).count();
+    if d_len == 0 || d_len > 4 {
+        return false;
+    }
+    match bytes.get(d_len).copied() {
+        // Time literal: `9:30`, `15:00`
+        Some(b':') => d_len <= 2,
+        // Numeric date: `YYYY-M-D` / `D-M-YYYY` (or `/` separator)
+        Some(sep @ (b'-' | b'/')) => {
+            if d_len == 3 {
+                return false;
+            }
+            let p1 = d_len + 1;
+            let d2 = bytes[p1..]
+                .iter()
+                .take(3)
+                .take_while(|b| b.is_ascii_digit())
+                .count();
+            if !(1..=2).contains(&d2) || bytes.get(p1 + d2) != Some(&sep) {
+                return false;
+            }
+            let p2 = p1 + d2 + 1;
+            let d3 = bytes[p2..]
+                .iter()
+                .take(5)
+                .take_while(|b| b.is_ascii_digit())
+                .count();
+            if d_len == 4 {
+                (1..=2).contains(&d3)
+            } else {
+                d3 == 4
+            }
         }
-        if b == b' ' || b == b'\t' {
-            let next = s[idx..].trim_start();
-            return crate::evaluation::tokenizer::date_literal::strip_word_prefix(next, "am")
+        // `3 PM`, `16 May`, `16 of May`
+        Some(b' ' | b'\t') if d_len <= 2 => {
+            let next = s[d_len..].trim_start();
+            crate::evaluation::tokenizer::date_literal::strip_word_prefix(next, "am")
                 .or_else(|| {
                     crate::evaluation::tokenizer::date_literal::strip_word_prefix(next, "pm")
                 })
                 .is_some()
                 || crate::evaluation::tokenizer::date_literal::parse_month(next).is_some()
                 || crate::evaluation::tokenizer::date_literal::strip_word_prefix(next, "of")
-                    .is_some();
+                    .is_some()
         }
-        if matches!(b, b',' | b')' | b']' | b'+' | b'*') {
-            return false;
+        // `3pm`, `12am`, `16th May`, `4th of july`, `1st monday of ...`
+        Some(b) if d_len <= 2 && b.is_ascii_alphabetic() => {
+            let rest = &s[d_len..];
+            match b.to_ascii_lowercase() {
+                b'a' => crate::evaluation::tokenizer::date_literal::strip_word_prefix(rest, "am")
+                    .is_some(),
+                b'p' => crate::evaluation::tokenizer::date_literal::strip_word_prefix(rest, "pm")
+                    .is_some(),
+                b's' | b'n' | b'r' | b't' => {
+                    rest.len() >= 3
+                        && matches!(
+                            &rest.as_bytes()[..2],
+                            b"st" | b"ST" | b"St" | b"sT"
+                                | b"nd" | b"ND" | b"Nd" | b"nD"
+                                | b"rd" | b"RD" | b"Rd" | b"rD"
+                                | b"th" | b"TH" | b"Th" | b"tH"
+                        )
+                        && rest.as_bytes()[2].is_ascii_whitespace()
+                }
+                _ => false,
+            }
         }
+        _ => false,
     }
-    false
 }
 
 /// Lexer settings (see [`lex`]).
@@ -432,9 +587,7 @@ pub(crate) fn lex<'a>(
     options: LexOptions<'_>,
     variable_lookups: Option<&mut Vec<(&'a str, bool)>>,
 ) -> Result<Lexed<'a>, (AbacusError, Span)> {
-    // Every token spans at least one byte, so the input length bounds the token count; capping
-    // the initial reservation keeps huge inputs from over-allocating up front.
-    let capacity = input_text.len().min(256);
+    let capacity = (input_text.len() / 2).clamp(8, 128);
     let Lexed {
         mut tokens,
         mut spans,
@@ -448,14 +601,14 @@ pub(crate) fn lex<'a>(
         tokens,
         spans,
         in_conversion_target: false,
+        in_percent_change: false,
         token_registry,
         unit_registry,
         op_index: token_registry.operator_index(),
         variables,
         options,
         word_lookup: None,
-        record_lookups: variable_lookups.is_some(),
-        lookups: Vec::new(),
+        lookups: variable_lookups,
     };
     while let Some(c) = lexer.peek_char() {
         if c.is_whitespace() {
@@ -481,15 +634,7 @@ pub(crate) fn lex<'a>(
         }
     }
 
-    let Lexer {
-        tokens,
-        spans,
-        lookups,
-        ..
-    } = lexer;
-    if let Some(out) = variable_lookups {
-        out.extend(lookups);
-    }
+    let Lexer { tokens, spans, .. } = lexer;
     resolve_tokens(
         Lexed { tokens, spans },
         unit_registry,
@@ -509,6 +654,9 @@ struct Lexer<'a, 'r> {
     /// True while lexing the target of an `in`/`to`/`as` conversion, where unit names take
     /// precedence over variables of the same name.
     in_conversion_target: bool,
+    /// True after `% change from` until its matching `to`, so `to` there does not enter
+    /// `in_conversion_target` mode.
+    in_percent_change: bool,
     token_registry: &'r TokenRegistry,
     unit_registry: &'r UnitRegistry,
     op_index: &'r crate::evaluation::tokenizer::registry::token_registry::OperatorIndex,
@@ -517,10 +665,8 @@ struct Lexer<'a, 'r> {
     /// The operator kinds of the plain word at byte `.0` (of length `.1`), as looked up by
     /// [`Lexer::registered_operator`], so [`Lexer::classify_word`] needn't hash it again.
     word_lookup: Option<(usize, usize, &'r [MatchedOpKind])>,
-    /// Whether to record [`Lexer::lookups`].
-    record_lookups: bool,
-    /// Names looked up as variables, and whether they were (see [`lex`]).
-    lookups: Vec<(&'a str, bool)>,
+    /// Optional sink for names looked up as variables (see [`lex`]).
+    lookups: Option<&'r mut Vec<(&'a str, bool)>>,
 }
 
 /// A lexing rule's result: the token and how many bytes of input it consumed.
@@ -550,8 +696,8 @@ impl<'a> Lexer<'a, '_> {
     /// Whether `name` is a variable, which then takes precedence over a unit of that name.
     fn is_variable(&mut self, name: &'a str) -> bool {
         let found = self.variables.is_some_and(|v| v.contains_key(name));
-        if self.record_lookups {
-            self.lookups.push((name, found));
+        if let Some(out) = self.lookups.as_deref_mut() {
+            out.push((name, found));
         }
         found
     }
@@ -637,7 +783,7 @@ impl<'a> Lexer<'a, '_> {
             after_quantity: matches!(self.last(), Some(Token::Float(_) | Token::Val(_))),
         };
         Ok(try_parse_date_literal_with_anchor(rest, opts)?
-            .map(|(date, len)| (Token::Date(date), len)))
+            .map(|(date, len)| (Token::Date(Box::new(date)), len)))
     }
 
     /// `+02:00`, `-04:00`, `+05:30`, only directly after a date/time or as a conversion
@@ -659,7 +805,11 @@ impl<'a> Lexer<'a, '_> {
         if !matches!(c, '%' | 'p' | 'P') {
             return Ok(None);
         }
-        Ok(match_percent_change_from(self.rest()).map(|len| (Token::PercentChangeFrom, len)))
+        if let Some(len) = match_percent_change_from(self.rest()) {
+            self.in_percent_change = true;
+            return Ok(Some((Token::PercentChangeFrom, len)));
+        }
+        Ok(None)
     }
 
     /// `18% tip`, `15% tax`, `20% discount`, `10% fee` (only right after a percentage).
@@ -680,7 +830,7 @@ impl<'a> Lexer<'a, '_> {
     }
 
     /// `off`: an operator when an expression follows (`20% off $120`), else a percentage tag
-    /// (`$100 - 20% off`).
+    /// (`$100 - 20% off`). A variable named `off` shadows it when not after a percentage.
     #[inline]
     fn off(&mut self, c: char) -> Result<Option<Lexeme<'a>>, AbacusError> {
         let rest = self.rest();
@@ -688,8 +838,19 @@ impl<'a> Lexer<'a, '_> {
         {
             return Ok(None);
         }
+        let after_percent = match self.last() {
+            Some(Token::Unit(u)) => matches!(*u, "%" | "percent" | "pct"),
+            Some(Token::Val(v)) => v.unit.is_percent(),
+            _ => false,
+        };
+        if !after_percent && !self.in_conversion_target && self.is_variable(&rest[..3]) {
+            return Ok(None);
+        }
         let after = rest[3..].trim_start();
-        let starts_expr = !after.is_empty() && !after.starts_with([')', ']', ',']);
+        let next_word = leading_word(after);
+        let starts_expr = !after.is_empty()
+            && !after.starts_with([')', ']', ',', '+', '*', '/', '^'])
+            && !matches!(next_word, "in" | "to" | "as");
         let token = if starts_expr {
             Token::BinaryOp("off")
         } else {
@@ -708,10 +869,10 @@ impl<'a> Lexer<'a, '_> {
             .map(|(alias, len)| (Token::BinaryOp(alias), len)))
     }
 
-    /// `ago`, `from now`, `before`, `after`, `until`.
+    /// `ago`, `from now`, `before`, `after`, `until`, `till`.
     #[inline]
     fn relative_time(&mut self, c: char) -> Result<Option<Lexeme<'a>>, AbacusError> {
-        if !c.is_ascii_alphabetic() {
+        if !matches!(c, 'f' | 'F' | 'a' | 'A' | 'b' | 'B' | 'u' | 'U' | 't' | 'T') {
             return Ok(None);
         }
         Ok(match_rel_time_op(self.rest()).map(|(op, len)| (Token::RelTimeOp(op), len)))
@@ -725,22 +886,8 @@ impl<'a> Lexer<'a, '_> {
         if !c.is_ascii_alphabetic() || !could_start_multi_word_unit(rest) {
             return Ok(None);
         }
-        for &unit_name in crate::registry::units::MULTI_WORD_UNITS {
-            let name = unit_name.as_bytes();
-            if rest.len() >= name.len()
-                && name[0].eq_ignore_ascii_case(&(c as u8))
-                && rest.as_bytes()[..name.len()].eq_ignore_ascii_case(name)
-            {
-                // Names ending in a symbol ("R$") may be glued to a number ("R$5").
-                let needs_boundary = name[name.len() - 1].is_ascii_alphanumeric();
-                if (!needs_boundary || at_word_boundary(&rest[name.len()..]))
-                    && self.unit_registry.contains(unit_name)
-                {
-                    return Ok(Some((Token::Unit(unit_name), unit_name.len())));
-                }
-            }
-        }
-        Ok(None)
+        Ok(matches_multi_word_unit(rest, self.unit_registry)
+            .map(|unit_name| (Token::Unit(unit_name), unit_name.len())))
     }
 
     /// `(`, `)`, `[`, `]`, `,`. Closing a group or starting the next argument ends a
@@ -796,17 +943,27 @@ impl<'a> Lexer<'a, '_> {
             0
         };
         let prev = self.last();
+        let vars = self.variables;
         let mut best: Option<(&str, MatchedOpKind)> = None;
-        for (pattern, kind) in self.op_index.symbolic_candidates(c) {
+        for &kind in self.op_index.symbolic_candidates(c) {
+            let pattern = kind.pattern();
             if pattern.len() <= word_len {
                 // The first `word_len` bytes are all word characters, which a symbolic
                 // pattern of that length or shorter cannot match.
                 break;
             }
             if let Some(rest) = strip_prefix_inline(remaining, pattern)
-                && accept_operator_candidate(pattern, *kind, rest, prev, self.unit_registry)
+                && accept_operator_candidate(
+                    pattern,
+                    kind,
+                    rest,
+                    prev,
+                    self.unit_registry,
+                    self.token_registry,
+                    |name| vars.is_some_and(|v| v.contains_key(name)),
+                )
             {
-                best = Some((pattern, *kind));
+                best = Some((pattern, kind));
                 break;
             }
         }
@@ -815,15 +972,37 @@ impl<'a> Lexer<'a, '_> {
             let kinds = self.op_index.word_kinds(word);
             best = kinds
                 .iter()
-                .find(|kind| {
-                    accept_operator_candidate(word, **kind, rest, prev, self.unit_registry)
+                .find(|&&kind| {
+                    // Variables shadow dual unit/function names when not called (`min + 1`),
+                    // so defer plain-word `Func` candidates to `classify_word` unless `(`.
+                    if matches!(kind, MatchedOpKind::Func(_))
+                        && !rest.trim_start().starts_with('(')
+                        && !self.in_conversion_target
+                        && vars.is_some_and(|v| v.contains_key(word))
+                    {
+                        return false;
+                    }
+                    accept_operator_candidate(
+                        word,
+                        kind,
+                        rest,
+                        prev,
+                        self.unit_registry,
+                        self.token_registry,
+                        |name| vars.is_some_and(|v| v.contains_key(name)),
+                    )
                 })
-                .map(|kind| (word, *kind));
+                .map(|&kind| (word, kind));
             self.word_lookup = Some((self.pos, word_len, kinds));
         }
         Ok(best.map(|(pattern, kind)| {
             let token = match kind {
-                MatchedOpKind::Binary(alias) => Token::BinaryOp(alias),
+                MatchedOpKind::Binary(alias) => {
+                    if matches!(alias, "+" | "-") {
+                        self.in_conversion_target = false;
+                    }
+                    Token::BinaryOp(alias)
+                }
                 MatchedOpKind::Unary(alias) => Token::UnaryOp(alias),
                 MatchedOpKind::Func(name) => Token::Function(name),
             };
@@ -844,8 +1023,8 @@ impl<'a> Lexer<'a, '_> {
         )
     }
 
-    /// The length of the identifier at the cursor, including a unit exponent (`m^2`, `s^-1`)
-    /// when the base is a unit rather than a constant or variable.
+    /// The length of the identifier at the cursor, including a single unit exponent (`m^2`,
+    /// `s^-1`, `m^(1/3)`) when the base is a unit rather than a constant or variable.
     fn word_len(&mut self) -> usize {
         let rest = self.rest();
         let vars_shadow = !self.in_conversion_target;
@@ -855,30 +1034,47 @@ impl<'a> Lexer<'a, '_> {
             if ch.is_alphanumeric() || matches!(ch, '_' | '°' | 'Å' | 'Ω') {
                 end = idx + ch.len_utf8();
                 iter.next();
-            } else if ch == '^' {
-                let base = &rest[..end];
-                if is_standard_constant(base)
-                    || (vars_shadow && self.is_variable(base))
-                    || !self.unit_registry.contains(base)
-                {
-                    break;
-                }
-                end = idx + 1;
-                iter.next();
-                if let Some(&(sign_idx, sign @ ('+' | '-'))) = iter.peek() {
-                    end = sign_idx + sign.len_utf8();
-                    iter.next();
-                }
-                while let Some(&(digit_idx, d)) = iter.peek() {
-                    if d.is_ascii_digit() || d == '.' {
-                        end = digit_idx + 1;
-                        iter.next();
-                    } else {
-                        break;
-                    }
-                }
             } else {
                 break;
+            }
+        }
+        if let Some(&(caret_idx, '^')) = iter.peek() {
+            let base = &rest[..end];
+            if !base.is_empty()
+                && !is_standard_constant(base)
+                && !(vars_shadow && self.is_variable(base))
+                && self.unit_registry.contains(base)
+            {
+                let after_caret = &rest[caret_idx + 1..];
+                if after_caret.starts_with('(') {
+                    if let Some(close) = after_caret.find(')') {
+                        let exp_str = &after_caret[..=close];
+                        if crate::units::unit::parse_exponent(exp_str).is_some() {
+                            return caret_idx + 1 + close + 1;
+                        }
+                    }
+                } else {
+                    let rb = rest.as_bytes();
+                    let mut look = caret_idx + 1;
+                    if matches!(rb.get(look), Some(b'+' | b'-')) {
+                        look += 1;
+                    }
+                    let digits_start = look;
+                    let mut has_dot = false;
+                    while let Some(&d) = rb.get(look) {
+                        if d.is_ascii_digit() {
+                            look += 1;
+                        } else if d == b'.' && !has_dot && rb.get(look + 1) != Some(&b'.') {
+                            has_dot = true;
+                            look += 1;
+                        } else {
+                            break;
+                        }
+                    }
+                    if look > digits_start {
+                        return look;
+                    }
+                }
             }
         }
         end
@@ -896,16 +1092,39 @@ impl<'a> Lexer<'a, '_> {
 
     fn classify_word(&mut self, sym: &'a str, after: &'a str) -> Result<Token<'a>, AbacusError> {
         if CONVERSION_KEYWORDS.contains(&sym) {
-            self.in_conversion_target = true;
+            if sym == "to" && self.in_percent_change {
+                // `% change from A to B`: `B` is a normal expression, not a unit conversion target.
+                self.in_percent_change = false;
+            } else if sym == "as" && {
+                let t = after.trim_start();
+                t.starts_with('%')
+                    || (starts_with_ci(t, "a")
+                        && t.len() >= 2
+                        && t.as_bytes()[1].is_ascii_whitespace()
+                        && t[1..].trim_start().starts_with('%'))
+            } {
+                // `40 as % of 200` / `40 as a % of 200`: not a unit conversion target.
+            } else {
+                self.in_conversion_target = true;
+            }
             return Ok(Token::ConversionOp);
         }
         if sym == "in" {
             return Ok(if self.in_is_unit(after) {
                 Token::Unit(sym)
             } else {
-                self.in_conversion_target = true;
+                // Only enter conversion-target mode for infix conversions (`x in m`), not prefix
+                // relative time (`in d days`).
+                if is_operand_token(self.last()) {
+                    self.in_conversion_target = true;
+                }
                 Token::ConversionOp
             });
+        }
+        // Fast path: unit powers (`m^2`, `s^-1`, `m^(1/3)`) are never registered word operators.
+        if sym.contains('^') {
+            self.unit_registry.unit(sym)?;
+            return Ok(Token::Unit(sym));
         }
         let cached = self
             .word_lookup
@@ -919,11 +1138,16 @@ impl<'a> Lexer<'a, '_> {
         let registered = RegisteredOps::lookup(self.op_index, self.token_registry, sym, cached);
         if let Some(name) = registered.find(OpMap::Func) {
             let followed_by_call = after.trim_start().starts_with('(');
-            return Ok(if followed_by_call || !self.unit_registry.contains(sym) {
-                Token::Function(name)
-            } else {
-                Token::Unit(sym)
-            });
+            if followed_by_call {
+                return Ok(Token::Function(name));
+            }
+            if !self.in_conversion_target && self.is_variable(sym) {
+                return Ok(Token::Ident(sym));
+            }
+            if self.unit_registry.contains(sym) {
+                return Ok(Token::Unit(sym));
+            }
+            return Ok(Token::Function(name));
         }
         if sym.eq_ignore_ascii_case("per") {
             return Ok(Token::BinaryOp("/"));
@@ -933,6 +1157,10 @@ impl<'a> Lexer<'a, '_> {
         }
         if let Some(alias) = registered.find(OpMap::Unary) {
             return Ok(Token::UnaryOp(alias));
+        }
+        // `40 as a % of 200` always reads `a` as `1`, never the unit `a` (are).
+        if sym == "a" && after.trim_start().starts_with('%') {
+            return Ok(Token::Float(1.0));
         }
         if self.in_conversion_target && self.unit_registry.contains(sym) {
             // Conversion targets are units even if a variable shadows the name.
@@ -945,10 +1173,6 @@ impl<'a> Lexer<'a, '_> {
             return Ok(tok);
         }
         if self.unit_registry.contains(sym) {
-            return Ok(Token::Unit(sym));
-        }
-        if sym.contains('^') {
-            self.unit_registry.unit(sym)?;
             return Ok(Token::Unit(sym));
         }
         if after.trim_start().starts_with('(') {
