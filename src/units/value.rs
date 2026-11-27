@@ -58,7 +58,8 @@ const CANCELLATION_EPSILON: f64 = 4.0 * f64::EPSILON;
 /// Snaps a tiny `a ± b` result to zero when it is cancellation noise. Whole-number operands
 /// are exempt: their sum/difference is computed exactly, so a small result is real
 /// (`9007199254740992 - 9007199254740991` = 1).
-fn snap_cancellation_if(snap: bool, result: f64, a: f64, b: f64) -> f64 {
+#[inline]
+pub(crate) fn snap_cancellation_if(snap: bool, result: f64, a: f64, b: f64) -> f64 {
     if snap
         && result != 0.0
         && result.is_finite()
@@ -229,6 +230,25 @@ impl Value {
             || (self.unit.display.is_atomic() && self.unit.display.numerator[0] != "dimensionless")
         {
             return;
+        }
+        // Fast path for simple ratios (`m/s`, `km/h`, `$/h`): 1 numerator and 1 denominator
+        // with distinct dimensions and exact scalar cannot simplify further, skipping two
+        // `UnitExpr::simplified()` passes and a `Unit` clone.
+        if let ([num], [den]) = (
+            self.unit.display.numerator.as_slice(),
+            self.unit.display.denominator.as_slice(),
+        ) && num != "dimensionless"
+            && den != "dimensionless"
+            && num != den
+            && !num.contains('^')
+            && !den.contains('^')
+            && let (Some(u1), Some(u2)) = (unit_registry.get(num), unit_registry.get(den))
+            && u1.dimensions != u2.dimensions
+        {
+            let exact = u1.scalar / u2.scalar;
+            if exact == self.unit.scalar || !exact.is_finite() || exact == 0.0 {
+                return;
+            }
         }
         let unit = self
             .unit
@@ -1095,21 +1115,11 @@ impl Mul<&Value> for &Value {
             });
         }
 
-        let dimensions = self
-            .unit
-            .dimensions
-            .checked_add(rhs.unit.dimensions)
-            .ok_or(AbacusError::ExponentLimitExceeded)?;
-        let unit = Unit {
-            scalar: self.unit.scalar * rhs.unit.scalar,
-            offset: 0.0,
-            dimensions,
-            display: self.unit.display.multiply(&rhs.unit.display),
-        };
+        let unit = crate::units::unit::cached_unit_mul(&self.unit, &rhs.unit)?;
 
         Ok(Value {
             canonical: self.canonical * rhs.canonical,
-            unit: Arc::new(unit),
+            unit,
         })
     }
 }
@@ -1152,36 +1162,11 @@ impl Div<&Value> for &Value {
             });
         }
 
-        // A percentage divided by a dimensional quantity is a plain ratio per that unit
-        // (`50% / 2 s` = 0.25 1/s), so drop the percent display.
-        let no_display;
-        let lhs_display = if self.unit.is_percent() {
-            no_display = UnitExpr::dimensionless();
-            &no_display
-        } else {
-            &self.unit.display
-        };
-        let lhs_scalar = if self.unit.is_percent() {
-            1.0
-        } else {
-            self.unit.scalar
-        };
-
-        let dimensions = self
-            .unit
-            .dimensions
-            .checked_sub(rhs.unit.dimensions)
-            .ok_or(AbacusError::ExponentLimitExceeded)?;
-        let unit = Unit {
-            scalar: lhs_scalar / rhs.unit.scalar,
-            offset: 0.0,
-            dimensions,
-            display: lhs_display.divide(&rhs.unit.display),
-        };
+        let unit = crate::units::unit::cached_unit_div(&self.unit, &rhs.unit)?;
 
         Ok(Value {
             canonical: self.canonical / rhs.canonical,
-            unit: Arc::new(unit),
+            unit,
         })
     }
 }

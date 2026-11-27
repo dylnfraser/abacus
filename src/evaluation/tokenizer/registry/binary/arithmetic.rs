@@ -160,12 +160,7 @@ pub(crate) fn pow(a: Value, b: Value) -> Result<Value, AbacusError> {
     if !new_scalar.is_finite() || (new_scalar == 0.0 && a.unit.scalar != 0.0) {
         return Err(AbacusError::ExponentLimitExceeded);
     }
-    let new_unit = std::sync::Arc::new(crate::units::unit::Unit {
-        scalar: new_scalar,
-        offset: 0.0,
-        dimensions,
-        display: a.unit.display.powf(exp),
-    });
+    let new_unit = crate::units::unit::cached_unit_pow(&a.unit, exp, dimensions, new_scalar);
 
     Ok(Value {
         canonical,

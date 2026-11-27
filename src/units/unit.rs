@@ -17,9 +17,9 @@ pub struct UnitExpr {
     pub denominator: SymList,
 }
 
-/// A list of unit symbols with inline storage for the common zero- and
-/// one-symbol cases (`km`, `h`, `m/s`), so cloning and combining typical units never touches
-/// the heap. Derefs to `[Sym]`.
+/// A list of unit symbols with inline storage for zero-, one-, and two-symbol cases
+/// (`km`, `m/s`, `N*m`, `m^2`), so cloning and combining typical units never touches the heap.
+/// Derefs to `[Sym]`.
 #[derive(Clone, Default)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(from = "Vec<Sym>", into = "Vec<Sym>"))]
@@ -27,6 +27,7 @@ pub enum SymList {
     #[default]
     Empty,
     One(Sym),
+    Two([Sym; 2]),
     Many(Vec<Sym>),
 }
 
@@ -44,7 +45,7 @@ impl SymList {
     /// Creates an empty list that can hold `n` symbols without reallocating.
     #[must_use]
     pub fn with_capacity(n: usize) -> Self {
-        if n <= 1 {
+        if n <= 2 {
             Self::Empty
         } else {
             Self::Many(Vec::with_capacity(n))
@@ -54,7 +55,8 @@ impl SymList {
     pub fn push(&mut self, sym: Sym) {
         match std::mem::take(self) {
             Self::Empty => *self = Self::One(sym),
-            Self::One(first) => *self = Self::Many(vec![first, sym]),
+            Self::One(first) => *self = Self::Two([first, sym]),
+            Self::Two([a, b]) => *self = Self::Many(vec![a, b, sym]),
             Self::Many(mut v) => {
                 v.push(sym);
                 *self = Self::Many(v);
@@ -66,6 +68,7 @@ impl SymList {
         match syms {
             [] => {}
             [only] => self.push(only.clone()),
+            [a, b] if matches!(self, Self::Empty) => *self = Self::Two([a.clone(), b.clone()]),
             _ => {
                 let mut v = self.take_vec(syms.len());
                 v.extend_from_slice(syms);
@@ -84,9 +87,25 @@ impl SymList {
                 Self::One(sym) => sym,
                 _ => unreachable!(),
             },
+            Self::Two(_) if index < 2 => match std::mem::take(self) {
+                Self::Two([a, b]) => {
+                    if index == 0 {
+                        *self = Self::One(b);
+                        a
+                    } else {
+                        *self = Self::One(a);
+                        b
+                    }
+                }
+                _ => unreachable!(),
+            },
             Self::Many(v) => {
                 let sym = v.remove(index);
-                if v.len() == 1 {
+                if v.len() == 2 {
+                    let b = v.pop().expect("two elements");
+                    let a = v.pop().expect("two elements");
+                    *self = Self::Two([a, b]);
+                } else if v.len() == 1 {
                     *self = Self::One(v.pop().expect("one element"));
                 }
                 sym
@@ -103,10 +122,28 @@ impl SymList {
                     *self = Self::Empty;
                 }
             }
+            Self::Two(_) => {
+                let Self::Two([a, b]) = std::mem::take(self) else {
+                    unreachable!()
+                };
+                match (keep(&a), keep(&b)) {
+                    (true, true) => *self = Self::Two([a, b]),
+                    (true, false) => *self = Self::One(a),
+                    (false, true) => *self = Self::One(b),
+                    (false, false) => *self = Self::Empty,
+                }
+            }
             Self::Many(v) => {
                 v.retain(|s| keep(s));
-                if v.len() <= 1 {
-                    *self = v.pop().map_or(Self::Empty, Self::One);
+                match v.len() {
+                    0 => *self = Self::Empty,
+                    1 => *self = Self::One(v.pop().expect("one element")),
+                    2 => {
+                        let b = v.pop().expect("two elements");
+                        let a = v.pop().expect("two elements");
+                        *self = Self::Two([a, b]);
+                    }
+                    _ => {}
                 }
             }
         }
@@ -125,17 +162,24 @@ impl SymList {
                 v.push(sym);
                 v
             }
+            Self::Two([a, b]) => {
+                let mut v = Vec::with_capacity(2 + extra);
+                v.push(a);
+                v.push(b);
+                v
+            }
             Self::Many(v) => v,
         }
     }
 
     /// The concatenation of two lists, sharing symbols (no allocation unless the result has
-    /// two or more symbols).
+    /// three or more symbols).
     #[must_use]
     pub fn concat(a: &[Sym], b: &[Sym]) -> Self {
         match (a, b) {
             ([], []) => Self::Empty,
             ([only], []) | ([], [only]) => Self::One(only.clone()),
+            ([x, y], []) | ([], [x, y]) | ([x], [y]) => Self::Two([x.clone(), y.clone()]),
             _ => {
                 let mut v = Vec::with_capacity(a.len() + b.len());
                 v.extend_from_slice(a);
@@ -148,20 +192,24 @@ impl SymList {
 
 impl std::ops::Deref for SymList {
     type Target = [Sym];
+    #[inline]
     fn deref(&self) -> &[Sym] {
         match self {
             Self::Empty => &[],
             Self::One(sym) => std::slice::from_ref(sym),
+            Self::Two(pair) => pair.as_slice(),
             Self::Many(v) => v,
         }
     }
 }
 
 impl std::ops::DerefMut for SymList {
+    #[inline]
     fn deref_mut(&mut self) -> &mut [Sym] {
         match self {
             Self::Empty => &mut [],
             Self::One(sym) => std::slice::from_mut(sym),
+            Self::Two(pair) => pair.as_mut_slice(),
             Self::Many(v) => v,
         }
     }
@@ -186,6 +234,11 @@ impl From<Vec<Sym>> for SymList {
         match v.len() {
             0 => Self::Empty,
             1 => Self::One(v.pop().expect("one element")),
+            2 => {
+                let b = v.pop().expect("two elements");
+                let a = v.pop().expect("two elements");
+                Self::Two([a, b])
+            }
             _ => Self::Many(v),
         }
     }
@@ -196,6 +249,7 @@ impl From<SymList> for Vec<Sym> {
         match list {
             SymList::Empty => Vec::new(),
             SymList::One(sym) => vec![sym],
+            SymList::Two([a, b]) => vec![a, b],
             SymList::Many(v) => v,
         }
     }
@@ -253,7 +307,7 @@ enum SymRepr {
 pub struct Sym(SymRepr);
 
 const _: () = assert!(std::mem::size_of::<Sym>() == 16);
-const _: () = assert!(std::mem::size_of::<SymList>() == 24);
+const _: () = assert!(std::mem::size_of::<SymList>() <= 40);
 
 impl Sym {
     #[must_use]
@@ -482,6 +536,56 @@ fn split_power(sym: &str) -> (&str, f64) {
     (sym, 1.0)
 }
 
+/// Stack-backed exponent accumulator for [`UnitExpr::exponents`] (avoids heap allocation for
+/// up to 8 distinct base symbols, covering virtually all physical unit expressions).
+enum SmallExponents<'a> {
+    Inline {
+        buf: [(&'a str, f64); 8],
+        len: usize,
+    },
+    Heap(Vec<(&'a str, f64)>),
+}
+
+impl<'a> SmallExponents<'a> {
+    fn new() -> Self {
+        Self::Inline {
+            buf: [("", 0.0); 8],
+            len: 0,
+        }
+    }
+
+    fn as_slice(&self) -> &[(&'a str, f64)] {
+        match self {
+            Self::Inline { buf, len } => &buf[..*len],
+            Self::Heap(v) => v,
+        }
+    }
+
+    fn as_mut_slice(&mut self) -> &mut [(&'a str, f64)] {
+        match self {
+            Self::Inline { buf, len } => &mut buf[..*len],
+            Self::Heap(v) => v,
+        }
+    }
+
+    fn push(&mut self, item: (&'a str, f64)) {
+        match self {
+            Self::Inline { buf, len } => {
+                if *len < buf.len() {
+                    buf[*len] = item;
+                    *len += 1;
+                } else {
+                    let mut v = Vec::with_capacity(16);
+                    v.extend_from_slice(&buf[..*len]);
+                    v.push(item);
+                    *self = Self::Heap(v);
+                }
+            }
+            Self::Heap(v) => v.push(item),
+        }
+    }
+}
+
 impl UnitExpr {
     #[must_use]
     pub fn dimensionless() -> Self {
@@ -529,8 +633,8 @@ impl UnitExpr {
 
     /// Collects `(base, exponent)` pairs in order of first appearance, with
     /// numerator entries counted positively and denominator entries negatively.
-    fn exponents(&self) -> Vec<(&str, f64)> {
-        let mut out: Vec<(&str, f64)> = Vec::new();
+    fn exponents(&self) -> SmallExponents<'_> {
+        let mut out = SmallExponents::new();
         let terms = self
             .numerator
             .iter()
@@ -538,7 +642,7 @@ impl UnitExpr {
             .chain(self.denominator.iter().map(|s| (s, -1.0)));
         for (sym, sign) in terms {
             let (base, e) = split_power(sym);
-            if let Some(entry) = out.iter_mut().find(|(b, _)| *b == base) {
+            if let Some(entry) = out.as_mut_slice().iter_mut().find(|(b, _)| *b == base) {
                 entry.1 += sign * e;
             } else {
                 out.push((base, sign * e));
@@ -575,12 +679,11 @@ impl UnitExpr {
     /// Raises every unit in this expression to `exp` (`(m^2/s)^0.5` → `m/s^0.5`).
     #[must_use]
     pub fn powf(&self, exp: f64) -> Self {
-        let exps: Vec<(&str, f64)> = self
-            .exponents()
-            .into_iter()
-            .map(|(b, e)| (b, e * exp))
-            .collect();
-        Self::from_exponents(&exps)
+        let mut exps = self.exponents();
+        for (_, e) in exps.as_mut_slice() {
+            *e *= exp;
+        }
+        Self::from_exponents(exps.as_slice())
     }
 
     /// Cancels identical symbols between numerator and denominator and merges
@@ -593,7 +696,7 @@ impl UnitExpr {
             .chain(self.denominator.iter())
             .any(|s| s.contains('^'))
         {
-            return Self::from_exponents(&self.exponents());
+            return Self::from_exponents(self.exponents().as_slice());
         }
 
         let mut numerator_index = 0;
@@ -925,6 +1028,161 @@ impl Unit {
 
 fn relative_close(a: f64, b: f64, tol: f64) -> bool {
     (a - b).abs() <= tol * a.abs().max(b.abs())
+}
+
+/// Number of direct-mapped slots in the per-thread compound-unit (`*` / `/`) cache.
+const COMPOUND_CACHE_SLOTS: usize = 64;
+
+struct CompoundEntry {
+    lhs: Arc<Unit>,
+    rhs: Arc<Unit>,
+    is_div: bool,
+    result: Arc<Unit>,
+}
+
+thread_local! {
+    static COMPOUND_UNIT_CACHE: std::cell::RefCell<[Option<CompoundEntry>; COMPOUND_CACHE_SLOTS]> =
+        const { std::cell::RefCell::new([const { None }; COMPOUND_CACHE_SLOTS]) };
+}
+
+#[inline]
+fn compound_cache_slot(lhs: &Arc<Unit>, rhs: &Arc<Unit>, is_div: bool) -> usize {
+    let a = Arc::as_ptr(lhs) as usize >> 4;
+    let b = (Arc::as_ptr(rhs) as usize >> 4).rotate_left(7);
+    (a ^ b ^ (usize::from(is_div) * 37)) & (COMPOUND_CACHE_SLOTS - 1)
+}
+
+/// Returns `lhs * rhs` as a cached `Arc<Unit>`, avoiding per-eval heap allocation for repeated
+/// compound unit products (`N * m`, `kg * m/s^2`, `m * m`). Strong `Arc` keys guarantee no ABA.
+pub(crate) fn cached_unit_mul(
+    lhs: &Arc<Unit>,
+    rhs: &Arc<Unit>,
+) -> Result<Arc<Unit>, crate::AbacusError> {
+    let slot = compound_cache_slot(lhs, rhs, false);
+    if let Ok(Some(hit)) = COMPOUND_UNIT_CACHE.try_with(|c| {
+        c.borrow()[slot]
+            .as_ref()
+            .filter(|e| !e.is_div && Arc::ptr_eq(&e.lhs, lhs) && Arc::ptr_eq(&e.rhs, rhs))
+            .map(|e| Arc::clone(&e.result))
+    }) {
+        return Ok(hit);
+    }
+    let dimensions = lhs
+        .dimensions
+        .checked_add(rhs.dimensions)
+        .ok_or(crate::AbacusError::ExponentLimitExceeded)?;
+    let result = Arc::new(Unit {
+        scalar: lhs.scalar * rhs.scalar,
+        offset: 0.0,
+        dimensions,
+        display: lhs.display.multiply(&rhs.display),
+    });
+    let _ = COMPOUND_UNIT_CACHE.try_with(|c| {
+        if let Ok(mut table) = c.try_borrow_mut() {
+            table[slot] = Some(CompoundEntry {
+                lhs: Arc::clone(lhs),
+                rhs: Arc::clone(rhs),
+                is_div: false,
+                result: Arc::clone(&result),
+            });
+        }
+    });
+    Ok(result)
+}
+
+/// Returns `lhs / rhs` as a cached `Arc<Unit>`, avoiding per-eval heap allocation for repeated
+/// compound unit quotients (`km / h`, `m / s`, `m / s^2`).
+pub(crate) fn cached_unit_div(
+    lhs: &Arc<Unit>,
+    rhs: &Arc<Unit>,
+) -> Result<Arc<Unit>, crate::AbacusError> {
+    let slot = compound_cache_slot(lhs, rhs, true);
+    if let Ok(Some(hit)) = COMPOUND_UNIT_CACHE.try_with(|c| {
+        c.borrow()[slot]
+            .as_ref()
+            .filter(|e| e.is_div && Arc::ptr_eq(&e.lhs, lhs) && Arc::ptr_eq(&e.rhs, rhs))
+            .map(|e| Arc::clone(&e.result))
+    }) {
+        return Ok(hit);
+    }
+    let dimensions = lhs
+        .dimensions
+        .checked_sub(rhs.dimensions)
+        .ok_or(crate::AbacusError::ExponentLimitExceeded)?;
+    let no_display;
+    let (lhs_display, lhs_scalar) = if lhs.is_percent() {
+        no_display = UnitExpr::dimensionless();
+        (&no_display, 1.0)
+    } else {
+        (&lhs.display, lhs.scalar)
+    };
+    let result = Arc::new(Unit {
+        scalar: lhs_scalar / rhs.scalar,
+        offset: 0.0,
+        dimensions,
+        display: lhs_display.divide(&rhs.display),
+    });
+    let _ = COMPOUND_UNIT_CACHE.try_with(|c| {
+        if let Ok(mut table) = c.try_borrow_mut() {
+            table[slot] = Some(CompoundEntry {
+                lhs: Arc::clone(lhs),
+                rhs: Arc::clone(rhs),
+                is_div: true,
+                result: Arc::clone(&result),
+            });
+        }
+    });
+    Ok(result)
+}
+
+const POW_CACHE_SLOTS: usize = 32;
+
+struct PowUnitEntry {
+    base: Arc<Unit>,
+    exp_bits: u64,
+    result: Arc<Unit>,
+}
+
+thread_local! {
+    static POW_UNIT_CACHE: std::cell::RefCell<[Option<PowUnitEntry>; POW_CACHE_SLOTS]> =
+        const { std::cell::RefCell::new([const { None }; POW_CACHE_SLOTS]) };
+}
+
+/// Returns `base^exp` as a cached `Arc<Unit>`, avoiding per-eval heap allocation for repeated
+/// powered units (`s^2`, `m^2`, `m^3`, `s^-1`, `m^0.5`). Strong `Arc` keys guarantee no ABA.
+pub(crate) fn cached_unit_pow(
+    base: &Arc<Unit>,
+    exp: f64,
+    dimensions: Dimensions,
+    scalar: f64,
+) -> Arc<Unit> {
+    let exp_bits = exp.to_bits();
+    let ptr = Arc::as_ptr(base) as usize >> 4;
+    let slot = (ptr ^ ((exp_bits >> 48) as usize)) & (POW_CACHE_SLOTS - 1);
+    if let Ok(Some(hit)) = POW_UNIT_CACHE.try_with(|c| {
+        c.borrow()[slot]
+            .as_ref()
+            .filter(|e| e.exp_bits == exp_bits && Arc::ptr_eq(&e.base, base))
+            .map(|e| Arc::clone(&e.result))
+    }) {
+        return hit;
+    }
+    let result = Arc::new(Unit {
+        scalar,
+        offset: 0.0,
+        dimensions,
+        display: base.display.powf(exp),
+    });
+    let _ = POW_UNIT_CACHE.try_with(|c| {
+        if let Ok(mut table) = c.try_borrow_mut() {
+            table[slot] = Some(PowUnitEntry {
+                base: Arc::clone(base),
+                exp_bits,
+                result: Arc::clone(&result),
+            });
+        }
+    });
+    result
 }
 
 /// Relabels units in `list` that share dimensions with an earlier unit to that unit,
