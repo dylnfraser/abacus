@@ -2,7 +2,9 @@ use crate::{
     AbacusError, Value,
     evaluation::tokenizer::registry::function::{
         check_dimensionless,
-        distributions::special::{gamma_p, gamma_q, lgamma, norm_ppf, solve_increasing},
+        distributions::special::{
+            gamma_log_prefactor, gamma_p, gamma_q, norm_ppf, solve_increasing,
+        },
         operators::FunctionOp,
     },
 };
@@ -14,7 +16,7 @@ fn non_convergent(what: &str) -> AbacusError {
 }
 
 fn compute_chisqpdf(df: f64, x: f64) -> f64 {
-    if x < 0.0 {
+    if x < 0.0 || x.is_infinite() {
         return 0.0;
     }
     if x == 0.0 {
@@ -25,16 +27,16 @@ fn compute_chisqpdf(df: f64, x: f64) -> f64 {
             _ => 0.0,
         };
     }
-    let log_pdf = (df / 2.0 - 1.0) * x.ln()
-        - x / 2.0
-        - (df / 2.0) * std::f64::consts::LN_2
-        - lgamma(df / 2.0);
-    log_pdf.exp()
+    // f(x; df) = (x/2)^(df/2) * e^(-x/2) / (x * Γ(df/2))
+    (gamma_log_prefactor(df / 2.0, x / 2.0) - x.ln()).exp()
 }
 
 /// Chi-squared CDF P(X ≤ x). `None` if the incomplete gamma fails to converge.
 #[must_use]
 pub fn compute_chisqcdf(df: f64, x: f64) -> Option<f64> {
+    if !df.is_finite() || df <= 0.0 || x.is_nan() {
+        return None;
+    }
     if x <= 0.0 {
         return Some(0.0);
     }
@@ -44,6 +46,9 @@ pub fn compute_chisqcdf(df: f64, x: f64) -> Option<f64> {
 /// Chi-squared survival function P(X > x), accurate for small upper-tail probabilities.
 #[must_use]
 pub fn compute_chisq_sf(df: f64, x: f64) -> Option<f64> {
+    if !df.is_finite() || df <= 0.0 || x.is_nan() {
+        return None;
+    }
     if x <= 0.0 {
         return Some(1.0);
     }
@@ -57,7 +62,7 @@ fn chisqpdf_fn(args: &[Value]) -> Result<Value, AbacusError> {
     let df = args[0].canonical;
     let x = args[1].canonical;
 
-    if df.is_nan() || df <= 0.0 || x.is_nan() || x < 0.0 {
+    if !df.is_finite() || df <= 0.0 || x.is_nan() || x < 0.0 {
         return Err(AbacusError::IncompatibleFunctionArguments);
     }
 
@@ -71,7 +76,7 @@ fn chisqcdf_fn(args: &[Value]) -> Result<Value, AbacusError> {
     let df = args[0].canonical;
     let x = args[1].canonical;
 
-    if df.is_nan() || df <= 0.0 || x.is_nan() || x < 0.0 {
+    if !df.is_finite() || df <= 0.0 || x.is_nan() || x < 0.0 {
         return Err(AbacusError::IncompatibleFunctionArguments);
     }
 
@@ -87,7 +92,7 @@ fn invchisq_fn(args: &[Value]) -> Result<Value, AbacusError> {
     let p = args[0].canonical;
     let df = args[1].canonical;
 
-    if !(p > 0.0 && p < 1.0) || df.is_nan() || df <= 0.0 {
+    if !(p > 0.0 && p < 1.0) || !df.is_finite() || df <= 0.0 {
         return Err(AbacusError::IncompatibleFunctionArguments);
     }
 
@@ -98,33 +103,26 @@ fn invchisq_fn(args: &[Value]) -> Result<Value, AbacusError> {
     let guess = (df * term * term * term).max(1e-8 * df.max(1.0));
 
     // Work on whichever tail is smaller so tiny tail probabilities keep their precision.
-    let root = if p <= 0.5 {
-        solve_increasing(
-            |x| compute_chisqcdf(df, x).map(|c| c - p),
-            |x| compute_chisqpdf(df, x),
-            guess,
-            0.0,
-            f64::INFINITY,
-        )
-    } else {
-        let q = 1.0 - p;
-        solve_increasing(
-            |x| compute_chisq_sf(df, x).map(|s| q - s),
-            |x| compute_chisqpdf(df, x),
-            guess,
-            0.0,
-            f64::INFINITY,
-        )
+    let lower = p <= 0.5;
+    let target = if lower { p } else { 1.0 - p };
+    let f = |x: f64| {
+        if lower {
+            compute_chisqcdf(df, x).map(|c| c - target)
+        } else {
+            compute_chisq_sf(df, x).map(|s| target - s)
+        }
     };
+    let df_fn = |x: f64| compute_chisqpdf(df, x);
+    let root = solve_increasing(&f, &df_fn, guess, 0.0, f64::INFINITY);
 
     root.map(Value::dimensionless)
         .ok_or_else(|| non_convergent("invchisq"))
 }
 
-pub fn register_chi_square() -> Vec<FunctionOp> {
-    vec![
+pub fn register_chi_square(out: &mut Vec<FunctionOp>) {
+    out.extend([
         FunctionOp::scalar("chisqpdf", 2, 2, chisqpdf_fn),
         FunctionOp::scalar("chisqcdf", 2, 2, chisqcdf_fn),
         FunctionOp::scalar("invchisq", 2, 2, invchisq_fn),
-    ]
+    ]);
 }

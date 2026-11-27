@@ -27,16 +27,16 @@ use crate::evaluation::tokenizer::registry::function::operators::FunctionOp;
 #[cfg(any(feature = "distributions", feature = "stats"))]
 #[must_use]
 pub fn register_distributions() -> Vec<FunctionOp> {
-    let mut functions = Vec::new();
-    functions.append(&mut binomial::register_binomial());
-    functions.append(&mut geometric::register_geometric());
-    functions.append(&mut poisson::register_poisson());
-    functions.append(&mut normal::register_normal());
-    functions.append(&mut student_t::register_student_t());
-    functions.append(&mut chi_square::register_chi_square());
-    functions.append(&mut f_dist::register_f_dist());
-    functions.append(&mut exponential::register_exponential());
-    functions.append(&mut hypergeometric::register_hypergeometric());
-    functions.append(&mut uniform::register_uniform());
+    let mut functions = Vec::with_capacity(25);
+    binomial::register_binomial(&mut functions);
+    geometric::register_geometric(&mut functions);
+    poisson::register_poisson(&mut functions);
+    normal::register_normal(&mut functions);
+    student_t::register_student_t(&mut functions);
+    chi_square::register_chi_square(&mut functions);
+    f_dist::register_f_dist(&mut functions);
+    exponential::register_exponential(&mut functions);
+    hypergeometric::register_hypergeometric(&mut functions);
+    uniform::register_uniform(&mut functions);
     functions
 }

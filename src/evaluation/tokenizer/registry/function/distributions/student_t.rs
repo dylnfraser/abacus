@@ -13,12 +13,26 @@ fn non_convergent(what: &str) -> AbacusError {
     ))
 }
 
+/// Computes `ln(1 + t²/df)` without intermediate `t²` overflow.
+fn ln_1p_t2_over_df(df: f64, t: f64) -> f64 {
+    let at = t.abs();
+    let ratio = (at / df) * at;
+    if ratio.is_finite() {
+        ratio.ln_1p()
+    } else {
+        2.0 * at.ln() - df.ln()
+    }
+}
+
 fn compute_tpdf(df: f64, t: f64) -> f64 {
+    if t.is_infinite() {
+        return 0.0;
+    }
     // ln Γ((ν+1)/2) − ln Γ(ν/2) = ln Γ(½) − ln B(ν/2, ½); `ln_beta` avoids the cancellation of
     // two huge log-gamma values when ν is large.
     let ln_gamma_ratio = 0.5 * std::f64::consts::PI.ln() - ln_beta(df / 2.0, 0.5);
-    let den_log = (df * std::f64::consts::PI).ln() * 0.5;
-    let power = -f64::midpoint(df, 1.0) * (t * t / df).ln_1p();
+    let den_log = 0.5 * (df.ln() + std::f64::consts::PI.ln());
+    let power = -f64::midpoint(df, 1.0) * ln_1p_t2_over_df(df, t);
     (ln_gamma_ratio - den_log + power).exp()
 }
 
@@ -31,12 +45,21 @@ const LARGE_DF: f64 = 1e4;
 /// `z = √(a·ln(1 + t²/ν))` with `a = ν − ½`, refined by an asymptotic series in `1/a`.
 fn t_tail_large_df(df: f64, t: f64) -> f64 {
     let a = df - 0.5;
-    let b = 48.0 * a * a;
-    let mut z = (a * (t * t / df).ln_1p()).sqrt();
+    let a_ln = a * ln_1p_t2_over_df(df, t);
+    // For z >= 40 (z² >= 1600), 0.5 * erfc(z / √2) < 1e-348 -> 0; guarding early prevents
+    // `z^7` and `b * (b + 0.8 * z^4)` from overflowing.
+    if a_ln >= 1600.0 {
+        return 0.0;
+    }
+    let mut z = a_ln.sqrt();
     let z2 = z * z;
     let z4 = z2 * z2;
-    z += z * (z2 + 3.0) / b
-        - z * (((4.0 * z2 + 33.0) * z2 + 240.0) * z2 + 855.0) / (10.0 * b * (b + 0.8 * z4 + 100.0));
+    if a < 1e150 {
+        let b = 48.0 * a * a;
+        z += z * (z2 + 3.0) / b
+            - z * (((4.0 * z2 + 33.0) * z2 + 240.0) * z2 + 855.0)
+                / (10.0 * b * (b + 0.8 * z4 + 100.0));
+    }
     0.5 * erfc(z / std::f64::consts::SQRT_2)
 }
 
@@ -45,13 +68,31 @@ fn t_tail(df: f64, t: f64) -> Option<f64> {
     if df > LARGE_DF {
         return Some(t_tail_large_df(df, t));
     }
-    let denom = df + t * t;
-    beta_inc_xy(df / 2.0, 0.5, df / denom, t * t / denom).map(|ib| 0.5 * ib)
+    let at = t.abs();
+    if at <= 1.34e154 {
+        let t2 = at * at;
+        let denom = df + t2;
+        beta_inc_xy(df / 2.0, 0.5, df / denom, t2 / denom).map(|ib| 0.5 * ib)
+    } else {
+        // Avoids `t²` overflow: for `|t| > 1.34e154` and `df <= 1e4`, `u = df / t² < 1e-304`,
+        // where `0.5 * I_u(df/2, 1/2) = u^(df/2) / (df * B(df/2, 1/2))` to >300 digits.
+        let u = (df / at) / at;
+        if u > 0.0 {
+            let d = 1.0 + u;
+            beta_inc_xy(df / 2.0, 0.5, u / d, 1.0 / d).map(|ib| 0.5 * ib)
+        } else {
+            let log_tail = (0.5 * df - 1.0) * df.ln() - df * at.ln() - ln_beta(df / 2.0, 0.5);
+            Some(log_tail.exp())
+        }
+    }
 }
 
 /// Student's t CDF. Returns `None` if the incomplete beta fails to converge.
 #[must_use]
 pub fn compute_tcdf(df: f64, t: f64) -> Option<f64> {
+    if !df.is_finite() || df <= 0.0 || t.is_nan() {
+        return None;
+    }
     if t.is_infinite() {
         return Some(if t > 0.0 { 1.0 } else { 0.0 });
     }
@@ -62,6 +103,9 @@ pub fn compute_tcdf(df: f64, t: f64) -> Option<f64> {
 /// Two-sided p-value `2·P(T ≥ |t|)`, computed directly from the tail.
 #[must_use]
 pub fn two_sided_t_p(df: f64, t: f64) -> Option<f64> {
+    if !df.is_finite() || df <= 0.0 || t.is_nan() {
+        return None;
+    }
     if t.is_infinite() {
         return Some(0.0);
     }
@@ -71,7 +115,7 @@ pub fn two_sided_t_p(df: f64, t: f64) -> Option<f64> {
 /// Inverse Student's t CDF, solved by safeguarded Newton iteration on the tail probability.
 #[must_use]
 pub fn compute_invt(p: f64, df: f64) -> Option<f64> {
-    if !(p > 0.0 && p < 1.0) || df.is_nan() || df <= 0.0 {
+    if !(p > 0.0 && p < 1.0) || !df.is_finite() || df <= 0.0 {
         return None;
     }
     if p == 0.5 {
@@ -80,13 +124,12 @@ pub fn compute_invt(p: f64, df: f64) -> Option<f64> {
     // Solve in the lower tail for q = min(p, 1 - p) (1 - p is exact for p ≥ 0.5), then mirror.
     let (q, sign) = if p < 0.5 { (p, 1.0) } else { (1.0 - p, -1.0) };
     let guess = norm_ppf(q).min(-1e-3);
-    let root = solve_increasing(
-        |t| t_tail(df, t).map(|tail| if t <= 0.0 { tail - q } else { 1.0 - tail - q }),
-        |t| compute_tpdf(df, t),
-        guess,
-        f64::NEG_INFINITY,
-        0.0,
-    )?;
+    let f = |t: f64| t_tail(df, t).map(|tail| if t <= 0.0 { tail - q } else { 1.0 - tail - q });
+    let df_fn = |t: f64| compute_tpdf(df, t);
+    let root = solve_increasing(&f, &df_fn, guess, f64::NEG_INFINITY, 0.0)?;
+    if !root.is_finite() {
+        return None;
+    }
     Some(sign * root)
 }
 
@@ -97,7 +140,7 @@ fn tpdf_fn(args: &[Value]) -> Result<Value, AbacusError> {
     let df = args[0].canonical;
     let t = args[1].canonical;
 
-    if df.is_nan() || df <= 0.0 {
+    if !df.is_finite() || df <= 0.0 || t.is_nan() {
         return Err(AbacusError::IncompatibleFunctionArguments);
     }
 
@@ -111,7 +154,7 @@ fn tcdf_fn(args: &[Value]) -> Result<Value, AbacusError> {
     let df = args[0].canonical;
     let t = args[1].canonical;
 
-    if df.is_nan() || df <= 0.0 || t.is_nan() {
+    if !df.is_finite() || df <= 0.0 || t.is_nan() {
         return Err(AbacusError::IncompatibleFunctionArguments);
     }
 
@@ -127,7 +170,7 @@ fn invt_fn(args: &[Value]) -> Result<Value, AbacusError> {
     let p = args[0].canonical;
     let df = args[1].canonical;
 
-    if !(p > 0.0 && p < 1.0) || df.is_nan() || df <= 0.0 {
+    if !(p > 0.0 && p < 1.0) || !df.is_finite() || df <= 0.0 {
         return Err(AbacusError::IncompatibleFunctionArguments);
     }
 
@@ -136,10 +179,10 @@ fn invt_fn(args: &[Value]) -> Result<Value, AbacusError> {
         .ok_or_else(|| non_convergent("invt"))
 }
 
-pub fn register_student_t() -> Vec<FunctionOp> {
-    vec![
+pub fn register_student_t(out: &mut Vec<FunctionOp>) {
+    out.extend([
         FunctionOp::scalar("tpdf", 2, 2, tpdf_fn),
         FunctionOp::scalar("tcdf", 2, 2, tcdf_fn),
         FunctionOp::scalar("invt", 2, 2, invt_fn),
-    ]
+    ]);
 }

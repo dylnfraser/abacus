@@ -39,9 +39,9 @@ fn binomcdf_fn(args: &[Value]) -> Result<Value, AbacusError> {
         .ok_or_else(|| AbacusError::EvaluationError("binomcdf failed to converge".to_string()))
 }
 
-pub fn register_binomial() -> Vec<FunctionOp> {
-    vec![
+pub fn register_binomial(out: &mut Vec<FunctionOp>) {
+    out.extend([
         FunctionOp::scalar("binompdf", 3, 3, binompdf_fn),
         FunctionOp::scalar("binomcdf", 3, 3, binomcdf_fn),
-    ]
+    ]);
 }

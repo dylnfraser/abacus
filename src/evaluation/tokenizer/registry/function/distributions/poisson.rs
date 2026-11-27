@@ -37,9 +37,9 @@ fn poissoncdf_fn(args: &[Value]) -> Result<Value, AbacusError> {
         .ok_or_else(|| AbacusError::EvaluationError("poissoncdf failed to converge".to_string()))
 }
 
-pub fn register_poisson() -> Vec<FunctionOp> {
-    vec![
+pub fn register_poisson(out: &mut Vec<FunctionOp>) {
+    out.extend([
         FunctionOp::scalar("poissonpdf", 2, 2, poissonpdf_fn),
         FunctionOp::scalar("poissoncdf", 2, 2, poissoncdf_fn),
-    ]
+    ]);
 }

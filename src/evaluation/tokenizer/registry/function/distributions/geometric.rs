@@ -38,9 +38,9 @@ fn geomcdf_fn(args: &[Value]) -> Result<Value, AbacusError> {
     Ok(Value::dimensionless(cdf))
 }
 
-pub fn register_geometric() -> Vec<FunctionOp> {
-    vec![
+pub fn register_geometric(out: &mut Vec<FunctionOp>) {
+    out.extend([
         FunctionOp::scalar("geompdf", 2, 2, geompdf_fn),
         FunctionOp::scalar("geomcdf", 2, 2, geomcdf_fn),
-    ]
+    ]);
 }

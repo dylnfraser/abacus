@@ -28,30 +28,48 @@ fn parse_norm_args(args: &[Value]) -> Result<(f64, f64, f64), AbacusError> {
         if !args[0].unit.is_dimensionless() {
             return Err(AbacusError::IncompatibleDimensions);
         }
-        Ok((args[0].canonical, 0.0, 1.0))
+        let x = args[0].canonical;
+        if x.is_nan() {
+            return Err(AbacusError::IncompatibleFunctionArguments);
+        }
+        Ok((x, 0.0, 1.0))
     } else if args.len() == 3 {
         let first_unit = &args[0].unit;
         if !args[1].unit.is_compatible_with(first_unit) {
             return Err(AbacusError::IncompatibleDimensions);
         }
+        let x = args[0].canonical;
+        let mean = args[1].canonical;
         let std = positive_spread(&args[2], first_unit)?;
-        Ok((args[0].canonical, args[1].canonical, std))
+        if x.is_nan() || !mean.is_finite() || !std.is_finite() || std <= 0.0 {
+            return Err(AbacusError::IncompatibleFunctionArguments);
+        }
+        Ok((x, mean, std))
     } else {
         Err(AbacusError::IncompatibleFunctionArguments)
+    }
+}
+
+fn standardize(x: f64, mean: f64, std: f64) -> f64 {
+    let diff = x - mean;
+    if diff.is_finite() {
+        diff / std
+    } else {
+        x / std - mean / std
     }
 }
 
 /// normpdf(x) or normpdf(x, mean, std)
 fn normpdf_fn(args: &[Value]) -> Result<Value, AbacusError> {
     let (x, mean, std) = parse_norm_args(args)?;
-    let z = (x - mean) / std;
+    let z = standardize(x, mean, std);
     Ok(Value::dimensionless(norm_pdf(z) / std))
 }
 
 /// normcdf(x) or normcdf(x, mean, std)
 fn normcdf_fn(args: &[Value]) -> Result<Value, AbacusError> {
     let (x, mean, std) = parse_norm_args(args)?;
-    Ok(Value::dimensionless(norm_cdf((x - mean) / std)))
+    Ok(Value::dimensionless(norm_cdf(standardize(x, mean, std))))
 }
 
 fn probability_arg(value: &Value) -> Result<f64, AbacusError> {
@@ -73,6 +91,9 @@ fn invnorm_fn(args: &[Value]) -> Result<Value, AbacusError> {
         1 => Ok(Value::dimensionless(z)),
         3 => {
             let mean = &args[1];
+            if !mean.canonical.is_finite() {
+                return Err(AbacusError::IncompatibleFunctionArguments);
+            }
             let std = positive_spread(&args[2], &mean.unit)?;
             Ok(Value::from_canonical(
                 mean.canonical + std * z,
@@ -83,10 +104,10 @@ fn invnorm_fn(args: &[Value]) -> Result<Value, AbacusError> {
     }
 }
 
-pub fn register_normal() -> Vec<FunctionOp> {
-    vec![
+pub fn register_normal(out: &mut Vec<FunctionOp>) {
+    out.extend([
         FunctionOp::scalar("normpdf", 1, 3, normpdf_fn),
         FunctionOp::scalar("normcdf", 1, 3, normcdf_fn),
         FunctionOp::scalar("invnorm", 1, 3, invnorm_fn),
-    ]
+    ]);
 }

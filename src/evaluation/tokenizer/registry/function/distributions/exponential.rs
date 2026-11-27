@@ -10,7 +10,7 @@ fn exppdf_fn(args: &[Value]) -> Result<Value, AbacusError> {
     let lambda = args[0].canonical;
     let x = args[1].canonical;
 
-    if lambda <= 0.0 || x < 0.0 {
+    if !lambda.is_finite() || lambda <= 0.0 || x.is_nan() || x < 0.0 {
         return Err(AbacusError::IncompatibleFunctionArguments);
     }
 
@@ -25,7 +25,7 @@ fn expcdf_fn(args: &[Value]) -> Result<Value, AbacusError> {
     let lambda = args[0].canonical;
     let x = args[1].canonical;
 
-    if lambda <= 0.0 || x < 0.0 {
+    if !lambda.is_finite() || lambda <= 0.0 || x.is_nan() || x < 0.0 {
         return Err(AbacusError::IncompatibleFunctionArguments);
     }
 
@@ -40,7 +40,7 @@ fn invexp_fn(args: &[Value]) -> Result<Value, AbacusError> {
     let p = args[0].canonical;
     let lambda = args[1].canonical;
 
-    if p <= 0.0 || p >= 1.0 || lambda <= 0.0 {
+    if !(p > 0.0 && p < 1.0) || !lambda.is_finite() || lambda <= 0.0 {
         return Err(AbacusError::IncompatibleFunctionArguments);
     }
 
@@ -48,10 +48,10 @@ fn invexp_fn(args: &[Value]) -> Result<Value, AbacusError> {
     Ok(Value::dimensionless(x))
 }
 
-pub fn register_exponential() -> Vec<FunctionOp> {
-    vec![
+pub fn register_exponential(out: &mut Vec<FunctionOp>) {
+    out.extend([
         FunctionOp::scalar("exppdf", 2, 2, exppdf_fn),
         FunctionOp::scalar("expcdf", 2, 2, expcdf_fn),
         FunctionOp::scalar("invexp", 2, 2, invexp_fn),
-    ]
+    ]);
 }
