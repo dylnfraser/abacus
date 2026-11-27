@@ -56,12 +56,8 @@ impl SymList {
             Self::Empty => *self = Self::One(sym),
             Self::One(first) => *self = Self::Many(vec![first, sym]),
             Self::Many(mut v) => {
-                if v.is_empty() {
-                    *self = Self::One(sym);
-                } else {
-                    v.push(sym);
-                    *self = Self::Many(v);
-                }
+                v.push(sym);
+                *self = Self::Many(v);
             }
         }
     }
@@ -207,13 +203,19 @@ impl From<SymList> for Vec<Sym> {
 
 impl From<Vec<String>> for SymList {
     fn from(v: Vec<String>) -> Self {
-        v.into_iter().map(Sym::from).collect::<Vec<_>>().into()
+        v.into_iter().map(Sym::from).collect()
     }
 }
 
 impl FromIterator<Sym> for SymList {
     fn from_iter<I: IntoIterator<Item = Sym>>(iter: I) -> Self {
-        iter.into_iter().collect::<Vec<_>>().into()
+        let iter = iter.into_iter();
+        let (lower, _) = iter.size_hint();
+        let mut list = Self::with_capacity(lower);
+        for sym in iter {
+            list.push(sym);
+        }
+        list
     }
 }
 
@@ -225,111 +227,195 @@ impl<'a> IntoIterator for &'a SymList {
     }
 }
 
+/// Maximum UTF-8 byte length stored inline in [`Sym`] without heap allocation.
+/// Covers 100% of standard unit symbols (longest is 13 bytes) while keeping
+/// `size_of::<Sym>() == 16` and `size_of::<SymList>() == 24`.
+const SYM_INLINE_CAP: usize = 14;
+
+#[derive(Clone)]
+enum SymRepr {
+    Inline {
+        len: u8,
+        buf: [u8; SYM_INLINE_CAP],
+    },
+    /// Thin 8-byte pointer so `SymRepr` stays 16 bytes (equal to `Arc<str>`).
+    Heap(Arc<Box<str>>),
+}
+
 /// An immutable, cheaply clonable unit symbol (`m`, `km`, `m^0.5`).
 ///
-/// Unit expressions are combined and simplified on every arithmetic operation; sharing the
-/// symbol text makes copying a symbol a reference-count increment instead of a heap
-/// allocation. Derefs to `str` and compares equal to `&str` / `String`.
-#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+/// Symbols up to 14 UTF-8 bytes are stored inline (zero heap allocations and zero
+/// atomic refcount traffic on clone/drop); longer symbols fall back to shared heap
+/// storage. Derefs to `str` and compares equal to `&str` / `String`.
+#[derive(Clone)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(transparent))]
-pub struct Sym(Arc<str>);
+#[cfg_attr(feature = "serde", serde(from = "String", into = "String"))]
+pub struct Sym(SymRepr);
+
+const _: () = assert!(std::mem::size_of::<Sym>() == 16);
+const _: () = assert!(std::mem::size_of::<SymList>() == 24);
 
 impl Sym {
     #[must_use]
     pub fn as_str(&self) -> &str {
-        &self.0
+        match &self.0 {
+            SymRepr::Inline { len, buf } => {
+                // Only valid UTF-8 slices of length <= SYM_INLINE_CAP are ever stored.
+                std::str::from_utf8(&buf[..usize::from(*len)]).unwrap_or_default()
+            }
+            SymRepr::Heap(s) => s,
+        }
+    }
+
+    fn from_str_slice(s: &str) -> Self {
+        if s.len() <= SYM_INLINE_CAP {
+            let mut buf = [0u8; SYM_INLINE_CAP];
+            buf[..s.len()].copy_from_slice(s.as_bytes());
+            #[allow(clippy::cast_possible_truncation)]
+            Self(SymRepr::Inline {
+                len: s.len() as u8,
+                buf,
+            })
+        } else {
+            Self(SymRepr::Heap(Arc::new(s.into())))
+        }
+    }
+}
+
+impl PartialEq for Sym {
+    #[inline]
+    fn eq(&self, other: &Self) -> bool {
+        self.as_str() == other.as_str()
+    }
+}
+
+impl Eq for Sym {}
+
+impl PartialOrd for Sym {
+    #[inline]
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for Sym {
+    #[inline]
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        self.as_str().cmp(other.as_str())
+    }
+}
+
+impl std::hash::Hash for Sym {
+    #[inline]
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.as_str().hash(state);
     }
 }
 
 impl std::ops::Deref for Sym {
     type Target = str;
+    #[inline]
     fn deref(&self) -> &str {
-        &self.0
+        self.as_str()
     }
 }
 
 impl AsRef<str> for Sym {
+    #[inline]
     fn as_ref(&self) -> &str {
-        &self.0
+        self.as_str()
     }
 }
 
 impl std::borrow::Borrow<str> for Sym {
+    #[inline]
     fn borrow(&self) -> &str {
-        &self.0
+        self.as_str()
     }
 }
 
 impl std::fmt::Debug for Sym {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        std::fmt::Debug::fmt(&*self.0, f)
+        std::fmt::Debug::fmt(self.as_str(), f)
     }
 }
 
 impl std::fmt::Display for Sym {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.0)
+        f.write_str(self.as_str())
     }
 }
 
 impl From<&str> for Sym {
+    #[inline]
     fn from(s: &str) -> Self {
-        Self(Arc::from(s))
+        Self::from_str_slice(s)
     }
 }
 
 impl From<&String> for Sym {
+    #[inline]
     fn from(s: &String) -> Self {
-        Self(Arc::from(s.as_str()))
+        Self::from_str_slice(s.as_str())
     }
 }
 
 impl From<String> for Sym {
+    #[inline]
     fn from(s: String) -> Self {
-        Self(Arc::from(s))
+        if s.len() <= SYM_INLINE_CAP {
+            Self::from_str_slice(&s)
+        } else {
+            Self(SymRepr::Heap(Arc::new(s.into_boxed_str())))
+        }
     }
 }
 
 impl From<Sym> for String {
     fn from(s: Sym) -> Self {
-        s.0.to_string()
+        s.as_str().to_string()
     }
 }
 
 impl PartialEq<str> for Sym {
+    #[inline]
     fn eq(&self, other: &str) -> bool {
-        *self.0 == *other
+        self.as_str() == other
     }
 }
 
 impl PartialEq<&str> for Sym {
+    #[inline]
     fn eq(&self, other: &&str) -> bool {
-        *self.0 == **other
+        self.as_str() == *other
     }
 }
 
 impl PartialEq<String> for Sym {
+    #[inline]
     fn eq(&self, other: &String) -> bool {
-        *self.0 == **other
+        self.as_str() == other.as_str()
     }
 }
 
 impl PartialEq<Sym> for str {
+    #[inline]
     fn eq(&self, other: &Sym) -> bool {
-        *self == *other.0
+        self == other.as_str()
     }
 }
 
 impl PartialEq<Sym> for &str {
+    #[inline]
     fn eq(&self, other: &Sym) -> bool {
-        **self == *other.0
+        *self == other.as_str()
     }
 }
 
 impl PartialEq<Sym> for String {
+    #[inline]
     fn eq(&self, other: &Sym) -> bool {
-        **self == *other.0
+        self.as_str() == other.as_str()
     }
 }
 
@@ -684,6 +770,12 @@ impl Unit {
         lookup: impl Fn(&str) -> Option<Arc<Unit>>,
         consolidate: bool,
     ) -> Unit {
+        // Fast path: empty or single plain atomic unit cannot cancel or consolidate.
+        if self.display.is_empty()
+            || (self.display.is_atomic() && self.display.numerator[0] != "dimensionless")
+        {
+            return self.clone();
+        }
         let mut scalar = self.scalar;
         let mut display = self.display.clone();
         display.numerator.retain(|u| u != "dimensionless");
@@ -845,6 +937,9 @@ fn consolidate_same_dimension(
     scalar: &mut f64,
     in_denominator: bool,
 ) {
+    if list.len() < 2 {
+        return;
+    }
     for i in 0..list.len() {
         let Some(target_un) = lookup(&list[i]) else {
             continue;

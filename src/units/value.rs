@@ -1,13 +1,17 @@
 use crate::registry::UnitRegistry;
 use crate::units::dimensions::Dimensions;
-use crate::units::unit::UnitExpr;
-use crate::{error::AbacusError, units::unit::Unit};
+use crate::units::unit::{Unit, UnitExpr, UnitStyle};
+use crate::error::AbacusError;
 
 use std::{
     fmt::{self, Write as _},
     ops::{Add, Div, Mul, Sub},
-    sync::Arc,
+    sync::{Arc, OnceLock},
 };
+
+/// Upper bound on formatted decimal places / significant figures to prevent OOM from
+/// untrusted CLI/REPL precision arguments (`f64` only has ~17 significant digits).
+pub const MAX_FORMAT_PRECISION: usize = 100;
 
 /// A quantity: a magnitude in canonical SI units plus the unit it is displayed in.
 ///
@@ -146,9 +150,20 @@ impl Value {
     /// Units the user wrote as a single symbol (`1 atm`, `3 GHz`) are left alone, as are
     /// composites containing dimensionless angle-like units (`rad/s` stays `rad/s`, not `Hz`).
     pub fn to_derived(&self, registry: &UnitRegistry) -> Result<Self, AbacusError> {
+        let mut out = self.clone();
+        out.to_derived_in_place(registry);
+        Ok(out)
+    }
+
+    /// In-place version of [`Value::to_derived`], avoiding cloning `Arc<Unit>` on no-ops
+    /// and checking the 15-entry derived table before scanning display symbols.
+    pub(crate) fn to_derived_in_place(&mut self, registry: &UnitRegistry) {
         if self.unit.is_dimensionless() || self.unit.display.is_atomic() || self.unit.is_affine() {
-            return Ok(self.clone());
+            return;
         }
+        let Some(derived_unit) = registry.find_unit_by_dimensions(&self.unit.dimensions) else {
+            return;
+        };
         let has_dimensionless_symbol = self
             .unit
             .display
@@ -156,21 +171,22 @@ impl Value {
             .iter()
             .chain(self.unit.display.denominator.iter())
             .any(|sym| registry.get(sym).is_some_and(|u| u.is_dimensionless()));
-        if has_dimensionless_symbol {
-            return Ok(self.clone());
-        }
-        if let Some(derived_unit) = registry.find_unit_by_dimensions(&self.unit.dimensions) {
-            self.convert_to(derived_unit)
-        } else {
-            Ok(self.clone())
+        if !has_dimensionless_symbol {
+            self.unit = derived_unit;
         }
     }
 
     #[must_use]
     pub fn to_display(&self) -> String {
+        self.to_display_styled(UnitStyle::default())
+    }
+
+    /// Formats the value using `unit_style` for composite units.
+    #[must_use]
+    pub fn to_display_styled(&self, unit_style: UnitStyle) -> String {
         // Format on the stack, then allocate the result once at its exact size.
         let mut buf = StackStr::new();
-        let _ = write!(buf, "{self}");
+        let _ = self.fmt_with_style(&mut buf, true, unit_style);
         buf.as_str().to_string()
     }
 
@@ -190,7 +206,28 @@ impl Value {
         unit_registry: &UnitRegistry,
         consolidate: bool,
     ) {
-        if self.unit.is_dimensionless() && self.unit.display.is_empty() {
+        self.simplify_unit_display_inner(unit_registry, consolidate, true);
+    }
+
+    /// Like [`Self::simplify_unit_display_with_options`], without nudging `canonical`
+    /// (used for intervals so outward-rounded bounds are never pulled inward).
+    pub(crate) fn simplify_unit_display_without_align(
+        &mut self,
+        unit_registry: &UnitRegistry,
+        consolidate: bool,
+    ) {
+        self.simplify_unit_display_inner(unit_registry, consolidate, false);
+    }
+
+    fn simplify_unit_display_inner(
+        &mut self,
+        unit_registry: &UnitRegistry,
+        consolidate: bool,
+        align: bool,
+    ) {
+        if self.unit.display.is_empty()
+            || (self.unit.display.is_atomic() && self.unit.display.numerator[0] != "dimensionless")
+        {
             return;
         }
         let unit = self
@@ -199,8 +236,12 @@ impl Value {
         if unit != *self.unit {
             let old_amount = self.amount();
             let factor = unit.scalar / self.unit.scalar;
-            self.unit = Arc::new(unit);
-            if factor != 1.0 {
+            self.unit = if unit.is_plain_number() {
+                Unit::dimensionless_arc()
+            } else {
+                Arc::new(unit)
+            };
+            if align && factor != 1.0 {
                 self.align_amount(snap_float_noise(old_amount / snap_float_noise(factor)));
             }
         }
@@ -258,9 +299,18 @@ impl Value {
     /// Formats the value with `sig_figs` significant figures.
     #[must_use]
     pub fn to_display_with_sig_figs(&self, sig_figs: usize) -> String {
-        let formatted_amt = format_f64_sig_figs(self.amount(), sig_figs);
-        let unit_str = self.unit.display.render();
-        format_with_unit(&formatted_amt, &unit_str)
+        self.to_display_with_sig_figs_styled(sig_figs, UnitStyle::default())
+    }
+
+    pub(crate) fn to_display_with_sig_figs_styled(
+        &self,
+        sig_figs: usize,
+        unit_style: UnitStyle,
+    ) -> String {
+        let formatted_amt = format_f64_sig_figs(self.amount(), sig_figs.min(MAX_FORMAT_PRECISION));
+        let mut unit_buf = StackStr::new();
+        let _ = self.unit.display.write_styled(&mut unit_buf, unit_style);
+        format_with_unit(&formatted_amt, unit_buf.as_str())
     }
 
     /// Rounds the displayed amount to `decimals` decimal places.
@@ -273,13 +323,14 @@ impl Value {
         let Ok(exp) = i32::try_from(decimals) else {
             return self.clone();
         };
-        let scale = 10.0f64.powi(exp);
-        let scaled = amt * scale;
-        // Beyond 2^53 every f64 is already an integer, so rounding is a no-op.
-        if !scale.is_finite() || !scaled.is_finite() || scaled.abs() >= 9_007_199_254_740_992.0 {
+        if !amt.is_finite() || amt == 0.0 {
             return self.clone();
         }
-        let rounded_amt = scaled.round() / scale;
+        // Beyond 2^53 every f64 is already an integer, so rounding is a no-op.
+        let rounded_amt = round_to_decimal_exponent(amt, exp);
+        if !rounded_amt.is_finite() {
+            return self.clone();
+        }
         let new_canonical = rounded_amt * self.unit.scalar + self.unit.offset;
         Self {
             canonical: new_canonical,
@@ -290,25 +341,46 @@ impl Value {
     /// Formats the value with `decimals` decimal places.
     #[must_use]
     pub fn to_display_with_decimals(&self, decimals: usize) -> String {
-        let formatted_amt = format!("{:.precision$}", self.amount(), precision = decimals);
-        let unit_str = self.unit.display.render();
-        format_with_unit(&formatted_amt, &unit_str)
+        self.to_display_with_decimals_styled(decimals, UnitStyle::default())
+    }
+
+    pub(crate) fn to_display_with_decimals_styled(
+        &self,
+        decimals: usize,
+        unit_style: UnitStyle,
+    ) -> String {
+        let precision = decimals.min(MAX_FORMAT_PRECISION);
+        let formatted_amt = format!("{:.precision$}", self.amount());
+        let mut unit_buf = StackStr::new();
+        let _ = self.unit.display.write_styled(&mut unit_buf, unit_style);
+        format_with_unit(&formatted_amt, unit_buf.as_str())
     }
 
     /// Formats the value in scientific notation.
     #[must_use]
     pub fn to_display_scientific(&self) -> String {
-        let formatted_amt = format!("{:e}", self.amount());
-        let unit_str = self.unit.display.render();
-        format_with_unit(&formatted_amt, &unit_str)
+        self.to_display_scientific_styled(UnitStyle::default())
+    }
+
+    pub(crate) fn to_display_scientific_styled(&self, unit_style: UnitStyle) -> String {
+        let mut num = StackStr::new();
+        let _ = write!(num, "{:e}", self.amount());
+        let mut unit_buf = StackStr::new();
+        let _ = self.unit.display.write_styled(&mut unit_buf, unit_style);
+        format_with_unit(num.as_str(), unit_buf.as_str())
     }
 
     /// Formats the value in engineering notation (exponents are multiples of 3).
     #[must_use]
     pub fn to_display_engineering(&self) -> String {
+        self.to_display_engineering_styled(UnitStyle::default())
+    }
+
+    pub(crate) fn to_display_engineering_styled(&self, unit_style: UnitStyle) -> String {
         let formatted_amt = format_engineering(self.amount());
-        let unit_str = self.unit.display.render();
-        format_with_unit(&formatted_amt, &unit_str)
+        let mut unit_buf = StackStr::new();
+        let _ = self.unit.display.write_styled(&mut unit_buf, unit_style);
+        format_with_unit(&formatted_amt, unit_buf.as_str())
     }
 
     /// Replaces the rendered unit when it matches an entry in `overrides`
@@ -400,13 +472,13 @@ fn write_number<W: fmt::Write>(out: &mut W, v: f64, denoise: bool) -> fmt::Resul
     if v == 0.0 {
         return out.write_str("0");
     }
-    let a = v.abs();
     let v = if denoise { denoised(v) } else { v };
+    let a = v.abs();
     if !(1e-6..1e21).contains(&a) {
         return write!(out, "{v:e}");
     }
-    let r = v.round();
-    if is_near_integer(v) {
+    if denoise && is_near_integer(v) {
+        let r = v.round();
         write!(out, "{r}")
     } else {
         write!(out, "{v}")
@@ -526,11 +598,16 @@ pub fn format_engineering(val: f64) -> String {
         ((exp - 2) / 3) * 3
     };
     let mantissa = val / 10.0f64.powi(eng_exp);
-    let mantissa_rounded = (mantissa * 1e12).round() / 1e12;
-    if eng_exp == 0 {
-        format!("{mantissa_rounded}")
+    let mantissa_clean = denoised(mantissa);
+    let mantissa_clean = if is_near_integer(mantissa_clean) {
+        mantissa_clean.round()
     } else {
-        format!("{mantissa_rounded}e{eng_exp}")
+        mantissa_clean
+    };
+    if eng_exp == 0 {
+        format!("{mantissa_clean}")
+    } else {
+        format!("{mantissa_clean}e{eng_exp}")
     }
 }
 
@@ -547,7 +624,8 @@ pub(crate) fn snap_float_noise(value: f64) -> f64 {
 }
 
 /// `val` rounded to a multiple of `10^-k`, using exact powers of ten where possible
-/// (`10^0` to `10^22` are exact in an f64) and falling back to [`f64::powi`] otherwise.
+/// (`10^0` to `10^22` are exact in an f64) and falling back to [`f64::powi`] / two-step
+/// scaling near the exponent limits.
 fn round_to_decimal_exponent(val: f64, k: i32) -> f64 {
     const EXACT: [f64; 23] = [
         1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15, 1e16,
@@ -557,11 +635,48 @@ fn round_to_decimal_exponent(val: f64, k: i32) -> f64 {
         .ok()
         .and_then(|i| EXACT.get(i))
     {
-        Some(&p) if k >= 0 => (val * p).round() / p,
+        Some(&p) if k >= 0 => {
+            let scaled = val * p;
+            if !scaled.is_finite() || scaled.abs() >= 9_007_199_254_740_992.0 {
+                val
+            } else {
+                scaled.round() / p
+            }
+        }
         Some(&p) => (val / p).round() * p,
+        None if k > 300 => {
+            // Avoid 10^k overflowing f64 for tiny inputs like 1e-305 rounded to 5 sig figs.
+            let mid = 1e150;
+            let rem = 10.0f64.powi(k - 150);
+            if !rem.is_finite() {
+                return val;
+            }
+            let scaled = (val * mid) * rem;
+            if !scaled.is_finite() || scaled.abs() >= 9_007_199_254_740_992.0 {
+                val
+            } else {
+                (scaled.round() / rem) / mid
+            }
+        }
+        None if k < -300 => {
+            let mid = 1e150;
+            let rem = 10.0f64.powi(-k - 150);
+            if !rem.is_finite() {
+                return val;
+            }
+            ((val / mid) / rem).round() * rem * mid
+        }
         None => {
             let scale = 10.0f64.powi(k);
-            (val * scale).round() / scale
+            if !scale.is_finite() || scale == 0.0 {
+                return val;
+            }
+            let scaled = val * scale;
+            if !scaled.is_finite() || scaled.abs() >= 9_007_199_254_740_992.0 {
+                val
+            } else {
+                scaled.round() / scale
+            }
         }
     }
 }
@@ -572,21 +687,21 @@ pub fn round_f64_sig_figs(val: f64, sig_figs: usize) -> f64 {
     if sig_figs == 0 || !val.is_finite() || val == 0.0 {
         return val;
     }
-    let magnitude = val.abs().log10().floor();
-    let scale = 10.0f64.powf(sig_figs as f64 - 1.0 - magnitude);
-    if !scale.is_finite() || scale == 0.0 {
+    #[allow(clippy::cast_possible_truncation)]
+    let magnitude = val.abs().log10().floor() as i32;
+    let Ok(sf) = i32::try_from(sig_figs) else {
         return val;
-    }
-    let scaled = val * scale;
-    if !scaled.is_finite() {
+    };
+    let Some(k) = sf.checked_sub(1).and_then(|s| s.checked_sub(magnitude)) else {
         return val;
-    }
-    scaled.round() / scale
+    };
+    round_to_decimal_exponent(val, k)
 }
 
 /// Formats `val` to `sig_figs` significant figures, keeping trailing zeros.
 #[must_use]
 pub fn format_f64_sig_figs(val: f64, sig_figs: usize) -> String {
+    let sig_figs = sig_figs.min(MAX_FORMAT_PRECISION);
     if sig_figs == 0 || !val.is_finite() {
         return val.to_string();
     }
@@ -672,7 +787,7 @@ pub fn format_human_duration(seconds_f64: f64) -> String {
 
 impl fmt::Display for Value {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        self.fmt_with(f, true)
+        self.fmt_with_style(f, true, UnitStyle::default())
     }
 }
 
@@ -681,15 +796,33 @@ pub(crate) struct ExactDisplay<'a>(pub &'a Value);
 
 impl fmt::Display for ExactDisplay<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        self.0.fmt_with(f, false)
+        self.0.fmt_with_style(f, false, UnitStyle::default())
+    }
+}
+
+/// Displays a [`Value`] with its exact shortest round-trip number in an explicit [`UnitStyle`].
+pub(crate) struct ExactDisplayStyled<'a>(pub &'a Value, pub UnitStyle);
+
+impl fmt::Display for ExactDisplayStyled<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.fmt_with_style(f, false, self.1)
     }
 }
 
 impl Value {
-    fn fmt_with(&self, f: &mut fmt::Formatter<'_>, denoise: bool) -> fmt::Result {
+    pub(crate) fn fmt_with_style(
+        &self,
+        f: &mut impl fmt::Write,
+        denoise: bool,
+        unit_style: UnitStyle,
+    ) -> fmt::Result {
         let value = self.amount();
+        // Fast path for plain numbers: avoid intermediate unit and number stack buffers.
+        if self.unit.display.is_empty() {
+            return write_number(f, value, denoise);
+        }
         let mut unit_buf = StackStr::new();
-        write!(unit_buf, "{}", self.unit.display)?;
+        self.unit.display.write_styled(&mut unit_buf, unit_style)?;
         let unit_str = unit_buf.as_str();
         let is_integer = value.is_finite() && is_near_integer(value);
         let mut num = StackStr::new();
@@ -709,17 +842,34 @@ impl Value {
 
 /// A temperature-difference unit matching the degree size of `affine` (K for °C, °R for °F).
 pub(crate) fn temperature_delta_unit(affine: &Unit) -> Arc<Unit> {
-    let (scalar, display) = if (affine.scalar - 5.0 / 9.0).abs() < 1e-12 {
-        (affine.scalar, "°R")
+    static KELVIN_DELTA: OnceLock<Arc<Unit>> = OnceLock::new();
+    static RANKINE_DELTA: OnceLock<Arc<Unit>> = OnceLock::new();
+    if (affine.scalar - 5.0 / 9.0).abs() < 1e-12 {
+        Arc::clone(RANKINE_DELTA.get_or_init(|| {
+            Arc::new(Unit {
+                dimensions: Dimensions::TEMPERATURE,
+                scalar: 5.0 / 9.0,
+                offset: 0.0,
+                display: UnitExpr::single("°R"),
+            })
+        }))
+    } else if affine.dimensions == Dimensions::TEMPERATURE {
+        Arc::clone(KELVIN_DELTA.get_or_init(|| {
+            Arc::new(Unit {
+                dimensions: Dimensions::TEMPERATURE,
+                scalar: 1.0,
+                offset: 0.0,
+                display: UnitExpr::single("K"),
+            })
+        }))
     } else {
-        (1.0, "K")
-    };
-    Arc::new(Unit {
-        dimensions: affine.dimensions,
-        scalar,
-        offset: 0.0,
-        display: UnitExpr::single(display),
-    })
+        Arc::new(Unit {
+            dimensions: affine.dimensions,
+            scalar: 1.0,
+            offset: 0.0,
+            display: UnitExpr::single("K"),
+        })
+    }
 }
 
 impl Value {
@@ -817,9 +967,14 @@ impl Value {
                 }
                 let unit = temperature_delta_unit(&self.unit);
                 // Same affine unit: subtract the displayed amounts (float noise from the kelvin
-                // round trip removed) so `30 °F - 20 °F` is exactly 10 °R, not 10.00000000000008.
+                // round trip removed when `snap` is enabled) so `30 °F - 20 °F` is 10 °R,
+                // while exact mode (`snap == false`) preserves small ULP differences.
                 if self.unit.scalar == rhs.unit.scalar && self.unit.offset == rhs.unit.offset {
-                    let diff = snap_float_noise(self.amount()) - snap_float_noise(rhs.amount());
+                    let diff = if snap {
+                        snap_float_noise(self.amount()) - snap_float_noise(rhs.amount())
+                    } else {
+                        self.amount() - rhs.amount()
+                    };
                     return Ok(Value {
                         canonical: diff * self.unit.scalar,
                         unit,
@@ -1031,16 +1186,105 @@ impl Div<&Value> for &Value {
     }
 }
 
-/// Generates the three ownership-coercing forwarding impls for a binary operator whose
-/// canonical implementation is `&Value op &Value`.
-macro_rules! impl_op_forwarding {
-    ($trait:ident, $method:ident) => {
-        impl $trait<Value> for Value {
-            type Output = Result<Value, AbacusError>;
-            fn $method(self, rhs: Self) -> Self::Output {
-                <&Value as $trait<&Value>>::$method(&self, &rhs)
+impl Value {
+    /// Owned `self + rhs`, reusing an operand's `Arc<Unit>` without atomic refcount traffic.
+    pub(crate) fn add_owned(self, rhs: Value, snap: bool) -> Result<Value, AbacusError> {
+        if !self.unit.is_affine()
+            && !rhs.unit.is_affine()
+            && self.unit.is_compatible_with(&rhs.unit)
+            && !self.unit.is_percent()
+            && !rhs.unit.is_percent()
+        {
+            let (a, b) = (self.canonical, rhs.canonical);
+            return Ok(Value {
+                canonical: snap_cancellation_if(snap, a + b, a, b),
+                unit: self.unit,
+            });
+        }
+        self.add_with(&rhs, snap)
+    }
+
+    /// Owned `self - rhs`, reusing an operand's `Arc<Unit>` without atomic refcount traffic.
+    pub(crate) fn sub_owned(self, rhs: Value, snap: bool) -> Result<Value, AbacusError> {
+        if !self.unit.is_affine()
+            && !rhs.unit.is_affine()
+            && self.unit.is_compatible_with(&rhs.unit)
+            && !self.unit.is_percent()
+            && !rhs.unit.is_percent()
+        {
+            let (a, b) = (self.canonical, rhs.canonical);
+            return Ok(Value {
+                canonical: snap_cancellation_if(snap, a - b, a, b),
+                unit: self.unit,
+            });
+        }
+        self.sub_with(&rhs, snap)
+    }
+
+    /// Owned `self * rhs`, moving an operand's `Arc<Unit>` when the other is a plain number.
+    pub(crate) fn mul_owned(self, rhs: Value) -> Result<Value, AbacusError> {
+        if !self.unit.is_affine()
+            && !rhs.unit.is_affine()
+            && !self.unit.is_percent()
+            && !rhs.unit.is_percent()
+        {
+            if rhs.unit.is_plain_number() {
+                return Ok(Value {
+                    canonical: self.canonical * rhs.canonical,
+                    unit: self.unit,
+                });
+            }
+            if self.unit.is_plain_number() {
+                return Ok(Value {
+                    canonical: self.canonical * rhs.canonical,
+                    unit: rhs.unit,
+                });
             }
         }
+        &self * &rhs
+    }
+
+    /// Owned `self / rhs`, moving `self.unit` when `rhs` is a plain number.
+    pub(crate) fn div_owned(self, rhs: Value) -> Result<Value, AbacusError> {
+        if !self.unit.is_affine() && !rhs.unit.is_affine() && rhs.unit.is_plain_number() {
+            return Ok(Value {
+                canonical: self.canonical / rhs.canonical,
+                unit: self.unit,
+            });
+        }
+        &self / &rhs
+    }
+}
+
+impl Add<Value> for Value {
+    type Output = Result<Value, AbacusError>;
+    fn add(self, rhs: Self) -> Self::Output {
+        self.add_owned(rhs, false)
+    }
+}
+impl Sub<Value> for Value {
+    type Output = Result<Value, AbacusError>;
+    fn sub(self, rhs: Self) -> Self::Output {
+        self.sub_owned(rhs, false)
+    }
+}
+impl Mul<Value> for Value {
+    type Output = Result<Value, AbacusError>;
+    fn mul(self, rhs: Self) -> Self::Output {
+        self.mul_owned(rhs)
+    }
+}
+impl Div<Value> for Value {
+    type Output = Result<Value, AbacusError>;
+    fn div(self, rhs: Self) -> Self::Output {
+        self.div_owned(rhs)
+    }
+}
+
+/// Generates the two mixed reference/owned forwarding impls for a binary operator whose
+/// canonical implementation is `&Value op &Value`.
+macro_rules! impl_op_ref_forwarding {
+    ($trait:ident, $method:ident) => {
         impl $trait<&Value> for Value {
             type Output = Result<Value, AbacusError>;
             fn $method(self, rhs: &Value) -> Self::Output {
@@ -1056,10 +1300,10 @@ macro_rules! impl_op_forwarding {
     };
 }
 
-impl_op_forwarding!(Add, add);
-impl_op_forwarding!(Sub, sub);
-impl_op_forwarding!(Mul, mul);
-impl_op_forwarding!(Div, div);
+impl_op_ref_forwarding!(Add, add);
+impl_op_ref_forwarding!(Sub, sub);
+impl_op_ref_forwarding!(Mul, mul);
+impl_op_ref_forwarding!(Div, div);
 
 #[cfg(test)]
 mod tests {

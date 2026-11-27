@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use crate::units::date::Date;
 use crate::units::hash::Hash;
+use crate::units::unit::UnitStyle;
 use crate::{AbacusError, BinaryOp, Interval, UnaryOp, Unit, UnitRegistry, Value};
 
 /// The result of evaluating an expression: a scalar, an interval, a hash or a date.
@@ -106,18 +107,18 @@ impl EvalResult {
     }
 
     /// Reduces the result to a derived unit where possible (see [`Value::to_derived`]).
-    pub fn to_derived(self, registry: &UnitRegistry) -> Result<EvalResult, AbacusError> {
+    pub fn to_derived(mut self, registry: &UnitRegistry) -> Result<EvalResult, AbacusError> {
+        self.to_derived_in_place(registry);
+        Ok(self)
+    }
+
+    /// In-place derived-unit reduction (zero clones on dimensionless/atomic results and hashes).
+    pub(crate) fn to_derived_in_place(&mut self, registry: &UnitRegistry) {
         match self {
-            EvalResult::Scalar(v) => Ok(EvalResult::Scalar(v.to_derived(registry)?)),
-            EvalResult::Interval(i) => Ok(EvalResult::Interval(i.to_derived(registry)?)),
-            EvalResult::Date(d) => Ok(EvalResult::Date(d)),
-            EvalResult::Hash(h) => {
-                let mut new_hash = Hash::new();
-                for (k, v) in h.values {
-                    new_hash.insert(k, v.to_derived(registry)?);
-                }
-                Ok(EvalResult::Hash(new_hash))
-            }
+            EvalResult::Scalar(v) => v.to_derived_in_place(registry),
+            EvalResult::Interval(i) => i.to_derived_in_place(registry),
+            EvalResult::Date(_) => {}
+            EvalResult::Hash(h) => h.to_derived_in_place(registry),
         }
     }
 
@@ -143,10 +144,14 @@ impl EvalResult {
     /// Formats the result for display.
     #[must_use]
     pub fn to_display(&self) -> String {
+        self.to_display_styled(UnitStyle::default())
+    }
+
+    pub(crate) fn to_display_styled(&self, unit_style: UnitStyle) -> String {
         match self {
-            EvalResult::Scalar(v) => v.to_display(),
-            EvalResult::Interval(i) => i.to_display(),
-            EvalResult::Hash(h) => h.to_display(),
+            EvalResult::Scalar(v) => v.to_display_styled(unit_style),
+            EvalResult::Interval(i) => i.to_display_styled(unit_style),
+            EvalResult::Hash(h) => h.to_display_styled(unit_style),
             EvalResult::Date(d) => d.to_string(),
         }
     }
@@ -165,10 +170,18 @@ impl EvalResult {
     /// Formats the result with `sig_figs` significant figures.
     #[must_use]
     pub fn to_display_with_sig_figs(&self, sig_figs: usize) -> String {
+        self.to_display_with_sig_figs_styled(sig_figs, UnitStyle::default())
+    }
+
+    pub(crate) fn to_display_with_sig_figs_styled(
+        &self,
+        sig_figs: usize,
+        unit_style: UnitStyle,
+    ) -> String {
         match self {
-            EvalResult::Scalar(v) => v.to_display_with_sig_figs(sig_figs),
-            EvalResult::Interval(i) => i.to_display_with_sig_figs(sig_figs),
-            EvalResult::Hash(h) => h.to_display_with_sig_figs(sig_figs),
+            EvalResult::Scalar(v) => v.to_display_with_sig_figs_styled(sig_figs, unit_style),
+            EvalResult::Interval(i) => i.to_display_with_sig_figs_styled(sig_figs, unit_style),
+            EvalResult::Hash(h) => h.to_display_with_sig_figs_styled(sig_figs, unit_style),
             EvalResult::Date(d) => d.to_string(),
         }
     }
@@ -187,10 +200,18 @@ impl EvalResult {
     /// Formats the result with `decimals` decimal places.
     #[must_use]
     pub fn to_display_with_decimals(&self, decimals: usize) -> String {
+        self.to_display_with_decimals_styled(decimals, UnitStyle::default())
+    }
+
+    pub(crate) fn to_display_with_decimals_styled(
+        &self,
+        decimals: usize,
+        unit_style: UnitStyle,
+    ) -> String {
         match self {
-            EvalResult::Scalar(v) => v.to_display_with_decimals(decimals),
-            EvalResult::Interval(i) => i.to_display_with_decimals(decimals),
-            EvalResult::Hash(h) => h.to_display_with_decimals(decimals),
+            EvalResult::Scalar(v) => v.to_display_with_decimals_styled(decimals, unit_style),
+            EvalResult::Interval(i) => i.to_display_with_decimals_styled(decimals, unit_style),
+            EvalResult::Hash(h) => h.to_display_with_decimals_styled(decimals, unit_style),
             EvalResult::Date(d) => d.to_string(),
         }
     }
@@ -198,10 +219,14 @@ impl EvalResult {
     /// Formats the result in scientific notation.
     #[must_use]
     pub fn to_display_scientific(&self) -> String {
+        self.to_display_scientific_styled(UnitStyle::default())
+    }
+
+    pub(crate) fn to_display_scientific_styled(&self, unit_style: UnitStyle) -> String {
         match self {
-            EvalResult::Scalar(v) => v.to_display_scientific(),
-            EvalResult::Interval(i) => i.to_display_scientific(),
-            EvalResult::Hash(h) => h.to_display_scientific(),
+            EvalResult::Scalar(v) => v.to_display_scientific_styled(unit_style),
+            EvalResult::Interval(i) => i.to_display_scientific_styled(unit_style),
+            EvalResult::Hash(h) => h.to_display_scientific_styled(unit_style),
             EvalResult::Date(d) => d.to_string(),
         }
     }
@@ -209,10 +234,14 @@ impl EvalResult {
     /// Formats the result in engineering notation.
     #[must_use]
     pub fn to_display_engineering(&self) -> String {
+        self.to_display_engineering_styled(UnitStyle::default())
+    }
+
+    pub(crate) fn to_display_engineering_styled(&self, unit_style: UnitStyle) -> String {
         match self {
-            EvalResult::Scalar(v) => v.to_display_engineering(),
-            EvalResult::Interval(i) => i.to_display_engineering(),
-            EvalResult::Hash(h) => h.to_display_engineering(),
+            EvalResult::Scalar(v) => v.to_display_engineering_styled(unit_style),
+            EvalResult::Interval(i) => i.to_display_engineering_styled(unit_style),
+            EvalResult::Hash(h) => h.to_display_engineering_styled(unit_style),
             EvalResult::Date(d) => d.to_string(),
         }
     }
@@ -300,7 +329,12 @@ impl EvalResult {
 
 impl std::fmt::Display for EvalResult {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.to_display())
+        match self {
+            EvalResult::Scalar(v) => std::fmt::Display::fmt(v, f),
+            EvalResult::Interval(i) => std::fmt::Display::fmt(i, f),
+            EvalResult::Hash(h) => std::fmt::Display::fmt(h, f),
+            EvalResult::Date(d) => std::fmt::Display::fmt(d, f),
+        }
     }
 }
 

@@ -64,6 +64,18 @@ impl Dimensions {
         Self(out)
     }
 
+    /// Builds dimensions from 9 integer exponents (compact form for static unit tables).
+    #[must_use]
+    pub const fn from_i8_9(arr: [i8; DIMENSION_COUNT]) -> Self {
+        let mut out = [0i32; DIMENSION_COUNT];
+        let mut i = 0;
+        while i < DIMENSION_COUNT {
+            out[i] = (arr[i] as i32) * SCALE;
+            i += 1;
+        }
+        Self(out)
+    }
+
     /// All exponents 0.
     pub const DIMENSIONLESS: Self = Self([0; DIMENSION_COUNT]);
 
