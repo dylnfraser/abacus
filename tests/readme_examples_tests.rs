@@ -5,7 +5,10 @@
 //! currency examples use the bundled fallback rates, so the suite is deterministic.
 #![cfg(all(
     feature = "units",
+    feature = "humorous-units",
     feature = "stats",
+    feature = "regression",
+    feature = "hypothesis-tests",
     feature = "distributions",
     feature = "date",
     feature = "financial",
