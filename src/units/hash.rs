@@ -1,50 +1,106 @@
-use crate::units::unit::UnitStyle;
-use crate::units::value::Value;
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::fmt;
 
+use crate::units::unit::UnitStyle;
+use crate::units::value::Value;
+
 /// Named values returned together by one calculation, such as the fields of a regression result.
+///
+/// Entries are kept sorted by key in a single contiguous vector using copy-on-write keys
+/// (`Cow<'static, str>`), avoiding per-key `String` allocations, `HashMap` bucket overhead,
+/// and temporary sorting allocations on display.
 #[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Hash {
-    pub values: HashMap<String, Value>,
+    entries: Vec<(Cow<'static, str>, Value)>,
 }
 
 impl Hash {
     #[must_use]
     pub fn new() -> Self {
         Self {
-            values: HashMap::new(),
+            entries: Vec::new(),
         }
     }
 
     #[must_use]
     pub fn with_capacity(capacity: usize) -> Self {
         Self {
-            values: HashMap::with_capacity(capacity),
+            entries: Vec::with_capacity(capacity),
         }
+    }
+
+    /// Builds a `Hash` from pre-sorted static `(key, value)` pairs in a single allocation.
+    #[cfg(feature = "hypothesis-tests")]
+    #[must_use]
+    pub(crate) fn from_sorted_pairs<const N: usize>(pairs: [(&'static str, Value); N]) -> Self {
+        let mut entries = Vec::with_capacity(N);
+        for (k, v) in pairs {
+            entries.push((Cow::Borrowed(k), v));
+        }
+        debug_assert!(entries.windows(2).all(|w| w[0].0 < w[1].0));
+        Self { entries }
     }
 
     /// Builds a `Hash` from an existing map (also available via `From<HashMap<String, Value>>`).
     #[must_use]
     pub fn from_map(values: HashMap<String, Value>) -> Self {
-        Self { values }
+        let mut entries: Vec<(Cow<'static, str>, Value)> = values
+            .into_iter()
+            .map(|(k, v)| (Cow::Owned(k), v))
+            .collect();
+        entries.sort_unstable_by(|a, b| a.0.cmp(&b.0));
+        Self { entries }
     }
 
-    pub fn insert(&mut self, key: impl Into<String>, value: Value) {
-        self.values.insert(key.into(), value);
+    pub fn insert(&mut self, key: impl Into<Cow<'static, str>>, value: Value) {
+        let key = key.into();
+        if self
+            .entries
+            .last()
+            .is_none_or(|(k, _)| k.as_ref() < key.as_ref())
+        {
+            self.entries.push((key, value));
+            return;
+        }
+        match self
+            .entries
+            .binary_search_by(|(k, _)| k.as_ref().cmp(key.as_ref()))
+        {
+            Ok(idx) => self.entries[idx].1 = value,
+            Err(idx) => self.entries.insert(idx, (key, value)),
+        }
     }
 
     #[must_use]
     pub fn get(&self, key: &str) -> Option<&Value> {
-        self.values.get(key)
+        let idx = self
+            .entries
+            .binary_search_by(|(k, _)| k.as_ref().cmp(key))
+            .ok()?;
+        Some(&self.entries[idx].1)
+    }
+
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = (&str, &Value)> {
+        self.entries.iter().map(|(k, v)| (k.as_ref(), v))
     }
 
     pub(crate) fn to_derived_in_place(
         &mut self,
         registry: &crate::registry::unit_registry::UnitRegistry,
     ) {
-        for v in self.values.values_mut() {
+        for (_, v) in &mut self.entries {
             v.to_derived_in_place(registry);
         }
     }
@@ -61,7 +117,7 @@ impl Hash {
         registry: &crate::registry::unit_registry::UnitRegistry,
         consolidate: bool,
     ) {
-        for v in self.values.values_mut() {
+        for (_, v) in &mut self.entries {
             v.simplify_unit_display_with_options(registry, consolidate);
         }
     }
@@ -79,11 +135,13 @@ impl Hash {
     /// Rounds every value to `sig_figs` significant figures.
     #[must_use]
     pub fn round_to_sig_figs(&self, sig_figs: usize) -> Self {
-        let mut new_values = HashMap::with_capacity(self.values.len());
-        for (k, v) in &self.values {
-            new_values.insert(k.clone(), v.round_to_sig_figs(sig_figs));
+        Self {
+            entries: self
+                .entries
+                .iter()
+                .map(|(k, v)| (k.clone(), v.round_to_sig_figs(sig_figs)))
+                .collect(),
         }
-        Self { values: new_values }
     }
 
     /// Formats all entries with `sig_figs` significant figures.
@@ -106,21 +164,25 @@ impl Hash {
     /// Rounds every value to `decimals` decimal places.
     #[must_use]
     pub fn round_to_decimals(&self, decimals: usize) -> Self {
-        let mut new_values = HashMap::with_capacity(self.values.len());
-        for (k, v) in &self.values {
-            new_values.insert(k.clone(), v.round_to_decimals(decimals));
+        Self {
+            entries: self
+                .entries
+                .iter()
+                .map(|(k, v)| (k.clone(), v.round_to_decimals(decimals)))
+                .collect(),
         }
-        Self { values: new_values }
     }
 
     /// Applies unit display overrides to every value.
     #[must_use]
     pub fn with_display_override(&self, overrides: &HashMap<String, String>) -> Self {
-        let mut new_values = HashMap::with_capacity(self.values.len());
-        for (k, v) in &self.values {
-            new_values.insert(k.clone(), v.with_display_override(overrides));
+        Self {
+            entries: self
+                .entries
+                .iter()
+                .map(|(k, v)| (k.clone(), v.with_display_override(overrides)))
+                .collect(),
         }
-        Self { values: new_values }
     }
 
     /// Formats all entries with `decimals` decimal places.
@@ -168,11 +230,9 @@ impl Hash {
 
     fn render_dyn(&self, f: &dyn Fn(&Value, &mut String) -> fmt::Result) -> String {
         use std::fmt::Write as _;
-        let mut entries: Vec<_> = self.values.iter().collect();
-        entries.sort_unstable_by_key(|&(k, _)| k);
-        let mut out = String::with_capacity(4 + entries.len() * 16);
+        let mut out = String::with_capacity(4 + self.entries.len() * 16);
         out.push_str("{ ");
-        for (i, (k, v)) in entries.into_iter().enumerate() {
+        for (i, (k, v)) in self.entries.iter().enumerate() {
             if i > 0 {
                 out.push_str(", ");
             }
@@ -186,7 +246,7 @@ impl Hash {
 
 impl From<HashMap<String, Value>> for Hash {
     fn from(values: HashMap<String, Value>) -> Self {
-        Self { values }
+        Self::from_map(values)
     }
 }
 
@@ -196,14 +256,11 @@ impl Default for Hash {
     }
 }
 
-/// Formats the entries sorted by key.
+/// Formats the entries sorted by key (stored pre-sorted, so no allocation or sort is needed).
 impl fmt::Display for Hash {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("{ ")?;
-        let mut entries: Vec<_> = self.values.iter().collect();
-        // Keys are unique, so an unstable sort gives the same order.
-        entries.sort_unstable_by_key(|&(k, _)| k);
-        for (i, (k, v)) in entries.into_iter().enumerate() {
+        for (i, (k, v)) in self.entries.iter().enumerate() {
             if i > 0 {
                 f.write_str(", ")?;
             }

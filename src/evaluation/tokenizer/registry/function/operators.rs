@@ -1,9 +1,8 @@
 use std::sync::Arc;
 
-use crate::{
-    AbacusError, AngleMode, TimeZone, UnitRegistry, Value, WeekendDays,
-    units::eval_result::EvalResult,
-};
+use crate::{AbacusError, AngleMode, UnitRegistry, Value, units::eval_result::EvalResult};
+#[cfg(feature = "date")]
+use crate::{TimeZone, WeekendDays};
 
 /// Engine settings visible to a function while it is evaluated (see [`FunctionOp::with_context`]).
 #[derive(Debug, Clone, Copy)]
@@ -12,8 +11,10 @@ pub struct FunctionContext<'a> {
     /// Angle unit assumed for bare numbers (`sin(90)` in degree mode).
     pub angle_mode: AngleMode,
     /// Weekend days for business-day calculations.
+    #[cfg(feature = "date")]
     pub weekend: WeekendDays,
     /// Timezone for dates written without one.
+    #[cfg(feature = "date")]
     pub default_timezone: Option<&'a TimeZone>,
     /// The engine's unit registry.
     pub units: &'a UnitRegistry,
@@ -26,7 +27,9 @@ impl<'a> FunctionContext<'a> {
     pub fn new(units: &'a UnitRegistry) -> Self {
         Self {
             angle_mode: AngleMode::default(),
+            #[cfg(feature = "date")]
             weekend: WeekendDays::default(),
+            #[cfg(feature = "date")]
             default_timezone: None,
             units,
         }
@@ -40,6 +43,7 @@ impl<'a> FunctionContext<'a> {
     }
 
     /// Sets the weekend days.
+    #[cfg(feature = "date")]
     #[must_use]
     pub fn with_weekend(mut self, weekend: WeekendDays) -> Self {
         self.weekend = weekend;
@@ -47,6 +51,7 @@ impl<'a> FunctionContext<'a> {
     }
 
     /// Sets the default timezone.
+    #[cfg(feature = "date")]
     #[must_use]
     pub fn with_default_timezone(mut self, tz: Option<&'a TimeZone>) -> Self {
         self.default_timezone = tz;
@@ -97,35 +102,44 @@ fn default_units() -> &'static UnitRegistry {
     &UNITS
 }
 
-/// Invokes `f` with scalar arguments extracted from `raw_args`, using a stack array for up to
-/// 8 arguments to avoid a `Vec<Value>` heap allocation on the common path.
-fn call_with_scalars<R>(
+/// Dispatches a scalar-taking [`FunctionTarget`] (`Scalar` or `EvalResult`) from `raw_args`
+/// in a single non-generic function (avoiding duplicate monomorphizations across return types),
+/// using a stack array for up to 8 arguments to avoid heap allocation on the common path.
+#[inline(never)]
+fn dispatch_scalar_target(
+    target: &FunctionTarget,
     raw_args: &[EvalResult],
-    f: fn(&[Value]) -> Result<R, AbacusError>,
-) -> Result<R, AbacusError> {
+) -> Result<EvalResult, AbacusError> {
+    let invoke = |scalars: &[Value]| -> Result<EvalResult, AbacusError> {
+        match target {
+            FunctionTarget::Scalar(f) => f(scalars).map(EvalResult::Scalar),
+            FunctionTarget::EvalResult(f) => f(scalars),
+            _ => unreachable!(),
+        }
+    };
     match raw_args {
-        [] => f(&[]),
-        [a] => f(&[a.as_scalar()?.clone()]),
-        [a, b] => f(&[a.as_scalar()?.clone(), b.as_scalar()?.clone()]),
-        [a, b, c] => f(&[
+        [] => invoke(&[]),
+        [a] => invoke(&[a.as_scalar()?.clone()]),
+        [a, b] => invoke(&[a.as_scalar()?.clone(), b.as_scalar()?.clone()]),
+        [a, b, c] => invoke(&[
             a.as_scalar()?.clone(),
             b.as_scalar()?.clone(),
             c.as_scalar()?.clone(),
         ]),
-        [a, b, c, d] => f(&[
+        [a, b, c, d] => invoke(&[
             a.as_scalar()?.clone(),
             b.as_scalar()?.clone(),
             c.as_scalar()?.clone(),
             d.as_scalar()?.clone(),
         ]),
-        [a, b, c, d, e] => f(&[
+        [a, b, c, d, e] => invoke(&[
             a.as_scalar()?.clone(),
             b.as_scalar()?.clone(),
             c.as_scalar()?.clone(),
             d.as_scalar()?.clone(),
             e.as_scalar()?.clone(),
         ]),
-        [a, b, c, d, e, g] => f(&[
+        [a, b, c, d, e, g] => invoke(&[
             a.as_scalar()?.clone(),
             b.as_scalar()?.clone(),
             c.as_scalar()?.clone(),
@@ -133,7 +147,7 @@ fn call_with_scalars<R>(
             e.as_scalar()?.clone(),
             g.as_scalar()?.clone(),
         ]),
-        [a, b, c, d, e, g, h] => f(&[
+        [a, b, c, d, e, g, h] => invoke(&[
             a.as_scalar()?.clone(),
             b.as_scalar()?.clone(),
             c.as_scalar()?.clone(),
@@ -142,7 +156,7 @@ fn call_with_scalars<R>(
             g.as_scalar()?.clone(),
             h.as_scalar()?.clone(),
         ]),
-        [a, b, c, d, e, g, h, i] => f(&[
+        [a, b, c, d, e, g, h, i] => invoke(&[
             a.as_scalar()?.clone(),
             b.as_scalar()?.clone(),
             c.as_scalar()?.clone(),
@@ -157,7 +171,7 @@ fn call_with_scalars<R>(
                 .iter()
                 .map(|arg| arg.as_scalar().cloned())
                 .collect::<Result<Vec<_>, _>>()?;
-            f(&values)
+            invoke(&values)
         }
     }
 }
@@ -284,8 +298,9 @@ impl FunctionOp {
         }
         match &self.func {
             FunctionTarget::General(f) => f(raw_args),
-            FunctionTarget::Scalar(f) => call_with_scalars(raw_args, *f).map(EvalResult::Scalar),
-            FunctionTarget::EvalResult(f) => call_with_scalars(raw_args, *f),
+            FunctionTarget::Scalar(_) | FunctionTarget::EvalResult(_) => {
+                dispatch_scalar_target(&self.func, raw_args)
+            }
             FunctionTarget::ContextFn(f) => f(ctx, raw_args),
             FunctionTarget::WithContext(f) => f(ctx, raw_args),
         }

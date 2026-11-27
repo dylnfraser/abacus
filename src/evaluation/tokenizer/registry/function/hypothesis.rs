@@ -89,34 +89,19 @@ pub(crate) fn welch_se_and_df(s1: f64, n1: f64, s2: f64, n2: f64) -> (f64, f64) 
     (se, num / den)
 }
 
-/// Builds the result hash shared by the one-sample tests.
-fn one_sample_hash(
-    stat_name: &str,
-    stat: f64,
-    p_value: f64,
-    mean: f64,
-    unit: &Arc<Unit>,
-    n: f64,
-    extra_keys: usize,
-) -> Hash {
-    let mut hash = Hash::with_capacity(5 + extra_keys);
-    hash.insert(stat_name, Value::dimensionless(stat));
-    hash.insert("p", Value::dimensionless(p_value));
-    hash.insert("p_value", Value::dimensionless(p_value));
-    hash.insert("mean", Value::from_canonical(mean, Arc::clone(unit)));
-    hash.insert("n", Value::dimensionless(n));
-    hash
-}
-
 fn z_test_core(mu0: &Value, xbar: f64, sigma: f64, n: f64) -> Result<EvalResult, AbacusError> {
     if !mu0.canonical.is_finite() || !xbar.is_finite() {
         return Err(AbacusError::IncompatibleFunctionArguments);
     }
     let z = (xbar - mu0.canonical) / (sigma / n.sqrt());
     let p_value = two_sided_normal_p(z);
-    Ok(EvalResult::Hash(one_sample_hash(
-        "z", z, p_value, xbar, &mu0.unit, n, 0,
-    )))
+    Ok(EvalResult::Hash(Hash::from_sorted_pairs([
+        ("mean", Value::from_canonical(xbar, Arc::clone(&mu0.unit))),
+        ("n", Value::dimensionless(n)),
+        ("p", Value::dimensionless(p_value)),
+        ("p_value", Value::dimensionless(p_value)),
+        ("z", Value::dimensionless(z)),
+    ])))
 }
 
 // ZTest / ZTestStats(μ₀, x̄, σ, n)
@@ -146,10 +131,15 @@ fn t_test_core(mu0: &Value, xbar: f64, s: f64, n: f64) -> Result<EvalResult, Aba
     let t = (xbar - mu0.canonical) / (s / n.sqrt());
     let df = n - 1.0;
     let p_value = two_sided_t_p(df, t).ok_or_else(|| non_convergent("p-value computation"))?;
-    let mut hash = one_sample_hash("t", t, p_value, xbar, &mu0.unit, n, 2);
-    hash.insert("df", Value::dimensionless(df));
-    hash.insert("s", Value::from_canonical(s, delta_unit(&mu0.unit)));
-    Ok(EvalResult::Hash(hash))
+    Ok(EvalResult::Hash(Hash::from_sorted_pairs([
+        ("df", Value::dimensionless(df)),
+        ("mean", Value::from_canonical(xbar, Arc::clone(&mu0.unit))),
+        ("n", Value::dimensionless(n)),
+        ("p", Value::dimensionless(p_value)),
+        ("p_value", Value::dimensionless(p_value)),
+        ("s", Value::from_canonical(s, delta_unit(&mu0.unit))),
+        ("t", Value::dimensionless(t)),
+    ])))
 }
 
 // TTest / TTestStats(μ₀, x̄, s, n)
@@ -190,14 +180,13 @@ fn one_prop_z_test_fn(args: &[Value]) -> Result<EvalResult, AbacusError> {
     let z = (phat - p0) / se;
     let p_value = two_sided_normal_p(z);
 
-    let mut hash = Hash::with_capacity(6);
-    hash.insert("z", Value::dimensionless(z));
-    hash.insert("p", Value::dimensionless(p_value));
-    hash.insert("p_value", Value::dimensionless(p_value));
-    hash.insert("phat", Value::dimensionless(phat));
-    hash.insert("n", Value::dimensionless(n));
-
-    Ok(EvalResult::Hash(hash))
+    Ok(EvalResult::Hash(Hash::from_sorted_pairs([
+        ("n", Value::dimensionless(n)),
+        ("p", Value::dimensionless(p_value)),
+        ("p_value", Value::dimensionless(p_value)),
+        ("phat", Value::dimensionless(phat)),
+        ("z", Value::dimensionless(z)),
+    ])))
 }
 
 // 2-SampZTest(σ₁, σ₂, x̄₁, n₁, x̄₂, n₂)
@@ -220,13 +209,12 @@ fn two_samp_z_test_fn(args: &[Value]) -> Result<EvalResult, AbacusError> {
     let z = diff / se;
     let p_value = two_sided_normal_p(z);
 
-    let mut hash = Hash::with_capacity(6);
-    hash.insert("z", Value::dimensionless(z));
-    hash.insert("p", Value::dimensionless(p_value));
-    hash.insert("p_value", Value::dimensionless(p_value));
-    hash.insert("diff", Value::from_canonical(diff, delta_unit(&x1.unit)));
-
-    Ok(EvalResult::Hash(hash))
+    Ok(EvalResult::Hash(Hash::from_sorted_pairs([
+        ("diff", Value::from_canonical(diff, delta_unit(&x1.unit))),
+        ("p", Value::dimensionless(p_value)),
+        ("p_value", Value::dimensionless(p_value)),
+        ("z", Value::dimensionless(z)),
+    ])))
 }
 
 // 2-SampTTest(x̄₁, s₁, n₁, x̄₂, s₂, n₂): Welch's unequal-variance test
@@ -250,14 +238,13 @@ fn two_samp_t_test_fn(args: &[Value]) -> Result<EvalResult, AbacusError> {
 
     let p_value = two_sided_t_p(df, t).ok_or_else(|| non_convergent("p-value computation"))?;
 
-    let mut hash = Hash::with_capacity(6);
-    hash.insert("t", Value::dimensionless(t));
-    hash.insert("p", Value::dimensionless(p_value));
-    hash.insert("p_value", Value::dimensionless(p_value));
-    hash.insert("df", Value::dimensionless(df));
-    hash.insert("diff", Value::from_canonical(diff, delta_unit(&x1.unit)));
-
-    Ok(EvalResult::Hash(hash))
+    Ok(EvalResult::Hash(Hash::from_sorted_pairs([
+        ("df", Value::dimensionless(df)),
+        ("diff", Value::from_canonical(diff, delta_unit(&x1.unit))),
+        ("p", Value::dimensionless(p_value)),
+        ("p_value", Value::dimensionless(p_value)),
+        ("t", Value::dimensionless(t)),
+    ])))
 }
 
 // 2-PropZTest(x₁, n₁, x₂, n₂): pooled standard error
@@ -284,15 +271,14 @@ fn two_prop_z_test_fn(args: &[Value]) -> Result<EvalResult, AbacusError> {
     let z = diff / se;
     let p_value = two_sided_normal_p(z);
 
-    let mut hash = Hash::with_capacity(6);
-    hash.insert("z", Value::dimensionless(z));
-    hash.insert("p", Value::dimensionless(p_value));
-    hash.insert("p_value", Value::dimensionless(p_value));
-    hash.insert("p1", Value::dimensionless(p1));
-    hash.insert("p2", Value::dimensionless(p2));
-    hash.insert("diff", Value::dimensionless(diff));
-
-    Ok(EvalResult::Hash(hash))
+    Ok(EvalResult::Hash(Hash::from_sorted_pairs([
+        ("diff", Value::dimensionless(diff)),
+        ("p", Value::dimensionless(p_value)),
+        ("p1", Value::dimensionless(p1)),
+        ("p2", Value::dimensionless(p2)),
+        ("p_value", Value::dimensionless(p_value)),
+        ("z", Value::dimensionless(z)),
+    ])))
 }
 
 // Chi2Test(o₁, …, oₖ, e₁, …, eₖ)
@@ -325,13 +311,12 @@ fn chi2_test_fn(args: &[Value]) -> Result<EvalResult, AbacusError> {
     let p_value =
         compute_chisq_sf(df, chi2).ok_or_else(|| non_convergent("p-value computation"))?;
 
-    let mut hash = Hash::with_capacity(6);
-    hash.insert("chi2", Value::dimensionless(chi2));
-    hash.insert("p", Value::dimensionless(p_value));
-    hash.insert("p_value", Value::dimensionless(p_value));
-    hash.insert("df", Value::dimensionless(df));
-
-    Ok(EvalResult::Hash(hash))
+    Ok(EvalResult::Hash(Hash::from_sorted_pairs([
+        ("chi2", Value::dimensionless(chi2)),
+        ("df", Value::dimensionless(df)),
+        ("p", Value::dimensionless(p_value)),
+        ("p_value", Value::dimensionless(p_value)),
+    ])))
 }
 
 pub fn register_hypothesis() -> Vec<FunctionOp> {

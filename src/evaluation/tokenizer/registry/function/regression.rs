@@ -194,6 +194,14 @@ impl RegStats {
     fn slope_unit(&self) -> Arc<Unit> {
         let y = delta_unit(&self.y_unit);
         let x = delta_unit(&self.x_unit);
+        if y.is_plain_number() && x.is_plain_number() {
+            return Unit::dimensionless_arc();
+        }
+        if !y.is_percent()
+            && let Ok(cached) = crate::units::unit::cached_unit_div(&y, &x)
+        {
+            return cached;
+        }
         Arc::new(Unit {
             scalar: y.scalar / x.scalar,
             offset: 0.0,
@@ -213,33 +221,23 @@ fn linreg_hash_fn(args: &[Value]) -> Result<EvalResult, AbacusError> {
     let (x_data, y_data) = parse_regression_inputs(args)?;
     let stats = RegStats::compute(x_data, y_data, true)?;
 
+    // Insert in sorted key order so `Hash::insert` takes its O(1) append fast path.
     let mut hash = Hash::with_capacity(9);
     let slope_unit = stats.slope_unit();
-    hash.insert(
-        "slope",
-        AbacusValue::from_canonical(stats.slope(), Arc::clone(&slope_unit)),
-    );
+    let se_pair = stats.residual_se().zip(stats.slope_se());
+    let y_delta = se_pair.map(|_| delta_unit(&stats.y_unit));
+
     hash.insert(
         "intercept",
         AbacusValue::from_canonical(stats.intercept(), Arc::clone(&stats.y_unit)),
     );
-
-    if let Some(r) = stats.r() {
-        hash.insert("r2", Value::dimensionless(r * r));
-        hash.insert("r", Value::dimensionless(r));
-    }
-
-    if let (Some(s), Some(slope_se)) = (stats.residual_se(), stats.slope_se()) {
-        let y_delta = delta_unit(&stats.y_unit);
-        hash.insert("se", AbacusValue::from_canonical(s, Arc::clone(&y_delta)));
-        hash.insert("slope_se", AbacusValue::from_canonical(slope_se, slope_unit));
+    if let (Some((s, _)), Some(yd)) = (se_pair, &y_delta) {
         let intercept_se = stats.intercept_se(s);
         hash.insert(
             "intercept_se",
-            AbacusValue::from_canonical(intercept_se, y_delta),
+            AbacusValue::from_canonical(intercept_se, Arc::clone(yd)),
         );
     }
-
     hash.insert(
         "mean_x",
         AbacusValue::from_canonical(stats.mean_x, Arc::clone(&stats.x_unit)),
@@ -248,6 +246,20 @@ fn linreg_hash_fn(args: &[Value]) -> Result<EvalResult, AbacusError> {
         "mean_y",
         AbacusValue::from_canonical(stats.mean_y, Arc::clone(&stats.y_unit)),
     );
+    if let Some(r) = stats.r() {
+        hash.insert("r", Value::dimensionless(r));
+        hash.insert("r2", Value::dimensionless(r * r));
+    }
+    if let (Some((s, _)), Some(yd)) = (se_pair, y_delta) {
+        hash.insert("se", AbacusValue::from_canonical(s, yd));
+    }
+    hash.insert(
+        "slope",
+        AbacusValue::from_canonical(stats.slope(), Arc::clone(&slope_unit)),
+    );
+    if let Some((_, slope_se)) = se_pair {
+        hash.insert("slope_se", AbacusValue::from_canonical(slope_se, slope_unit));
+    }
 
     Ok(EvalResult::Hash(hash))
 }
