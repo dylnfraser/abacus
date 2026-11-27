@@ -5,12 +5,14 @@
 
 use std::sync::Arc;
 
+#[cfg(feature = "date")]
+use crate::evaluation::parser::ast::RelPrefix;
 use crate::{
     AbacusError, Token, TokenRegistry, UnitRegistry,
     evaluation::{
         parser::ast::{
             After, Arg, Ast, At, Buffers, CompactSpan, Convert, Kind, LedKind, Located, NodeId,
-            RelPrefix, Target,
+            Target,
         },
         tokenizer::{
             registry::binary::{arithmetic::builtin_op_ref, operators::BinaryOp},
@@ -49,12 +51,12 @@ const REL_TIME_BP: u8 = 5;
 const BARE_ARG_BP: u8 = 8;
 
 /// Builds a syntax tree from tokens.
-pub(crate) struct Parser<'a> {
-    tokens: &'a [Token<'a>],
-    spans: &'a [Span],
+pub(crate) struct Parser<'t, 'a> {
+    tokens: &'t mut [Token<'a>],
+    spans: &'t [Span],
     pos: usize,
-    token_registry: &'a TokenRegistry,
-    unit_registry: &'a UnitRegistry,
+    token_registry: &'t TokenRegistry,
+    unit_registry: &'t UnitRegistry,
     max_depth: usize,
     recursion_depth: usize,
     /// Stack position at the outermost `parse_expr` call (0 until parsing starts).
@@ -73,12 +75,12 @@ pub(crate) struct Parser<'a> {
     arg_scratch: Vec<Arg>,
 }
 
-impl<'a> Parser<'a> {
+impl<'t, 'a> Parser<'t, 'a> {
     pub(crate) fn new(
-        tokens: &'a [Token<'a>],
-        spans: &'a [Span],
-        token_registry: &'a TokenRegistry,
-        unit_registry: &'a UnitRegistry,
+        tokens: &'t mut [Token<'a>],
+        spans: &'t [Span],
+        token_registry: &'t TokenRegistry,
+        unit_registry: &'t UnitRegistry,
         max_depth: usize,
         buffers: &mut Buffers,
     ) -> Self {
@@ -114,12 +116,12 @@ impl<'a> Parser<'a> {
     // Token access
 
     #[inline(always)]
-    fn peek(&self) -> Option<&'a Token<'a>> {
+    fn peek(&self) -> Option<&Token<'a>> {
         self.tokens.get(self.pos)
     }
 
     #[inline(always)]
-    fn peek_at(&self, offset: usize) -> Option<&'a Token<'a>> {
+    fn peek_at(&self, offset: usize) -> Option<&Token<'a>> {
         self.tokens.get(self.pos + offset)
     }
 
@@ -175,6 +177,7 @@ impl<'a> Parser<'a> {
     }
 
     /// Whether the next token can start a date expression (including variables holding dates).
+    #[cfg(feature = "date")]
     fn can_start_date_expr(&self) -> bool {
         match self.peek() {
             Some(Token::Date(_) | Token::OpenParen | Token::Ident(_)) => true,
@@ -185,6 +188,12 @@ impl<'a> Parser<'a> {
         }
     }
 
+    #[cfg(not(feature = "date"))]
+    #[inline(always)]
+    fn can_start_date_expr(&self) -> bool {
+        false
+    }
+
     /// Whether the next token can start an operand (used for the right side of `after`).
     fn can_start_operand(&self) -> bool {
         match self.peek() {
@@ -193,12 +202,13 @@ impl<'a> Parser<'a> {
                 | Token::Float(_)
                 | Token::Unit(_)
                 | Token::Ident(_)
-                | Token::Date(_)
                 | Token::OpenParen
                 | Token::OpenBracket
                 | Token::Function(_)
                 | Token::PercentChangeFrom,
             ) => true,
+            #[cfg(feature = "date")]
+            Some(Token::Date(_)) => true,
             Some(Token::UnaryOp(name)) => self
                 .token_registry
                 .unary_operators
@@ -271,6 +281,7 @@ impl<'a> Parser<'a> {
             let kind = match self.peek() {
                 // `18% tip`: a descriptor after a percentage, at any binding power.
                 Some(Token::PercentTag(tag)) => {
+                    let tag = *tag;
                     self.advance();
                     LedKind::PercentTag(tag)
                 }
@@ -341,20 +352,26 @@ impl<'a> Parser<'a> {
                     let lhs_has_unit = self.tokens_contain_unit(start, op_pos);
                     self.advance();
                     let convert = self.parse_conversion(lhs_has_unit, lhs_may_be_date)?;
-                    LedKind::Convert(Box::new(convert))
+                    let idx = self.ast.push_convert(convert);
+                    LedKind::Convert(idx)
                 }
 
                 Some(Token::RelTimeOp(name)) => {
                     if REL_TIME_BP < min_bp {
                         break;
                     }
+                    let name = *name;
                     self.advance();
-                    match *name {
+                    match name {
+                        #[cfg(feature = "date")]
                         "ago" => LedKind::Ago,
+                        #[cfg(feature = "date")]
                         "from_now" => LedKind::FromNow,
+                        #[cfg(feature = "date")]
                         "until" => LedKind::Until {
                             target: self.parse_expr(REL_TIME_BP + 1)?,
                         },
+                        #[cfg(feature = "date")]
                         "before" => LedKind::Before {
                             date: if self.can_start_date_expr() {
                                 Some(self.parse_expr(REL_TIME_BP + 1)?)
@@ -362,13 +379,18 @@ impl<'a> Parser<'a> {
                                 None
                             },
                         },
-                        _ => LedKind::After(Box::new(self.parse_after()?)),
+                        _ => {
+                            let after = self.parse_after()?;
+                            let idx = self.ast.push_after(after);
+                            LedKind::After(idx)
+                        }
                     }
                 }
 
                 Some(Token::DotProperty(prop)) => {
+                    let prop: Box<str> = (*prop).into();
                     self.advance();
-                    LedKind::Property((*prop).into())
+                    LedKind::Property(prop)
                 }
 
                 _ => break,
@@ -402,9 +424,10 @@ impl<'a> Parser<'a> {
         };
         let tag = match self.peek() {
             Some(Token::PercentTag(tag)) if rhs.is_some() => {
+                let tag = *tag;
                 let span = self.here();
                 self.advance();
-                Some((*tag, span))
+                Some((tag, span))
             }
             _ => None,
         };
@@ -419,30 +442,46 @@ impl<'a> Parser<'a> {
     fn parse_prefix(&mut self) -> Result<NodeId, Located> {
         let start = self.pos;
         let span = self.here();
-        let Some(tok) = self.peek() else {
+        if start >= self.tokens.len() {
             return Err(self.unexpected());
-        };
+        }
         self.advance();
-        let kind = match tok {
+        // Move `Box<Date>` out of `self.tokens` directly (avoiding a 64 B heap clone);
+        // `tokens_contain_unit` and `has_magnitude` never inspect `Token::Date`.
+        #[cfg(feature = "date")]
+        if matches!(self.tokens[start], Token::Date(_)) {
+            let Token::Date(d) = std::mem::replace(&mut self.tokens[start], Token::Comma) else {
+                unreachable!()
+            };
+            let span = self.span_from(start);
+            return Ok(self.ast.push(Kind::Date(d), span));
+        }
+        let kind = match &self.tokens[start] {
             Token::Val(val) => Kind::Value(val.clone()),
             Token::Float(num) => Kind::Number(*num),
             Token::Ident(name) => Kind::Ident((*name).into()),
             Token::Unit(sym) => Kind::Unit(self.unit_registry.unit(sym).at(span)?),
-            Token::Date(d) => Kind::Date(d.clone()),
+            #[cfg(feature = "date")]
+            Token::Date(_) => unreachable!("moved above"),
 
             // `in 3 hours`, `before 07-08-2026`, `until 2026-12-25`
+            #[cfg(feature = "date")]
             Token::ConversionOp => Kind::RelPrefix {
                 op: RelPrefix::Forward,
                 operand: self.parse_expr(4)?,
             },
-            Token::RelTimeOp(name) => Kind::RelPrefix {
-                op: match *name {
-                    "until" => RelPrefix::Until,
-                    "before" | "ago" => RelPrefix::Backward,
-                    _ => RelPrefix::Forward,
-                },
-                operand: self.parse_expr(4)?,
-            },
+            #[cfg(feature = "date")]
+            Token::RelTimeOp(name) => {
+                let name = *name;
+                Kind::RelPrefix {
+                    op: match name {
+                        "until" => RelPrefix::Until,
+                        "before" | "ago" => RelPrefix::Backward,
+                        _ => RelPrefix::Forward,
+                    },
+                    operand: self.parse_expr(4)?,
+                }
+            }
 
             Token::PercentChangeFrom => {
                 let from = self.parse_expr(2)?;
@@ -709,42 +748,54 @@ impl<'a> Parser<'a> {
         // Targets that only make sense after a date are recognised from the tokens alone, when
         // the left side may be a date; the evaluator falls back to the general meaning if it
         // turns out not to be one.
-        let ends_target = |tok: Option<&Token<'_>>| {
-            matches!(
-                tok,
-                None | Some(Token::ConversionOp | Token::CloseParen | Token::Comma)
-            )
-        };
-        match self.peek() {
-            _ if !lhs_may_be_date => {}
-            // A bare hour (`today at 12 to 1`).
-            Some(Token::Float(h))
-                if ends_target(self.peek_at(1)) && h.fract() == 0.0 && (0.0..=24.0).contains(h) =>
-            {
-                let h = *h;
-                self.advance();
-                return Ok(convert(Target::BareHour(h)));
-            }
-            Some(Token::Date(d)) => {
-                let d = d.clone();
-                self.advance();
-                return Ok(convert(Target::Date(d)));
-            }
-            Some(Token::Unit(sym)) => {
-                let exact = crate::TimeZone::SUPPORTED_TIMEZONES
-                    .iter()
-                    .any(|(name, _)| name == sym)
-                    || crate::TimeZone::is_literal_offset(sym);
-                if (exact || ends_target(self.peek_at(1)))
-                    && let Ok(tz) = crate::TimeZone::parse(sym)
+        #[cfg(feature = "date")]
+        {
+            let ends_target = |tok: Option<&Token<'_>>| {
+                matches!(
+                    tok,
+                    None | Some(Token::ConversionOp | Token::CloseParen | Token::Comma)
+                )
+            };
+            let cur = self.pos;
+            match self.peek() {
+                _ if !lhs_may_be_date => {}
+                // A bare hour (`today at 12 to 1`).
+                Some(Token::Float(h))
+                    if ends_target(self.peek_at(1))
+                        && h.fract() == 0.0
+                        && (0.0..=24.0).contains(h) =>
                 {
+                    let h = *h;
                     self.advance();
-                    let unit = self.unit_registry.unit(sym);
-                    return Ok(convert(Target::Zone { tz, unit }));
+                    return Ok(convert(Target::BareHour(h)));
                 }
+                Some(Token::Date(_)) => {
+                    let Token::Date(d) = std::mem::replace(&mut self.tokens[cur], Token::Comma)
+                    else {
+                        unreachable!()
+                    };
+                    self.advance();
+                    return Ok(convert(Target::Date(d)));
+                }
+                Some(Token::Unit(sym)) => {
+                    let sym = *sym;
+                    let exact = crate::TimeZone::SUPPORTED_TIMEZONES
+                        .iter()
+                        .any(|(name, _)| *name == sym)
+                        || crate::TimeZone::is_literal_offset(sym);
+                    if (exact || ends_target(self.peek_at(1)))
+                        && let Ok(tz) = crate::TimeZone::parse(sym)
+                    {
+                        self.advance();
+                        let unit = self.unit_registry.unit(sym);
+                        return Ok(convert(Target::Zone { tz, unit }));
+                    }
+                }
+                _ => {}
             }
-            _ => {}
         }
+        #[cfg(not(feature = "date"))]
+        let _ = lhs_may_be_date;
 
         let target_start = self.pos;
         // Left-associative (`CONVERSION_BP + 1`) so `10 m/s in 5 s in cm` evaluates as

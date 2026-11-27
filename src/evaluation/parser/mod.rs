@@ -3,6 +3,7 @@ pub(crate) mod config;
 pub(crate) mod eval;
 pub mod pratt;
 pub mod range;
+pub(crate) mod vm;
 
 pub(crate) use config::EvalSettings;
 pub use pratt::MAX_RECURSION_DEPTH;
@@ -27,6 +28,8 @@ use crate::{
 pub(crate) struct Compiled {
     ast: ast::Ast,
     root: ast::NodeId,
+    /// Optional flat bytecode program built for persistent [`crate::Expr`] instances.
+    vm: Option<vm::Bytecode>,
     /// The expression contains an explicit `in`/`to`/`as` conversion.
     explicit_conversion: bool,
     /// True only when lexing depended on the wall clock (`today`, `now`, `3pm`, yearless dates),
@@ -46,7 +49,7 @@ pub(crate) fn compile(
     variables: Option<&HashMap<String, EvalResult>>,
     input: &str,
     config: EvalSettings<'_>,
-    lazy_now: &std::cell::OnceCell<crate::Date>,
+    #[cfg(feature = "date")] lazy_now: &std::cell::OnceCell<crate::Date>,
     record_lookups: bool,
 ) -> Result<Compiled, Located> {
     let mut buffers = Buffers::take();
@@ -57,13 +60,16 @@ pub(crate) fn compile(
         variables,
         input,
         config,
+        #[cfg(feature = "date")]
         lazy_now,
         record_lookups,
     );
     buffers.recycle();
-    // The tree outlives this call, so don't keep spare capacity from the buffer pool.
+    // The tree outlives this call, so don't keep spare capacity from the buffer pool,
+    // and lower it to flat bytecode for fast repeated evaluation.
     compiled.map(|mut compiled| {
         compiled.ast.shrink_to_fit();
+        compiled.vm = vm::Bytecode::compile(&compiled.ast, compiled.root);
         compiled
     })
 }
@@ -77,9 +83,10 @@ fn compile_with(
     variables: Option<&HashMap<String, EvalResult>>,
     input: &str,
     config: EvalSettings<'_>,
-    lazy_now: &std::cell::OnceCell<crate::Date>,
+    #[cfg(feature = "date")] lazy_now: &std::cell::OnceCell<crate::Date>,
     record_lookups: bool,
 ) -> Result<Compiled, Located> {
+    #[cfg(feature = "date")]
     let adjusted_anchor = match (config.anchor_date, config.default_timezone) {
         (Some(anchor), Some(tz)) if anchor.timezone.as_ref() != Some(tz) => {
             Some(crate::Date::reference_now(Some(anchor), Some(tz)))
@@ -87,7 +94,7 @@ fn compile_with(
         _ => None,
     };
     let mut lookups = Vec::new();
-    let lexed = lex(
+    let mut lexed = lex(
         buffers.lexed(),
         token_registry,
         unit_registry,
@@ -96,15 +103,20 @@ fn compile_with(
         LexOptions {
             implicit_multiplication: config.implicit_multiplication,
             number_scales: config.number_scales,
+            #[cfg(feature = "date")]
             anchor_date: adjusted_anchor.as_ref().or(config.anchor_date),
+            #[cfg(feature = "date")]
             lazy_now: Some((lazy_now, config.default_timezone)),
+            #[cfg(feature = "date")]
             date_month_first: config.date_format == crate::DateFormat::MMDDYYYY,
+            #[cfg(not(feature = "date"))]
+            _marker: std::marker::PhantomData,
         },
         record_lookups.then_some(&mut lookups),
     )
     .map_err(|(error, span)| Located::from_error_at(error, span))?;
     let mut parser = Parser::new(
-        &lexed.tokens,
+        &mut lexed.tokens,
         &lexed.spans,
         token_registry,
         unit_registry,
@@ -132,11 +144,16 @@ fn compile_with(
             .map(|(name, found)| (name.into(), found))
             .collect()
     };
+    #[cfg(feature = "date")]
+    let depends_on_clock = lazy_now.get().is_some();
+    #[cfg(not(feature = "date"))]
+    let depends_on_clock = false;
     Ok(Compiled {
         ast,
         root,
+        vm: None,
         explicit_conversion,
-        depends_on_clock: lazy_now.get().is_some(),
+        depends_on_clock,
         variable_lookups,
     })
 }
@@ -147,10 +164,36 @@ pub(crate) fn run(
     unit_registry: &UnitRegistry,
     variables: Option<&HashMap<String, EvalResult>>,
     config: EvalSettings<'_>,
-    lexed_now: Option<crate::Date>,
+    #[cfg(feature = "date")] lexed_now: Option<crate::Date>,
 ) -> Result<EvalResult, Located> {
-    let mut result = Evaluator::new(&compiled.ast, unit_registry, variables, config, lexed_now)
-        .eval(compiled.root)?;
+    if let Some(ref bytecode) = compiled.vm
+        && let Some(output) = bytecode.execute(variables, config)
+    {
+        return match output {
+            vm::VmOutput::Plain(v) => Ok(EvalResult::Scalar(crate::Value::dimensionless(v))),
+            vm::VmOutput::Scalar(mut val) => {
+                if compiled.explicit_conversion {
+                    val.simplify_unit_display_with_options(unit_registry, false);
+                } else if config.auto_derived {
+                    val.to_derived_in_place(unit_registry);
+                    val.simplify_unit_display(unit_registry);
+                } else {
+                    val.simplify_unit_display(unit_registry);
+                }
+                Ok(EvalResult::Scalar(val))
+            }
+        };
+    }
+
+    let mut result = Evaluator::new(
+        &compiled.ast,
+        unit_registry,
+        variables,
+        config,
+        #[cfg(feature = "date")]
+        lexed_now,
+    )
+    .eval(compiled.root)?;
     if compiled.explicit_conversion {
         // Keep the unit the user asked for instead of merging it into another.
         result.simplify_unit_display_with_options(unit_registry, false);
@@ -171,6 +214,7 @@ pub(crate) fn evaluate_located(
     input: &str,
     config: EvalSettings<'_>,
 ) -> Result<EvalResult, Located> {
+    #[cfg(feature = "date")]
     let lazy_now = std::cell::OnceCell::new();
     let mut buffers = Buffers::take();
     let compiled = match compile_with(
@@ -180,6 +224,7 @@ pub(crate) fn evaluate_located(
         variables,
         input,
         config,
+        #[cfg(feature = "date")]
         &lazy_now,
         false,
     ) {
@@ -190,8 +235,16 @@ pub(crate) fn evaluate_located(
         }
     };
     // Share a "now" resolved while lexing with the evaluator, so both see the same instant.
+    #[cfg(feature = "date")]
     let lexed_now = lazy_now.into_inner();
-    let result = run(&compiled, unit_registry, variables, config, lexed_now);
+    let result = run(
+        &compiled,
+        unit_registry,
+        variables,
+        config,
+        #[cfg(feature = "date")]
+        lexed_now,
+    );
     buffers.ast = compiled.ast;
     buffers.recycle();
     result

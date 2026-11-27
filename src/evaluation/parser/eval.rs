@@ -5,13 +5,17 @@ use std::{
     sync::{Arc, OnceLock},
 };
 
+#[cfg(feature = "date")]
+use crate::Date;
+#[cfg(feature = "date")]
+use crate::evaluation::parser::ast::RelPrefix;
 use crate::{
-    AbacusError, BinaryOp, Date, UnitRegistry,
+    AbacusError, BinaryOp, UnitRegistry,
     evaluation::{
         parser::{
             ast::{
-                After, Arg, Ast, At, Convert, Kind, LedKind, Located, NodeId, RelPrefix, Slice,
-                Target, UnitsNote,
+                After, Arg, Ast, At, Convert, Kind, LedKind, Located, NodeId, Slice, Target,
+                UnitsNote,
             },
             config::EvalSettings,
             pratt::{STACK_BUDGET_BYTES, stack_position},
@@ -52,6 +56,7 @@ pub(crate) struct Evaluator<'a> {
     variables: Option<&'a HashMap<String, EvalResult>>,
     config: EvalSettings<'a>,
     /// The reference "now", resolved lazily at most once per evaluation.
+    #[cfg(feature = "date")]
     now: Option<Date>,
     /// Values expanded from `a..b` ranges in function arguments so far.
     range_elements: usize,
@@ -67,13 +72,14 @@ impl<'a> Evaluator<'a> {
         units: &'a UnitRegistry,
         variables: Option<&'a HashMap<String, EvalResult>>,
         config: EvalSettings<'a>,
-        lexed_now: Option<Date>,
+        #[cfg(feature = "date")] lexed_now: Option<Date>,
     ) -> Self {
         Self {
             ast,
             units,
             variables,
             config,
+            #[cfg(feature = "date")]
             now: lexed_now,
             range_elements: 0,
             depth: 0,
@@ -81,6 +87,7 @@ impl<'a> Evaluator<'a> {
         }
     }
 
+    #[cfg(feature = "date")]
     fn now(&mut self) -> &Date {
         let anchor = self.config.anchor_date;
         let tz = self.config.default_timezone;
@@ -88,6 +95,7 @@ impl<'a> Evaluator<'a> {
             .get_or_insert_with(|| Date::reference_now(anchor, tz))
     }
 
+    #[cfg(feature = "date")]
     fn weekend(&self) -> crate::WeekendDays {
         self.config.weekend
     }
@@ -112,6 +120,7 @@ impl<'a> Evaluator<'a> {
                     self.span(id),
                 ));
             }
+            #[cfg(feature = "date")]
             Kind::Date(d) => {
                 let mut d = (**d).clone();
                 if d.timezone.is_none()
@@ -163,11 +172,11 @@ impl<'a> Evaluator<'a> {
 
     fn eval_kind(&mut self, kind: &'a Kind) -> Result<EvalResult, Located> {
         Ok(match kind {
-            Kind::Value(_)
-            | Kind::Number(_)
-            | Kind::Unit(_)
-            | Kind::Ident(_)
-            | Kind::Date(_) => unreachable!("leaves handled in eval()"),
+            Kind::Value(_) | Kind::Number(_) | Kind::Unit(_) | Kind::Ident(_) => {
+                unreachable!("leaves handled in eval()")
+            }
+            #[cfg(feature = "date")]
+            Kind::Date(_) => unreachable!("leaves handled in eval()"),
             Kind::Interval { lo, hi } => {
                 let lo_res = self.eval(*lo)?;
                 let res = self.make_interval(
@@ -202,6 +211,7 @@ impl<'a> Evaluator<'a> {
                 };
                 EvalResult::Scalar(check_overflow(res, start.canonical, end.canonical)?)
             }
+            #[cfg(feature = "date")]
             Kind::RelPrefix { op, operand } => self.eval_rel_prefix(*op, *operand)?,
             Kind::Chain { head, ops } => {
                 let mut acc = self.eval(*head)?;
@@ -227,6 +237,7 @@ impl<'a> Evaluator<'a> {
 
     // Prefix forms
 
+    #[cfg(feature = "date")]
     fn eval_rel_prefix(&mut self, op: RelPrefix, operand: NodeId) -> Result<EvalResult, Located> {
         let rhs = self.eval(operand)?;
         if op == RelPrefix::Until {
@@ -257,9 +268,9 @@ impl<'a> Evaluator<'a> {
         match self.eval(node)? {
             EvalResult::Scalar(v) => Ok(v),
             EvalResult::Interval(_) => Err(AbacusError::IntervalInFunction).at(span),
-            EvalResult::Date(_) | EvalResult::Hash(_) => {
-                Err(AbacusError::IncompatibleFunctionArguments).at(span)
-            }
+            #[cfg(feature = "date")]
+            EvalResult::Date(_) => Err(AbacusError::IncompatibleFunctionArguments).at(span),
+            EvalResult::Hash(_) => Err(AbacusError::IncompatibleFunctionArguments).at(span),
         }
     }
 
@@ -287,12 +298,14 @@ impl<'a> Evaluator<'a> {
 
     fn eval_call(&mut self, func: &crate::FunctionOp, args: Slice) -> Result<EvalResult, Located> {
         let args = self.ast.args(args);
-        let ctx = FunctionContext::new(self.units)
-            .with_angle_mode(self.config.angle_mode)
+        let ctx = FunctionContext::new(self.units).with_angle_mode(self.config.angle_mode);
+        #[cfg(feature = "date")]
+        let ctx = ctx
             .with_weekend(self.config.weekend)
             .with_default_timezone(self.config.default_timezone);
 
         let has_range = args.iter().any(|a| matches!(a, Arg::Range { .. }));
+        #[cfg_attr(not(feature = "date"), allow(unused_mut))]
         let mut res = if matches!(
             func.func,
             FunctionTarget::Scalar(_) | FunctionTarget::EvalResult(_)
@@ -428,6 +441,7 @@ impl<'a> Evaluator<'a> {
             func.apply_with(&ctx, &raw_args)?
         };
 
+        #[cfg(feature = "date")]
         if let EvalResult::Date(ref mut d) = res
             && d.timezone.is_none()
             && let Some(tz) = self.config.default_timezone
@@ -464,29 +478,43 @@ impl<'a> Evaluator<'a> {
                 IntervalStyle::Range,
                 "range endpoints must be scalar values",
             )?,
-            LedKind::Convert(convert) => self.eval_conversion(acc, convert)?,
+            LedKind::Convert(idx) => self.eval_conversion(acc, self.ast.convert(*idx))?,
+            #[cfg(feature = "date")]
             LedKind::Ago => {
                 let val = time_value(acc)?;
                 let weekend = self.weekend();
                 EvalResult::Date(self.now().apply_time_value_with(&val, -1, weekend)?)
             }
+            #[cfg(feature = "date")]
             LedKind::FromNow => {
                 let val = time_value(acc)?;
                 let weekend = self.weekend();
                 EvalResult::Date(self.now().apply_time_value_with(&val, 1, weekend)?)
             }
+            #[cfg(feature = "date")]
             LedKind::Before { date } => {
                 let val = time_value(acc)?;
                 let reference = self.reference_date(*date)?;
                 EvalResult::Date(reference.apply_time_value_with(&val, -1, self.weekend())?)
             }
-            LedKind::After(after) => self.eval_after(acc, after)?,
+            LedKind::After(idx) => self.eval_after(acc, self.ast.after(*idx))?,
+            #[cfg(feature = "date")]
             LedKind::Until { target } => self.eval_until(acc, *target)?,
-            LedKind::Property(prop) => property(acc, prop, self.weekend())?,
+            LedKind::Property(prop) => {
+                #[cfg(feature = "date")]
+                {
+                    property(acc, prop, self.weekend())?
+                }
+                #[cfg(not(feature = "date"))]
+                {
+                    property(acc, prop)?
+                }
+            }
         })
     }
 
     /// The date `node` evaluates to, or now if there is none or it isn't a date.
+    #[cfg(feature = "date")]
     fn reference_date(&mut self, node: Option<NodeId>) -> Result<Date, Located> {
         if let Some(node) = node
             && let EvalResult::Date(d) = self.eval(node)?
@@ -598,8 +626,11 @@ impl<'a> Evaluator<'a> {
         }
 
         let note_units = (lhs.unit().clone(), rhs.unit().clone());
-        lhs.apply_binary_with_weekend(op, rhs, self.config.weekend)
-            .map_err(|error| units_note(error, op, &note_units.0, &note_units.1))
+        #[cfg(feature = "date")]
+        let res = lhs.apply_binary_with_weekend(op, rhs, self.config.weekend);
+        #[cfg(not(feature = "date"))]
+        let res = lhs.apply_binary(op, rhs);
+        res.map_err(|error| units_note(error, op, &note_units.0, &note_units.1))
     }
 
     // Relative time
@@ -639,29 +670,38 @@ impl<'a> Evaluator<'a> {
             return Ok(EvalResult::Scalar(check_overflow(res, x, factor)?));
         }
 
-        let val = time_value(acc)?;
-        if let Some((tag, span)) = after.tag {
-            return Err(AbacusError::UnexpectedToken(tag.to_string())).at(span);
-        }
-        let reference = match after.rhs {
-            Some(rhs) if after.rhs_is_date => self.reference_date(Some(rhs))?,
-            Some(rhs) => {
-                return Err(AbacusError::UnexpectedToken(
-                    "expected a date after 'after'".to_string(),
-                ))
-                .at(self.span(rhs));
+        #[cfg(feature = "date")]
+        {
+            let val = time_value(acc)?;
+            if let Some((tag, span)) = after.tag {
+                return Err(AbacusError::UnexpectedToken(tag.to_string())).at(span);
             }
-            None => self.now().clone(),
-        };
-        Ok(EvalResult::Date(reference.apply_time_value_with(
-            &val,
-            1,
-            self.weekend(),
-        )?))
+            let reference = match after.rhs {
+                Some(rhs) if after.rhs_is_date => self.reference_date(Some(rhs))?,
+                Some(rhs) => {
+                    return Err(AbacusError::UnexpectedToken(
+                        "expected a date after 'after'".to_string(),
+                    ))
+                    .at(self.span(rhs));
+                }
+                None => self.now().clone(),
+            };
+            Ok(EvalResult::Date(reference.apply_time_value_with(
+                &val,
+                1,
+                self.weekend(),
+            )?))
+        }
+        #[cfg(not(feature = "date"))]
+        {
+            let _ = (acc, after);
+            Err(AbacusError::IncompatibleDimensions.into())
+        }
     }
 
     /// `x until <date>`: the time from now (or from `x`, if it's a date) to the date, in `x`'s
     /// unit.
+    #[cfg(feature = "date")]
     fn eval_until(&mut self, acc: EvalResult, target: NodeId) -> Result<EvalResult, Located> {
         let EvalResult::Date(target_date) = self.eval(target)? else {
             return Err(AbacusError::EvaluationError(
@@ -736,14 +776,18 @@ impl<'a> Evaluator<'a> {
             )?));
         }
 
+        #[cfg(feature = "date")]
         if let EvalResult::Date(d1) = &lhs {
             return self.convert_date(d1, &convert.target);
         }
 
         let (target, has_magnitude) = match &convert.target {
             Target::PercentOf(_) => unreachable!("handled above"),
+            #[cfg(feature = "date")]
             Target::BareHour(h) => (EvalResult::Scalar(Value::dimensionless(*h)), true),
+            #[cfg(feature = "date")]
             Target::Date(d) => (EvalResult::Date((**d).clone()), false),
+            #[cfg(feature = "date")]
             Target::Zone { unit, .. } => {
                 (EvalResult::Scalar(Value::new(1.0, unit.clone()?)), false)
             }
@@ -763,7 +807,11 @@ impl<'a> Evaluator<'a> {
             return self.accumulate_rate_over_time(&lhs, &target);
         }
 
-        if matches!(target, EvalResult::Date(_) | EvalResult::Hash(_)) {
+        #[cfg(feature = "date")]
+        if matches!(target, EvalResult::Date(_)) {
+            return Err(AbacusError::IncompatibleDimensions.into());
+        }
+        if matches!(target, EvalResult::Hash(_)) {
             return Err(AbacusError::IncompatibleDimensions.into());
         }
         let target_unit = Arc::clone(target.unit());
@@ -782,6 +830,7 @@ impl<'a> Evaluator<'a> {
 
     /// Conversions of a date: to another date or time (the span between them), a bare hour on
     /// the same day, or a timezone.
+    #[cfg(feature = "date")]
     fn convert_date(&mut self, d1: &Date, target: &'a Target) -> Result<EvalResult, Located> {
         match target {
             Target::PercentOf(_) => unreachable!("handled by the caller"),
@@ -987,6 +1036,7 @@ impl<'a> Evaluator<'a> {
 }
 
 /// `acc` as a duration (for `ago`, `before`, ...).
+#[cfg(feature = "date")]
 fn time_value(acc: EvalResult) -> Result<Value, AbacusError> {
     let val = acc.into_scalar()?;
     if val.unit.dimensions != Dimensions::TIME {
@@ -999,7 +1049,7 @@ fn time_value(acc: EvalResult) -> Result<Value, AbacusError> {
 fn property(
     acc: EvalResult,
     prop: &str,
-    weekend: crate::WeekendDays,
+    #[cfg(feature = "date")] weekend: crate::WeekendDays,
 ) -> Result<EvalResult, AbacusError> {
     match acc {
         EvalResult::Hash(hash) => {
@@ -1022,6 +1072,7 @@ fn property(
                 })?;
             Ok(EvalResult::Scalar(val.clone()))
         }
+        #[cfg(feature = "date")]
         EvalResult::Date(d) => {
             let num = d.get_property_with(prop, weekend).ok_or_else(|| {
                 AbacusError::UnexpectedToken(format!("unknown property '.{prop}' on Date"))
@@ -1052,6 +1103,7 @@ fn units_note(error: AbacusError, op: &BinaryOp, lhs: &Arc<Unit>, rhs: &Arc<Unit
 /// rolls forward. If neither side used AM/PM and both read as 12-hour clock times
 /// (`12:00 to 3:00`), `end` moves 12 hours later. Otherwise it moves to the next day
 /// (`11pm to 1am` = 2 h, `13:00 to 09:00` = 20 h, `00:30 to 00:15` = 23.75 h).
+#[cfg(feature = "date")]
 fn time_span(start: &Date, mut end: Date) -> Value {
     use crate::units::date::{FLAG_EXPLICIT_MERIDIEM, FLAG_TIME_ONLY};
     if end.flags & FLAG_TIME_ONLY != 0 && end < *start {

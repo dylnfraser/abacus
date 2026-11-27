@@ -7,8 +7,10 @@
 
 use std::sync::Arc;
 
+#[cfg(feature = "date")]
+use crate::{Date, TimeZone};
 use crate::{
-    AbacusError, BinaryOp, Date, FunctionOp, TimeZone, UnaryOp, Unit, Value,
+    AbacusError, BinaryOp, FunctionOp, UnaryOp, Unit, Value,
     evaluation::tokenizer::{
         lexer::Lexed,
         registry::binary::arithmetic::OpKind,
@@ -66,6 +68,8 @@ pub(crate) struct Ast {
     leds: Vec<LedKind>,
     led_spans: Vec<CompactSpan>,
     args: Vec<Arg>,
+    converts: Vec<Convert>,
+    afters: Vec<After>,
 }
 
 /// Buffers kept between evaluations on one thread, so that evaluating an expression doesn't
@@ -101,6 +105,8 @@ impl Buffers {
             + self.ast.leds.capacity() * std::mem::size_of::<LedKind>()
             + self.ast.led_spans.capacity() * std::mem::size_of::<CompactSpan>()
             + self.ast.args.capacity() * std::mem::size_of::<Arg>()
+            + self.ast.converts.capacity() * std::mem::size_of::<Convert>()
+            + self.ast.afters.capacity() * std::mem::size_of::<After>()
             + self.leds.capacity() * std::mem::size_of::<LedKind>()
             + self.led_spans.capacity() * std::mem::size_of::<CompactSpan>()
             + self.args.capacity() * std::mem::size_of::<Arg>()
@@ -146,6 +152,8 @@ impl Ast {
         self.leds.clear();
         self.led_spans.clear();
         self.args.clear();
+        self.converts.clear();
+        self.afters.clear();
     }
 
     /// Makes room for an expression of `tokens` tokens (every node and operation consumes at
@@ -164,6 +172,8 @@ impl Ast {
         self.leds.shrink_to_fit();
         self.led_spans.shrink_to_fit();
         self.args.shrink_to_fit();
+        self.converts.shrink_to_fit();
+        self.afters.shrink_to_fit();
     }
 
     #[inline]
@@ -189,6 +199,28 @@ impl Ast {
     #[inline]
     pub(crate) fn args(&self, slice: Slice) -> &[Arg] {
         &self.args[slice.range()]
+    }
+
+    #[inline]
+    pub(crate) fn convert(&self, idx: u32) -> &Convert {
+        &self.converts[idx as usize]
+    }
+
+    #[inline]
+    pub(crate) fn after(&self, idx: u32) -> &After {
+        &self.afters[idx as usize]
+    }
+
+    pub(crate) fn push_convert(&mut self, convert: Convert) -> u32 {
+        let id = u32::try_from(self.converts.len()).expect("expression too large");
+        self.converts.push(convert);
+        id
+    }
+
+    pub(crate) fn push_after(&mut self, after: After) -> u32 {
+        let id = u32::try_from(self.afters.len()).expect("expression too large");
+        self.afters.push(after);
+        id
     }
 
     pub(crate) fn push(&mut self, kind: Kind, span: Span) -> NodeId {
@@ -231,6 +263,7 @@ impl Ast {
 
     /// Whether `id` could evaluate to a date. Conservative: `false` only when it certainly
     /// doesn't (numbers, units, intervals, arithmetic on those).
+    #[cfg(feature = "date")]
     pub(crate) fn may_be_date(&self, id: NodeId) -> bool {
         match self.kind(id) {
             Kind::Value(_)
@@ -246,14 +279,21 @@ impl Ast {
         }
     }
 
+    #[cfg(not(feature = "date"))]
+    #[inline(always)]
+    pub(crate) fn may_be_date(&self, _id: NodeId) -> bool {
+        false
+    }
+
     /// Whether applying `led` to a value that may be a date (`lhs`) may give a date.
+    #[cfg(feature = "date")]
     pub(crate) fn may_yield_date(&self, led: &LedKind, lhs: bool) -> bool {
         match led {
             LedKind::BuiltinBinary { rhs, .. } | LedKind::Binary { rhs, .. } => {
                 lhs || self.may_be_date(*rhs)
             }
             LedKind::Postfix(_) => lhs,
-            LedKind::Convert(c) => match &c.target {
+            LedKind::Convert(idx) => match &self.convert(*idx).target {
                 Target::Zone { .. } | Target::Expr { .. } => lhs,
                 Target::PercentOf(_) | Target::BareHour(_) | Target::Date(_) => false,
             },
@@ -263,6 +303,12 @@ impl Ast {
             | LedKind::Until { .. }
             | LedKind::Property(_) => false,
         }
+    }
+
+    #[cfg(not(feature = "date"))]
+    #[inline(always)]
+    pub(crate) fn may_yield_date(&self, _led: &LedKind, _lhs: bool) -> bool {
+        false
     }
 
     /// The last percentage tag written in `id` (`15% tax` -> `tax`), in source order.
@@ -276,7 +322,8 @@ impl Ast {
                         LedKind::BuiltinBinary { rhs, .. } | LedKind::Binary { rhs, .. } => {
                             tag = self.last_percent_tag(*rhs).or(tag);
                         }
-                        LedKind::After(after) => {
+                        LedKind::After(idx) => {
+                            let after = *self.after(*idx);
                             let inner = after.rhs.and_then(|rhs| self.last_percent_tag(rhs));
                             tag = after.tag.map(|(t, _)| t).or(inner).or(tag);
                         }
@@ -302,6 +349,7 @@ pub(crate) enum Kind {
     /// A variable or constant, looked up when evaluated.
     Ident(Box<str>),
     /// A date or time literal (boxed: dates are large and rare).
+    #[cfg(feature = "date")]
     Date(Box<Date>),
     /// `[lo, hi]`.
     Interval { lo: NodeId, hi: NodeId },
@@ -312,11 +360,13 @@ pub(crate) enum Kind {
     /// `% change from a to b`.
     PercentChange { from: NodeId, to: NodeId },
     /// A leading `in`/`after`/`ago`/… applied to a duration (`in 3 hours`, `before 07-08-2026`).
+    #[cfg(feature = "date")]
     RelPrefix { op: RelPrefix, operand: NodeId },
     /// An operand followed by infix and postfix operations, applied left to right.
     Chain { head: NodeId, ops: Slice },
 }
 
+#[cfg(feature = "date")]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum RelPrefix {
     /// `in 3 hours`, `after 2 days`: now + duration.
@@ -357,17 +407,21 @@ pub(crate) enum LedKind {
     Binary { op: Arc<BinaryOp>, rhs: NodeId },
     /// `a..b` outside a function call: an interval.
     Range { hi: NodeId },
-    /// `a in b` (boxed: conversions are rare and their targets large).
-    Convert(Box<Convert>),
+    /// `a in b` (stored in [`Ast::converts`] arena — zero per-eval `Box` allocation).
+    Convert(u32),
     /// `3 days ago`
+    #[cfg(feature = "date")]
     Ago,
     /// `3 days from now`
+    #[cfg(feature = "date")]
     FromNow,
     /// `3 days before [date]`
+    #[cfg(feature = "date")]
     Before { date: Option<NodeId> },
-    /// `3 days after [date]` or `$50 after 15% tax` (boxed to keep `LedKind` at 24 B).
-    After(Box<After>),
+    /// `3 days after [date]` or `$50 after 15% tax` (stored in [`Ast::afters`] arena).
+    After(u32),
     /// `x until <date>`
+    #[cfg(feature = "date")]
     Until { target: NodeId },
     /// `.slope`
     Property(Box<str>),
@@ -399,10 +453,13 @@ pub(crate) enum Target {
     /// `x as % of base`
     PercentOf(NodeId),
     /// A bare hour after a date-time (`today at 12 to 1`), else a plain number.
+    #[cfg(feature = "date")]
     BareHour(f64),
     /// A date literal: the span between two dates.
+    #[cfg(feature = "date")]
     Date(Box<Date>),
     /// A timezone; for non-dates, the unit of the same name (if any).
+    #[cfg(feature = "date")]
     Zone {
         tz: TimeZone,
         unit: Result<Arc<Unit>, AbacusError>,
