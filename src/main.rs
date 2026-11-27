@@ -67,7 +67,7 @@ const DEMO: &[(&str, &[&str])] = &[
             "[10 N, 20 N] * [2 m, 5 m]",
         ],
     ),
-    #[cfg(all(feature = "units", feature = "stats", feature = "distributions"))]
+    #[cfg(all(feature = "units", feature = "hypothesis-tests"))]
     (
         "Inferential Statistics & Confidence Intervals",
         &[
@@ -77,7 +77,7 @@ const DEMO: &[(&str, &[&str])] = &[
             "2-SampTInt(100 m, 15 m, 25, 90 m, 10 m, 30)",
         ],
     ),
-    #[cfg(all(feature = "units", feature = "stats", feature = "distributions"))]
+    #[cfg(all(feature = "units", feature = "hypothesis-tests"))]
     (
         "Hypothesis Testing",
         &[
@@ -88,7 +88,7 @@ const DEMO: &[(&str, &[&str])] = &[
             "Chi2Test(15, 25, 10, 30).p_value",
         ],
     ),
-    #[cfg(all(feature = "units", feature = "stats"))]
+    #[cfg(all(feature = "units", feature = "regression"))]
     (
         "Dimension-Aware Linear Regression & Dot Property Access",
         &[

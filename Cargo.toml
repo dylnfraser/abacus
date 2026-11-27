@@ -21,7 +21,9 @@ lto = "fat"
 codegen-units = 1
 # Unwind (the default) so a panic in an evaluation can be caught instead of aborting.
 incremental = false
-overflow-checks = true
+# Untrusted parsers (date, TZif, POSIX TZ, exponents) use explicit checked arithmetic;
+# overflow checks remain enabled in `dev`, test, and fuzz profiles.
+overflow-checks = false
 
 # Size-optimised build: `cargo build --profile release-small`. Roughly half the speed of
 # `release`; aborts on panic (no unwinding tables) since nothing in the binaries catches panics.
@@ -42,9 +44,23 @@ rustyline = { version = "15.0", optional = true, default-features = false, featu
 serde = { version = "1.0", default-features = false, features = ["derive", "std", "rc"], optional = true }
 
 [features]
-default = ["units", "stats", "distributions", "date", "financial", "number-scales", "currencies"]
+default = [
+    "units",
+    "humorous-units",
+    "stats",
+    "regression",
+    "hypothesis-tests",
+    "distributions",
+    "date",
+    "financial",
+    "number-scales",
+    "currencies",
+]
 units = []
+humorous-units = ["units"]
 stats = []
+regression = ["stats"]
+hypothesis-tests = ["stats", "distributions"]
 distributions = []
 date = []
 financial = []

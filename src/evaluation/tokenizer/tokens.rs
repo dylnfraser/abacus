@@ -1,4 +1,6 @@
-use crate::{Date, Value};
+#[cfg(feature = "date")]
+use crate::Date;
+use crate::Value;
 
 // A token lexed from the input.
 #[derive(Debug, Clone, PartialEq)]
@@ -27,7 +29,8 @@ pub enum Token<'a> {
     Range,                // `..`, as in `mean(1..10)`
     DotProperty(&'a str), // `.intercept`, `.slope`, `.r2`, ...
 
-    Val(Value),      // final value
+    Val(Value), // final value
+    #[cfg(feature = "date")]
     Date(Box<Date>), // parsed date (boxed to keep Token compact at 24 B)
 }
 
@@ -85,6 +88,7 @@ impl std::fmt::Display for Token<'_> {
             Self::Range => f.write_str(".."),
             Self::DotProperty(s) => write!(f, ".{s}"),
             Self::Val(v) => write!(f, "{v}"),
+            #[cfg(feature = "date")]
             Self::Date(d) => write!(f, "{d}"),
         }
     }

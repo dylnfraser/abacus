@@ -19,7 +19,6 @@ use crate::{
             computing_niche_units::register_computing_niche_units,
             derived_units::register_derived_units,
             engineering_units::{WATT_HOUR_SCALAR, register_engineering_units},
-            humorous_units::register_humorous_units,
             imperial_units::register_imperial_units,
             nautical_units::register_nautical_units,
             speed_units::register_speed_units,
@@ -39,6 +38,8 @@ use crate::{
 
 #[cfg(feature = "currencies")]
 use crate::registry::units::currency_units::register_currency_units;
+#[cfg(feature = "humorous-units")]
+use crate::registry::units::humorous_units::register_humorous_units;
 #[cfg(feature = "number-scales")]
 use crate::registry::units::number_scale_units::register_number_scale_units;
 
@@ -442,6 +443,7 @@ pub(crate) fn register_metric_units() -> UnitMap {
     map.insert(Cow::Borrowed("percent"), Arc::clone(&percent));
     map.insert(Cow::Borrowed("pct"), percent);
 
+    #[cfg(feature = "date")]
     for &(tz_name, _) in crate::TimeZone::SUPPORTED_TIMEZONES {
         let tz_unit = Arc::new(Unit {
             scalar: 1.0,
@@ -466,6 +468,7 @@ pub(crate) fn register_metric_units() -> UnitMap {
     register_typography_units(&mut map);
     register_computing_niche_units(&mut map);
     register_trade_historical_units(&mut map);
+    #[cfg(feature = "humorous-units")]
     register_humorous_units(&mut map);
     #[cfg(feature = "number-scales")]
     register_number_scale_units(&mut map);

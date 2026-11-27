@@ -567,10 +567,32 @@ fn parse_iso_date_days(s: &str) -> Option<i64> {
     let y: i32 = s[0..4].parse().ok()?;
     let m: u32 = s[5..7].parse().ok()?;
     let d: u32 = s[8..10].parse().ok()?;
-    if !crate::units::date::is_valid_date(y, m, d) {
-        return None;
+    #[cfg(feature = "date")]
+    {
+        if !crate::units::date::is_valid_date(y, m, d) {
+            return None;
+        }
+        Some(crate::units::date::date_to_epoch_days(y, m, d))
     }
-    Some(crate::units::date::date_to_epoch_days(y, m, d))
+    #[cfg(not(feature = "date"))]
+    {
+        let leap = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
+        let max_d = match m {
+            1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+            4 | 6 | 9 | 11 => 30,
+            2 => if leap { 29 } else { 28 },
+            _ => return None,
+        };
+        if d == 0 || d > max_d {
+            return None;
+        }
+        let y = i64::from(y) - i64::from(m <= 2);
+        let era = y.div_euclid(400);
+        let yoe = y.rem_euclid(400);
+        let doy = (153 * (i64::from(m) + if m > 2 { -3 } else { 9 }) + 2) / 5 + i64::from(d) - 1;
+        let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+        Some(era * 146_097 + doe - 719_468)
+    }
 }
 
 fn today_utc_days() -> Option<i64> {

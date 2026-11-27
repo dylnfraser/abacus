@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+#[cfg(feature = "date")]
 use crate::units::date::Date;
 use crate::units::hash::Hash;
 use crate::units::unit::UnitStyle;
@@ -12,12 +13,14 @@ pub enum EvalResult {
     Scalar(Value),
     Interval(Interval),
     Hash(Hash),
+    #[cfg(feature = "date")]
     Date(Date),
 }
 
 impl EvalResult {
     /// Applies a binary operator, using `weekend` for business-day date arithmetic. A scalar
     /// combined with an interval is promoted to a degenerate interval.
+    #[cfg(feature = "date")]
     pub fn apply_binary_with_weekend(
         self,
         op: &BinaryOp,
@@ -77,9 +80,38 @@ impl EvalResult {
         }
     }
 
-    /// Applies a binary operator with a Saturday-Sunday weekend.
+    /// Applies a binary operator (with a Saturday-Sunday weekend when the `date` feature is enabled).
     pub fn apply_binary(self, op: &BinaryOp, rhs: EvalResult) -> Result<EvalResult, AbacusError> {
-        self.apply_binary_with_weekend(op, rhs, crate::units::date::WeekendDays::SaturdaySunday)
+        #[cfg(feature = "date")]
+        {
+            self.apply_binary_with_weekend(
+                op,
+                rhs,
+                crate::units::date::WeekendDays::SaturdaySunday,
+            )
+        }
+        #[cfg(not(feature = "date"))]
+        {
+            match (self, rhs) {
+                (EvalResult::Scalar(l), EvalResult::Scalar(r)) => {
+                    Ok(EvalResult::Scalar(op.apply(l, r)?))
+                }
+                (EvalResult::Interval(l), EvalResult::Interval(r)) => {
+                    Ok(EvalResult::Interval(l.apply_binary(op, &r)?))
+                }
+                (EvalResult::Scalar(l), EvalResult::Interval(r)) => {
+                    let l = Interval::from_value_with_style(l, r.style);
+                    Ok(EvalResult::Interval(l.apply_binary(op, &r)?))
+                }
+                (EvalResult::Interval(l), EvalResult::Scalar(r)) => {
+                    let r = Interval::from_value_with_style(r, l.style);
+                    Ok(EvalResult::Interval(l.apply_binary(op, &r)?))
+                }
+                _ => Err(AbacusError::IncompatibleOperatorType(
+                    "cannot perform arithmetic on hash or mismatched result types".to_string(),
+                )),
+            }
+        }
     }
 
     /// Applies a unary operator.
@@ -90,6 +122,7 @@ impl EvalResult {
             EvalResult::Hash(_) => Err(AbacusError::IncompatibleOperatorType(
                 "cannot perform unary operation on hash result".to_string(),
             )),
+            #[cfg(feature = "date")]
             EvalResult::Date(_) => Err(AbacusError::IncompatibleOperatorType(
                 "cannot perform unary operation on date result".to_string(),
             )),
@@ -102,6 +135,7 @@ impl EvalResult {
             EvalResult::Scalar(v) => Ok(EvalResult::Scalar(v.convert_to(unit)?)),
             EvalResult::Interval(i) => Ok(EvalResult::Interval(i.convert_to(unit)?)),
             EvalResult::Hash(_) => Err(AbacusError::IncompatibleWithConversion("hash".to_string())),
+            #[cfg(feature = "date")]
             EvalResult::Date(_) => Err(AbacusError::IncompatibleWithConversion("date".to_string())),
         }
     }
@@ -117,6 +151,7 @@ impl EvalResult {
         match self {
             EvalResult::Scalar(v) => v.to_derived_in_place(registry),
             EvalResult::Interval(i) => i.to_derived_in_place(registry),
+            #[cfg(feature = "date")]
             EvalResult::Date(_) => {}
             EvalResult::Hash(h) => h.to_derived_in_place(registry),
         }
@@ -136,6 +171,7 @@ impl EvalResult {
         match self {
             EvalResult::Scalar(v) => v.simplify_unit_display_with_options(registry, consolidate),
             EvalResult::Interval(i) => i.simplify_unit_display_with_options(registry, consolidate),
+            #[cfg(feature = "date")]
             EvalResult::Date(_) => {}
             EvalResult::Hash(h) => h.simplify_unit_display_with_options(registry, consolidate),
         }
@@ -152,6 +188,7 @@ impl EvalResult {
             EvalResult::Scalar(v) => v.to_display_styled(unit_style),
             EvalResult::Interval(i) => i.to_display_styled(unit_style),
             EvalResult::Hash(h) => h.to_display_styled(unit_style),
+            #[cfg(feature = "date")]
             EvalResult::Date(d) => d.to_string(),
         }
     }
@@ -163,6 +200,7 @@ impl EvalResult {
             EvalResult::Scalar(v) => EvalResult::Scalar(v.round_to_sig_figs(sig_figs)),
             EvalResult::Interval(i) => EvalResult::Interval(i.round_to_sig_figs(sig_figs)),
             EvalResult::Hash(h) => EvalResult::Hash(h.round_to_sig_figs(sig_figs)),
+            #[cfg(feature = "date")]
             EvalResult::Date(d) => EvalResult::Date(d),
         }
     }
@@ -182,6 +220,7 @@ impl EvalResult {
             EvalResult::Scalar(v) => v.to_display_with_sig_figs_styled(sig_figs, unit_style),
             EvalResult::Interval(i) => i.to_display_with_sig_figs_styled(sig_figs, unit_style),
             EvalResult::Hash(h) => h.to_display_with_sig_figs_styled(sig_figs, unit_style),
+            #[cfg(feature = "date")]
             EvalResult::Date(d) => d.to_string(),
         }
     }
@@ -193,6 +232,7 @@ impl EvalResult {
             EvalResult::Scalar(v) => EvalResult::Scalar(v.round_to_decimals(decimals)),
             EvalResult::Interval(i) => EvalResult::Interval(i.round_to_decimals(decimals)),
             EvalResult::Hash(h) => EvalResult::Hash(h.round_to_decimals(decimals)),
+            #[cfg(feature = "date")]
             EvalResult::Date(d) => EvalResult::Date(d),
         }
     }
@@ -212,6 +252,7 @@ impl EvalResult {
             EvalResult::Scalar(v) => v.to_display_with_decimals_styled(decimals, unit_style),
             EvalResult::Interval(i) => i.to_display_with_decimals_styled(decimals, unit_style),
             EvalResult::Hash(h) => h.to_display_with_decimals_styled(decimals, unit_style),
+            #[cfg(feature = "date")]
             EvalResult::Date(d) => d.to_string(),
         }
     }
@@ -227,6 +268,7 @@ impl EvalResult {
             EvalResult::Scalar(v) => v.to_display_scientific_styled(unit_style),
             EvalResult::Interval(i) => i.to_display_scientific_styled(unit_style),
             EvalResult::Hash(h) => h.to_display_scientific_styled(unit_style),
+            #[cfg(feature = "date")]
             EvalResult::Date(d) => d.to_string(),
         }
     }
@@ -242,6 +284,7 @@ impl EvalResult {
             EvalResult::Scalar(v) => v.to_display_engineering_styled(unit_style),
             EvalResult::Interval(i) => i.to_display_engineering_styled(unit_style),
             EvalResult::Hash(h) => h.to_display_engineering_styled(unit_style),
+            #[cfg(feature = "date")]
             EvalResult::Date(d) => d.to_string(),
         }
     }
@@ -265,6 +308,7 @@ impl EvalResult {
             EvalResult::Scalar(v) => EvalResult::Scalar(v.with_display_override(overrides)),
             EvalResult::Interval(i) => EvalResult::Interval(i.with_display_override(overrides)),
             EvalResult::Hash(h) => EvalResult::Hash(h.with_display_override(overrides)),
+            #[cfg(feature = "date")]
             EvalResult::Date(d) => EvalResult::Date(d),
         }
     }
@@ -278,8 +322,12 @@ impl EvalResult {
             EvalResult::Hash(_) => {
                 AbacusError::UnexpectedToken("hash result where scalar expected".to_string())
             }
-            EvalResult::Date(_) | EvalResult::Scalar(_) => {
+            #[cfg(feature = "date")]
+            EvalResult::Date(_) => {
                 AbacusError::UnexpectedToken("date result where scalar expected".to_string())
+            }
+            EvalResult::Scalar(_) => {
+                AbacusError::UnexpectedToken("scalar expected".to_string())
             }
         }
     }
@@ -309,6 +357,7 @@ impl EvalResult {
     }
 
     /// Takes the date, or an error if this is not a date.
+    #[cfg(feature = "date")]
     pub fn into_date(self) -> Result<Date, AbacusError> {
         match self {
             EvalResult::Date(d) => Ok(d),
@@ -322,7 +371,9 @@ impl EvalResult {
         match self {
             EvalResult::Scalar(v) => &v.unit,
             EvalResult::Interval(i) => &i.lo.unit,
-            EvalResult::Date(_) | EvalResult::Hash(_) => Unit::dimensionless_arc_ref(),
+            #[cfg(feature = "date")]
+            EvalResult::Date(_) => Unit::dimensionless_arc_ref(),
+            EvalResult::Hash(_) => Unit::dimensionless_arc_ref(),
         }
     }
 }
@@ -333,6 +384,7 @@ impl std::fmt::Display for EvalResult {
             EvalResult::Scalar(v) => std::fmt::Display::fmt(v, f),
             EvalResult::Interval(i) => std::fmt::Display::fmt(i, f),
             EvalResult::Hash(h) => std::fmt::Display::fmt(h, f),
+            #[cfg(feature = "date")]
             EvalResult::Date(d) => std::fmt::Display::fmt(d, f),
         }
     }
@@ -350,6 +402,7 @@ impl From<Interval> for EvalResult {
     }
 }
 
+#[cfg(feature = "date")]
 impl From<Date> for EvalResult {
     fn from(d: Date) -> Self {
         EvalResult::Date(d)

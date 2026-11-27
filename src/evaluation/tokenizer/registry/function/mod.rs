@@ -1,4 +1,4 @@
-#[cfg(feature = "stats")]
+#[cfg(feature = "hypothesis-tests")]
 pub mod ci;
 pub mod combinatorics;
 #[cfg(feature = "date")]
@@ -7,12 +7,12 @@ pub mod date;
 pub mod distributions;
 #[cfg(feature = "financial")]
 pub mod financial;
-#[cfg(feature = "stats")]
+#[cfg(feature = "hypothesis-tests")]
 pub mod hypothesis;
 pub mod math;
 pub mod math_helpers;
 pub mod operators;
-#[cfg(feature = "stats")]
+#[cfg(feature = "regression")]
 pub mod regression;
 #[cfg(feature = "stats")]
 pub mod stats;

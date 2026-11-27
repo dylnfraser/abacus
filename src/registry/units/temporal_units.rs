@@ -1,6 +1,12 @@
 use crate::registry::helpers::{UnitDefinition, UnitMap, register_unit_definitions};
 
 const TIME: [i8; 9] = [0, 0, 1, 0, 0, 0, 0, 0, 0];
+#[cfg(feature = "date")]
+use crate::units::date::{SECONDS_PER_AVERAGE_MONTH, SECONDS_PER_AVERAGE_YEAR};
+#[cfg(not(feature = "date"))]
+const SECONDS_PER_AVERAGE_YEAR: f64 = 365.2425 * 86_400.0;
+#[cfg(not(feature = "date"))]
+const SECONDS_PER_AVERAGE_MONTH: f64 = SECONDS_PER_AVERAGE_YEAR / 12.0;
 
 const TEMPORAL_UNIT_DEFS: &[UnitDefinition] = &[
     UnitDefinition {
@@ -31,13 +37,13 @@ const TEMPORAL_UNIT_DEFS: &[UnitDefinition] = &[
     UnitDefinition {
         keys: "month|months|mo|mos",
         display: "mo",
-        scalar: crate::units::date::SECONDS_PER_AVERAGE_MONTH,
+        scalar: SECONDS_PER_AVERAGE_MONTH,
         dims: TIME,
     },
     UnitDefinition {
         keys: "year|years|yr|yrs",
         display: "yr",
-        scalar: crate::units::date::SECONDS_PER_AVERAGE_YEAR,
+        scalar: SECONDS_PER_AVERAGE_YEAR,
         dims: TIME,
     },
     // Business-day units: shared Arc per canonical display symbol.

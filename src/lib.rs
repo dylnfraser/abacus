@@ -5,7 +5,10 @@
 #![cfg_attr(
     not(all(
         feature = "units",
+        feature = "humorous-units",
         feature = "stats",
+        feature = "regression",
+        feature = "hypothesis-tests",
         feature = "distributions",
         feature = "date",
         feature = "financial",
@@ -32,6 +35,7 @@ pub mod currency {
 }
 
 /// Proleptic Gregorian calendar arithmetic used by [`Date`].
+#[cfg(feature = "date")]
 pub mod calendar {
     pub use crate::units::date::{
         date_to_epoch_days, days_in_month, epoch_days_to_date, is_leap_year, is_valid_date,
@@ -46,8 +50,9 @@ use std::sync::Arc;
 
 pub use error::{AbacusError, Diagnostic};
 pub use registry::unit_registry::UnitRegistry;
+#[cfg(feature = "date")]
+pub use units::date::{Date, DateFormat, DayOfWeek, Time, TimeZone, WeekendDays};
 pub use units::{
-    date::{Date, DateFormat, DayOfWeek, Time, TimeZone, WeekendDays},
     dimensions::Dimensions,
     eval_result::EvalResult,
     hash::Hash,
@@ -114,6 +119,7 @@ fn empty_variables() -> Arc<HashMap<String, EvalResult>> {
 pub struct Abacus {
     units: UnitRegistry,
     tokens: TokenRegistry,
+    #[cfg(feature = "date")]
     date_format: DateFormat,
     significant_figures: Option<usize>,
     follow_significant_figures: bool,
@@ -124,7 +130,9 @@ pub struct Abacus {
     interval_style: Option<IntervalStyle>,
     unit_style: UnitStyle,
     notation: Notation,
+    #[cfg(feature = "date")]
     default_timezone: Option<TimeZone>,
+    #[cfg(feature = "date")]
     weekend: WeekendDays,
     max_recursion_depth: usize,
     implicit_multiplication: bool,
@@ -135,6 +143,7 @@ pub struct Abacus {
     unit_display_overrides: HashMap<String, String>,
     /// Shared copy-on-write variable map so warm `Abacus::standard()` performs zero allocations.
     variables: Arc<HashMap<String, EvalResult>>,
+    #[cfg(feature = "date")]
     anchor_date: Option<Date>,
     /// Identifies this engine to the expressions it compiles (see [`Expr`]).
     engine_id: u64,
@@ -256,6 +265,7 @@ impl Abacus {
         Self {
             units,
             tokens,
+            #[cfg(feature = "date")]
             date_format: DateFormat::default(),
             significant_figures: None,
             follow_significant_figures: false,
@@ -266,7 +276,9 @@ impl Abacus {
             interval_style: None,
             unit_style: UnitStyle::default(),
             notation: Notation::default(),
+            #[cfg(feature = "date")]
             default_timezone: None,
+            #[cfg(feature = "date")]
             weekend: WeekendDays::default(),
             max_recursion_depth: crate::evaluation::parser::MAX_RECURSION_DEPTH,
             implicit_multiplication: true,
@@ -278,6 +290,7 @@ impl Abacus {
             currency_cache_path: None,
             unit_display_overrides: HashMap::new(),
             variables: empty_variables(),
+            #[cfg(feature = "date")]
             anchor_date: None,
             engine_id: NEXT_ENGINE_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             parse_generation: 0,
@@ -348,13 +361,23 @@ impl Abacus {
 
     // Settings
 
+    #[cfg(feature = "date")]
     parse_settings! {
         /// Output date format. `MMDDYYYY` also reads ambiguous `NN-NN-YYYY` input month-first.
         date_format: DateFormat => with_date_format, set_date_format;
+    }
+
+    parse_settings! {
         /// Allow implicit multiplication (`2(3)`, `2 pi`).
         implicit_multiplication: bool => with_implicit_multiplication, set_implicit_multiplication;
         /// Recognise scale words (`million`, `dozen`, ...) as multipliers.
         number_scales: bool => with_number_scales, set_number_scales;
+    }
+
+    #[cfg(feature = "date")]
+    eval_settings! {
+        /// Days treated as the weekend in business-day calculations.
+        weekend: WeekendDays => with_weekend, set_weekend;
     }
 
     eval_settings! {
@@ -372,8 +395,6 @@ impl Abacus {
         /// Unit display style (`mixed`, `fractional`, `exponents`) used by [`Abacus::format_result`]
         /// and [`Abacus::eval_to_string`].
         unit_style: UnitStyle => with_unit_style, set_unit_style;
-        /// Days treated as the weekend in business-day calculations.
-        weekend: WeekendDays => with_weekend, set_weekend;
         /// Report `+`/`-` results that are pure floating-point cancellation noise as 0
         /// (`0.1 + 0.2 - 0.3` = 0, on by default). Turn off for exact IEEE results
         /// (`1.0000000000000002 - 1` = 2.220446049250313e-16). `Value`'s own `+`/`-` never snap.
@@ -390,6 +411,7 @@ impl Abacus {
     }
 
     /// Timezone for dates and times written without one.
+    #[cfg(feature = "date")]
     #[must_use]
     pub fn with_default_timezone(mut self, tz: impl Into<Option<TimeZone>>) -> Self {
         self.set_default_timezone(tz);
@@ -397,6 +419,7 @@ impl Abacus {
     }
 
     /// Timezone for dates and times written without one.
+    #[cfg(feature = "date")]
     pub fn set_default_timezone(&mut self, tz: impl Into<Option<TimeZone>>) -> &mut Self {
         self.default_timezone = tz.into();
         self.changed();
@@ -404,12 +427,14 @@ impl Abacus {
     }
 
     /// Timezone for dates and times written without one.
+    #[cfg(feature = "date")]
     #[must_use]
     pub fn default_timezone(&self) -> Option<&TimeZone> {
         self.default_timezone.as_ref()
     }
 
     /// Fixes the reference "now" used by `today`, `now`, `ago`, relative weekdays and so on.
+    #[cfg(feature = "date")]
     #[must_use]
     pub fn with_now(mut self, now: impl Into<Option<Date>>) -> Self {
         self.set_now(now);
@@ -417,6 +442,7 @@ impl Abacus {
     }
 
     /// Fixes the reference "now"; `None` goes back to the system clock.
+    #[cfg(feature = "date")]
     pub fn set_now(&mut self, now: impl Into<Option<Date>>) -> &mut Self {
         self.anchor_date = now.into();
         self.changed();
@@ -424,6 +450,7 @@ impl Abacus {
     }
 
     /// The fixed reference "now", if one is set.
+    #[cfg(feature = "date")]
     #[must_use]
     pub fn anchor_date(&self) -> Option<&Date> {
         self.anchor_date.as_ref()
@@ -706,6 +733,7 @@ impl Abacus {
         &self,
         expr: &'a str,
     ) -> Result<crate::evaluation::tokenizer::lexer::Lexed<'a>, (AbacusError, Span)> {
+        #[cfg(feature = "date")]
         let lazy_now = std::cell::OnceCell::new();
         crate::evaluation::tokenizer::lexer::lex(
             crate::evaluation::tokenizer::lexer::Lexed::default(),
@@ -716,9 +744,14 @@ impl Abacus {
             crate::evaluation::tokenizer::lexer::LexOptions {
                 implicit_multiplication: self.implicit_multiplication,
                 number_scales: self.number_scales,
+                #[cfg(feature = "date")]
                 anchor_date: self.anchor_date.as_ref(),
+                #[cfg(feature = "date")]
                 lazy_now: Some((&lazy_now, self.default_timezone.as_ref())),
+                #[cfg(feature = "date")]
                 date_month_first: self.date_format == DateFormat::MMDDYYYY,
+                #[cfg(not(feature = "date"))]
+                _marker: std::marker::PhantomData,
             },
             None,
         )
@@ -951,6 +984,7 @@ impl Abacus {
     }
 
     /// Applies the engine's date format and timezone to a date result.
+    #[cfg(feature = "date")]
     fn finish_date(&self, mut res: EvalResult) -> EvalResult {
         if let EvalResult::Date(ref mut d) = res {
             if !d.has_explicit_format() {
@@ -960,6 +994,12 @@ impl Abacus {
                 d.timezone = self.default_timezone.clone();
             }
         }
+        res
+    }
+
+    #[cfg(not(feature = "date"))]
+    #[inline(always)]
+    fn finish_date(&self, res: EvalResult) -> EvalResult {
         res
     }
 
@@ -988,6 +1028,7 @@ impl Abacus {
     /// (`today`, `now`, `3pm`). The result is always the same as [`Abacus::eval`] would give.
     pub fn compile(&self, expr: &str) -> Result<Expr, Diagnostic> {
         let config = EvalSettings::from(self);
+        #[cfg(feature = "date")]
         let lazy_now = std::cell::OnceCell::new();
         let compiled = crate::evaluation::parser::compile(
             &self.tokens,
@@ -995,6 +1036,7 @@ impl Abacus {
             Some(&self.variables),
             expr,
             config,
+            #[cfg(feature = "date")]
             &lazy_now,
             true,
         )
@@ -1035,6 +1077,7 @@ impl Abacus {
             &self.units,
             Some(&self.variables),
             config,
+            #[cfg(feature = "date")]
             None,
         )
         .map_err(|located| located.into_inner().error)?;
@@ -1183,15 +1226,18 @@ impl Abacus {
     }
 
     /// Evaluates an expression whose result must be a date.
+    #[cfg(feature = "date")]
     pub fn eval_date(&self, expr: &str) -> Result<Date, AbacusError> {
         self.eval(expr)?.into_date()
     }
 
     // Date formatting
+    #[cfg(feature = "date")]
     pub fn format_date(&self, date: &Date) -> String {
         date.format_with_style(self.date_format)
     }
 
+    #[cfg(feature = "date")]
     pub fn format_date_with_style(&self, date: &Date, style: DateFormat) -> String {
         date.format_with_style(style)
     }

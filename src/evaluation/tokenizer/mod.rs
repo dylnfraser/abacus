@@ -1,3 +1,4 @@
+#[cfg(feature = "date")]
 pub mod date_literal;
 pub mod implicit;
 pub mod lexer;

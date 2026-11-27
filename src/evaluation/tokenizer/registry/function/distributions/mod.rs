@@ -1,30 +1,29 @@
-#[cfg(any(feature = "distributions", feature = "stats"))]
+#[cfg(feature = "distributions")]
 pub mod binomial;
-#[cfg(any(feature = "distributions", feature = "stats"))]
+#[cfg(feature = "distributions")]
 pub mod chi_square;
-#[cfg(any(feature = "distributions", feature = "stats"))]
+#[cfg(feature = "distributions")]
 pub mod exponential;
-#[cfg(any(feature = "distributions", feature = "stats"))]
+#[cfg(feature = "distributions")]
 pub mod f_dist;
-#[cfg(any(feature = "distributions", feature = "stats"))]
+#[cfg(feature = "distributions")]
 pub mod geometric;
-#[cfg(any(feature = "distributions", feature = "stats"))]
+#[cfg(feature = "distributions")]
 pub mod hypergeometric;
-#[cfg(any(feature = "distributions", feature = "stats"))]
+#[cfg(feature = "distributions")]
 pub mod normal;
-#[cfg(any(feature = "distributions", feature = "stats"))]
+#[cfg(feature = "distributions")]
 pub mod poisson;
 pub mod special;
-#[cfg(any(feature = "distributions", feature = "stats"))]
+#[cfg(feature = "distributions")]
 pub mod student_t;
-#[cfg(any(feature = "distributions", feature = "stats"))]
+#[cfg(feature = "distributions")]
 pub mod uniform;
 
-#[cfg(any(feature = "distributions", feature = "stats"))]
+#[cfg(feature = "distributions")]
 use crate::evaluation::tokenizer::registry::function::operators::FunctionOp;
 
-// Statistics uses the distributions for p-values and critical values.
-#[cfg(any(feature = "distributions", feature = "stats"))]
+#[cfg(feature = "distributions")]
 #[must_use]
 pub fn register_distributions() -> Vec<FunctionOp> {
     let mut functions = Vec::with_capacity(25);

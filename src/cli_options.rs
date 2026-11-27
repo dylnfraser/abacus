@@ -2,7 +2,9 @@
 //! `#[path]`; not part of the library). Each binary uses only some of it.
 #![allow(dead_code)]
 
-use abacus::{Abacus, AngleMode, DateFormat, Notation, TimeZone, UnitStyle};
+use abacus::{Abacus, AngleMode, Notation, UnitStyle};
+#[cfg(feature = "date")]
+use abacus::{DateFormat, TimeZone};
 
 /// Maximum accepted value for `--decimals` and `--sig-figs` (prevents excessive output allocation).
 pub const MAX_PRECISION: usize = 100;
@@ -23,11 +25,14 @@ pub const VALUE_OPTIONS: &[&str] = &[
     "--sig-figs",
     "--notation",
     "--unit-style",
+    #[cfg(feature = "date")]
     "--timezone",
+    #[cfg(feature = "date")]
     "--date-format",
 ];
 
 /// Help text for the options, as shown by `--help`.
+#[cfg(feature = "date")]
 pub const OPTIONS_HELP: &str = "  --degrees, --radians, --gradians
                          Angle unit for bare numbers in trig functions
                          (default: radians)
@@ -46,6 +51,21 @@ pub const OPTIONS_HELP: &str = "  --degrees, --radians, --gradians
   --exact                Report floating-point cancellation noise instead of
                          rounding it to 0 (0.1 + 0.2 - 0.3)";
 
+/// Help text for builds without the `date` feature.
+#[cfg(not(feature = "date"))]
+pub const OPTIONS_HELP: &str = "  --degrees, --radians, --gradians
+                         Angle unit for bare numbers in trig functions
+                         (default: radians)
+  --decimals N           Round results to N decimal places (0–100)
+  --sig-figs N           Round results to N significant figures (1–100)
+  --notation MODE        standard, scientific or engineering
+  --unit-style STYLE     mixed (m/s, cm^-1), fractional (1/cm) or
+                         exponential (m*s^-1)
+  --strict               Reject adding a bare number to a quantity (5 m + 3)
+  --no-implicit          Require an explicit * (reject 2(3), 2 pi)
+  --exact                Report floating-point cancellation noise instead of
+                         rounding it to 0 (0.1 + 0.2 - 0.3)";
+
 /// Validated engine option changes parsed from CLI arguments without initializing [`Abacus`].
 #[derive(Debug, Default, PartialEq)]
 pub struct EngineOptions {
@@ -54,7 +74,9 @@ pub struct EngineOptions {
     pub sig_figs: Option<usize>,
     pub notation: Option<Notation>,
     pub unit_style: Option<UnitStyle>,
+    #[cfg(feature = "date")]
     pub timezone: Option<TimeZone>,
+    #[cfg(feature = "date")]
     pub date_format: Option<DateFormat>,
     pub strict: bool,
     pub no_implicit: bool,
@@ -79,9 +101,11 @@ impl EngineOptions {
         if let Some(style) = self.unit_style {
             calc.set_unit_style(style);
         }
+        #[cfg(feature = "date")]
         if let Some(tz) = &self.timezone {
             calc.set_default_timezone(tz.clone());
         }
+        #[cfg(feature = "date")]
         if let Some(fmt) = self.date_format {
             calc.set_date_format(fmt);
         }
@@ -143,10 +167,12 @@ impl EngineOptions {
                     format!("{name} expects mixed, fractional or exponential, got `{value}`")
                 })?);
             }
+            #[cfg(feature = "date")]
             "--timezone" => {
                 let tz = TimeZone::parse(value).map_err(|e| format!("{name}: {e}"))?;
                 self.timezone = Some(tz);
             }
+            #[cfg(feature = "date")]
             "--date-format" => {
                 self.date_format = Some(parse_date_format(value).ok_or_else(|| {
                     format!("{name} expects long, iso, us or eu, got `{value}`")
@@ -211,6 +237,7 @@ pub fn unit_style_name(style: UnitStyle) -> &'static str {
     }
 }
 
+#[cfg(feature = "date")]
 pub fn parse_date_format(value: &str) -> Option<DateFormat> {
     Some(match value {
         "long" => DateFormat::MonthDayYear,
@@ -221,6 +248,7 @@ pub fn parse_date_format(value: &str) -> Option<DateFormat> {
     })
 }
 
+#[cfg(feature = "date")]
 pub fn date_format_name(format: DateFormat) -> &'static str {
     match format {
         DateFormat::YYYYMMDD => "iso",

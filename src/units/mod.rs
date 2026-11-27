@@ -1,9 +1,12 @@
+#[cfg(feature = "date")]
 pub mod date;
 pub mod dimensions;
 pub mod eval_result;
+#[cfg(feature = "date")]
 pub mod events;
 pub mod hash;
 pub mod interval;
+#[cfg(feature = "date")]
 pub(crate) mod local_tz;
 pub mod speed_overrides;
 pub mod unit;

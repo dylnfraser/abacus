@@ -6,6 +6,7 @@ pub mod computing_niche_units;
 pub mod currency_units;
 pub mod derived_units;
 pub mod engineering_units;
+#[cfg(feature = "humorous-units")]
 pub mod humorous_units;
 pub mod imperial_units;
 pub mod metric_units;
