@@ -33,7 +33,7 @@ poissoncdf(200, m^100000	ERR ExponentLimitExceeded	ERR ExponentLimitExceeded
 [ e,22pi[ 2W$   m+3 kmph m,m]	ERR UnclosedBracket	ERR UnclosedBracket
 01 in e-13 °-00K-1 K	OK 1 K	ERR IncompatibleDimensions
 1°^1 cs linreg_r cs/3	ERR IncompatibleFunctionArguments	ERR IncompatibleFunctionArguments
-13/ sterling	OK 13 1/GBP	OK 13 1/GBP
+13/ sterling	OK 13 GBP^-1	OK 13 GBP^-1
 ° lb	OK 1 deg*lb	OK 1 deg*lb
 min trillion fortnight	OK 20160 min^2*trillion	OK 20160 min^2*trillion
 °F °C sqrt @ nPr atan2 pica deg hundred	ERR UnexpectedCharacter('@')	ERR UnexpectedCharacter('@')
@@ -41,7 +41,7 @@ min trillion fortnight	OK 20160 min^2*trillion	OK 20160 min^2*trillion
 BRT	OK 1 BRT	OK 1 BRT
 workdays 10st	OK 10 workdays*st	OK 10 workdays*st
 20  !	OK 2432902008176640000	OK 2432902008176640000
-N[10 km, 20 km]N[10 km, 20 km] / [0 h, 2 h] / [0 h, 2 h]	OK [25 N^2*km^2/h^2, inf N^2*km^2/h^2]	OK [25 N^2*km^2/h^2, inf N^2*km^2/h^2]
+N[10 km, 20 km]N[10 km, 20 km] / [0 h, 2 h] / [0 h, 2 h]	OK [24.999999999999996 N^2*km^2/h^2, inf N^2*km^2/h^2]	OK [24.999999999999996 N^2*km^2/h^2, inf N^2*km^2/h^2]
 1^[6, 3]	OK [1, 1]	OK [1, 1]
 e £25	OK 67.96 GBP	OK 67.96 GBP
 L%%%%%acos -1 in deg%%m^0                   $099 till %%%	ERR EvaluationError("expected a date after 'until'")	ERR EvaluationError("expected a date after 'until'")
@@ -81,7 +81,7 @@ euro m^-6 hours before	ERR IncompatibleOperatorType("cannot perform operator '*'
 m/m$3	OK $3	OK $3
 fv(0.5,1, 00, 1)	OK -1.5	OK -1.5
 1 euro	OK 1 EUR	OK 1 EUR
-[-5mm^26,3 -1] + [2, 3]	OK [-3 mm^26, 5 mm^26]	ERR IncompatibleDimensions
+[-5mm^26,3 -1] + [2, 3]	OK [-3 mm^26, 5.000000000000001 mm^26]	ERR IncompatibleDimensions
 median dozen	OK 1 dozen	OK 1 dozen
 8-08-1539 15:45886<)	ERR UnexpectedCharacter(':')	ERR UnexpectedCharacter(':')
 mph or(18thin(	ERR UnknownFunction("or")	ERR UnknownFunction("or")
@@ -96,12 +96,12 @@ ZInterval ! m^100000 p_value	ERR ExponentLimitExceeded	ERR ExponentLimitExceeded
 UTC quid	OK 1 UTC*GBP	OK 1 UTC*GBP
  after -3pounds-08-07-08-2026-07-2026	OK -4085 lb	ERR IncompatibleDimensions
 meters pounds	OK 1 m*lb	OK 1 m*lb
-hypgeompdf(- -5, -2,!!!!!phi^2!!!!!!!!!!!!1)	ERR UnclosedParen	ERR UnclosedParen
+hypgeompdf(- -5, -2,!!!!!phi^2!!!!!!!!!!!!1)	ERR UnexpectedToken("!")	ERR UnexpectedToken("!")
 $2 -10	OK -$8	ERR IncompatibleDimensions
 €50  in 	OK 50 EUR*in	OK 50 EUR*in
 lninvt(0.956, 9095)	ERR UnknownFunction("lninvt")	ERR UnknownFunction("lninvt")
 millionirrr^2Daysceil-16-2010	ERR UnknownUnit("millionirrr")	ERR UnknownUnit("millionirrr")
-EST [1+mm, 3 m] m	OK [2000 EST*mm^2, 3000000 EST*mm^2]	ERR IncompatibleDimensions
+EST [1+mm, 3 m] m	OK [2000.0000000000002 EST*mm^2, 3000000 EST*mm^2]	ERR IncompatibleDimensions
 [-1/ [0,  in 	ERR UnclosedBracket	ERR UnclosedBracket
 0!day-20:026 -0:00%%0:026 -16-2010	ERR UnexpectedToken("day")	ERR UnexpectedToken("day")
 GHz$100	OK 100 GHz*$	OK 100 GHz*$
@@ -109,9 +109,9 @@ GHz$100	OK 100 GHz*$	OK 100 GHz*$
 quintillion m^100000 radius EUR from  of  e-13 °C	ERR ExponentLimitExceeded	ERR ExponentLimitExceeded
 €50 + 10% fee	OK 55 EUR	OK 55 EUR
 $500e9990.	ERR InvalidNumber("500e9990")	ERR InvalidNumber("500e9990")
-m^-6 	OK 1 1/m^6	OK 1 1/m^6
+m^-6 	OK 1 m^-6	OK 1 m^-6
 jiffy	OK 1 jiffy	OK 1 jiffy
-12  t [ m, %]$ $ m	OK [0.12 t*m^2*$^2, 12 t*m^2*$^2]	ERR IncompatibleDimensions
+12  t [ m, %]$ $ m	ERR IncompatibleDimensions	ERR IncompatibleDimensions
 -3 MB -10-2026 -20 rad	OK -2059 MB	ERR IncompatibleDimensions
 month 077-00-8-078-$3-8-8- 07- -8-$3-8-8- -0.26!	ERR IncompatibleDimensions	ERR IncompatibleDimensions
 sterling kB	OK 1 GBP*kB	OK 1 GBP*kB
@@ -134,7 +134,7 @@ pi -0	OK 3.141592653589793	OK 3.141592653589793
 JPY 3 days	OK 3 JPY*d	OK 3 JPY*d
 .`	ERR UnexpectedCharacter('.')	ERR UnexpectedCharacter('.')
 mean mean(1)	OK 1	OK 1
-normcdf ! deg -1	OK -0.15865525393145696	OK -0.15865525393145696
+normcdf ! deg -1	ERR UnexpectedToken("!")	ERR UnexpectedToken("!")
 $R$R$R$R$R$R$R$	OK 1 $*BRL^7	OK 1 $*BRL^7
 m/m $25 linreg_slope m^300 kHz mph $500	ERR IncompatibleFunctionArguments	ERR IncompatibleFunctionArguments
 thousands per hr in 40 hours	OK 40 thousand	OK 40 thousand
@@ -159,7 +159,7 @@ leagues	OK 1 league	OK 1 league
 before Pa	OK 1 Pa	OK 1 Pa
 -20-08-2026	ERR IncompatibleOperatorType("cannot perform unary operation on date result")	ERR IncompatibleOperatorType("cannot perform unary operation on date result")
 quintillioneuromax(°F^hour	ERR UnknownFunction("quintillioneuromax")	ERR UnknownFunction("quintillioneuromax")
-!!( [2, 4])0--	OK [-6.204484017332394e23, -2]	OK [-6.204484017332394e23, -2]
+!!( [2, 4])0--	ERR UnexpectedToken("!")	ERR UnexpectedToken("!")
 sqrt 1st*m	OK 1 st^0.5*m	OK 1 st^0.5*m
 range + %	OK 0%	OK 0%
 2027-09-5 +5 mos	OK February 5, 2028 UTC	OK February 5, 2028 UTC
@@ -176,7 +176,7 @@ ft-10-2026---09-01EUR	ERR IncompatibleDimensions	ERR IncompatibleDimensions
 Chi2Test(15Da, max( 0).p_vale	ERR UnclosedParen	ERR UnclosedParen
 10 - 4 - thursday	ERR IncompatibleOperatorType("cannot perform operator '-' on scalar and date")	ERR IncompatibleOperatorType("cannot perform operator '-' on scalar and date")
 pi  @0 @06	ERR InvalidDate("invalid date format: '0'")	ERR InvalidDate("invalid date format: '0'")
-3 /(rad $3 m^1 ^2) /(rad 1 m^1 m^2) (rad 1 m^2)	OK 1 1/$*rad*m^3	OK 1 1/$*rad*m^3
+3 /(rad $3 m^1 ^2) /(rad 1 m^1 m^2) (rad 1 m^2)	OK 1 $^-1*rad^-1*m^-3	OK 1 $^-1*rad^-1*m^-3
 moe(0m,m, 1 moe(m, 1mm ,% ))	OK 1.4286238320140716 m	OK 1.4286238320140716 m
 R$€R$€b 0.52	OK 0.52 BRL^2*EUR^2*b	OK 0.52 BRL^2*EUR^2*b
 September 1, 2026	OK September 1, 2026 UTC	OK September 1, 2026 UTC
@@ -211,7 +211,7 @@ GHz m^273 -5 -09-01	OK -14 GHz*m^273	ERR IncompatibleDimensions
 1 G 10 N 1B*5 millions	OK 50000000 G*N*B	OK 50000000 G*N*B
 linreg_slope my_custom_key ( tolerance of r^2	ERR UnknownFunction("my_custom_key")	ERR UnknownFunction("my_custom_key")
 hrs  per  fm degC	ERR AffineUnitOperation("multiply")	ERR AffineUnitOperation("multiply")
-ZTest(100 m, 105 m, 15 m, 50)	OK { mean: 105 m, n: 50, p: 0.018422125454099013, p_value: 0.018422125454099013, z: 2.3570226039551585 }	OK { mean: 105 m, n: 50, p: 0.018422125454099013, p_value: 0.018422125454099013, z: 2.3570226039551585 }
+ZTest(100 m, 105 m, 15 m, 50)	OK { mean: 105 m, n: 50, p: 0.018422125454099016, p_value: 0.018422125454099016, z: 2.3570226039551585 }	OK { mean: 105 m, n: 50, p: 0.018422125454099016, p_value: 0.018422125454099016, z: 2.3570226039551585 }
 thousand N/m^2	OK 1 thousand*N/m^2	OK 1 thousand*N/m^2
 [1.2345 m, tau m]	OK [1.2345 m, 6.283185307179586 m]	OK [1.2345 m, 6.283185307179586 m]
 (05/26/20/13/20(05/26/- 05/12026-096/2010MiB - 05/1202096/2(05/26/20MiB - 05/12026-096/2010MiB - 05/6/2!0-	ERR UnclosedParen	ERR UnclosedParen
@@ -255,7 +255,7 @@ $50-1$120h.pmbday	ERR UnexpectedToken("cannot access property '.pmbday' on this 
 billions m^3	OK 1 billion*m^3	OK 1 billion*m^3
 [2 m, 3]$   [2 m, nCr 4 m]	ERR IncompatibleFunctionArguments	ERR IncompatibleDimensions
 m/m 	OK 1	OK 1
-poissoncdf(201, 200)	OK 0.49062000401382333	OK 0.49062000401382333
+poissoncdf(201, 200)	OK 0.4906200040138231	OK 0.4906200040138231
 mean BTU in J	OK 1055.05585262 J	OK 1055.05585262 J
 ICT	OK 1 ICT	OK 1 ICT
 °C + 1 K	OK 2 °C	OK 2 °C
@@ -273,7 +273,7 @@ sqrt(08-2024 m*s)	ERR EvaluationError("cannot take the square root of a negative
 -09-01€50GB	OK -59 EUR*GB	ERR IncompatibleDimensions
 $25thousand hrs	OK 25000 $*h	OK 25000 $*h
 TiB kg	OK 1 TiB*kg	OK 1 TiB*kg
-2-SampZTest(15 m, 10 m, 100 m, 50, 90 m, 50)	OK { diff: 10 m, p: 0.00008769942375590244, p_value: 0.00008769942375590244, z: 3.922322702763681 }	OK { diff: 10 m, p: 0.00008769942375590244, p_value: 0.00008769942375590244, z: 3.922322702763681 }
+2-SampZTest(15 m, 10 m, 100 m, 50, 90 m, 50)	OK { diff: 10 m, p: 0.00008769942375590236, p_value: 0.00008769942375590236, z: 3.922322702763681 }	OK { diff: 10 m, p: 0.00008769942375590236, p_value: 0.00008769942375590236, z: 3.922322702763681 }
 -12-25 	OK -37	OK -37
 $50 °C €20 in USD	ERR AffineUnitOperation("multiply")	ERR AffineUnitOperation("multiply")
 s*to to 3:001*in 3:001*1* tau 1*to to to 3:001*in 3:001*1* deg	ERR IncompatibleOperatorType("cannot perform operator '*' on date and scalar")	ERR IncompatibleOperatorType("cannot perform operator '*' on date and scalar")
@@ -289,7 +289,7 @@ $120 kB yen	OK 120 $*kB*JPY	OK 120 $*kB*JPY
 PDT	OK 1 PDT	OK 1 PDT
 -08-2026 sec	OK -2034 s	ERR IncompatibleDimensions
 $100 - 2-01-5	OK $92	ERR IncompatibleDimensions
-5+00 t[1002,s^2 0]of  %	OK [5 t*s^2, 5 t*s^2]	ERR IncompatibleDimensions
+5+00 t[1002,s^2 0]of  %	OK [4.999999999999999 t*s^2, 5.000000000000001 t*s^2]	ERR IncompatibleDimensions
 sgd	OK 1 SGD	OK 1 SGD
 N/m^2 -09-01	OK -9 Pa	ERR IncompatibleDimensions
 sign kg m^250 -10-2026	OK -2035 m^250	ERR IncompatibleDimensions
@@ -297,7 +297,7 @@ $0+$6+ $25	OK $31	OK $31
 2(3   as  6)	OK 6	OK 6
 5 pounds m/s	OK 5 lb*m/s	OK 5 lb*m/s
 GBP kB km/h minute	OK 0.016666666666666666 GBP*kB*km	OK 0.016666666666666666 GBP*kB*km
-0[10 ,20%]%%%m	OK [-5e-324 m, 5e-324 m]	OK [-5e-324 m, 5e-324 m]
+0[10 ,20%]%%%m	OK [-1e-323 m, 1e-323 m]	OK [-1e-323 m, 1e-323 m]
 6 per hour	OK 0.0016666666666666668 Hz	OK 0.0016666666666666668 Hz
 mph log10 atan2	ERR UnexpectedEnd	ERR UnexpectedEnd
 acos floor per m^2 m^-6	ERR UnexpectedToken("per")	ERR UnexpectedToken("per")
@@ -326,7 +326,7 @@ B	OK 1 B	OK 1 B
 100 km/h / 5 s to km/h/s	OK 20 km/h*s	OK 20 km/h*s
 m/s quid	OK 1 m*GBP/s	OK 1 m*GBP/s
 -10000 m^273	OK -10000 m^273	OK -10000 m^273
--12-25 [-0,1]-096K	OK [-133 K, -108 K]	OK [-133 K, -108 K]
+-12-25 [-0,1]-096K	OK [-133 K, -108 K]	ERR IncompatibleDimensions
 -6 e^2	OK -44.3343365935839	OK -44.3343365935839
 last thursday at (	ERR UnknownFunction("at")	ERR UnknownFunction("at")
 m^0.5	OK 1 m^0.5	OK 1 m^0.5
@@ -345,10 +345,10 @@ dozen +  +2...10	OK 1.0083333333333333 dozen..1.1666666666666667 dozen	OK 1.0083
 m/s^2	OK 1 m/s^2	OK 1 m/s^2
 1_PropZInt(45, 20%	ERR UnclosedParen	ERR UnclosedParen
 £25e^2kHzm/m	ERR InvalidNumber("25e")	ERR InvalidNumber("25e")
-10 USD -5 °C	ERR AffineUnitOperation("subtract")	ERR AffineUnitOperation("subtract")
+10 USD -5 °C	ERR IncompatibleDimensions	ERR IncompatibleDimensions
 sin[1,m]+in	ERR IntervalInFunction	ERR IncompatibleDimensions
 A   0 A 44$1m	OK 0 A^2*$*m	OK 0 A^2*$*m
-1 sign 1  m^74 / 1 m^273	OK 1 1/m^273	OK 1 1/m^273
+1 sign 1  m^74 / 1 m^273	OK 1 m^-273	OK 1 m^-273
 -10-2026 m/s m^100000 -07-2026 exp -12-25 pica 20% million	ERR ExponentLimitExceeded	ERR ExponentLimitExceeded
 monday e2 ( m^0	ERR UnknownFunction("e2")	ERR UnknownFunction("e2")
 km/h m^3	OK 1e-9 km^4/h	OK 1e-9 km^4/h
@@ -368,49 +368,49 @@ invt(2.975, pica	ERR UnclosedParen	ERR UnclosedParen
 $3trillion	OK $3000000000000	OK $3000000000000
 an m^3 tmoe	ERR UnexpectedEnd	ERR UnexpectedEnd
 0.0046 m/m	OK 0.0046	OK 0.0046
-1GB..3 / .2 / euros	OK 5 GB/EUR..15 GB/EUR	ERR IncompatibleDimensions
+1GB..3 / .2 / euros	OK 4.999999999999999 GB/EUR..15.000000000000002 GB/EUR	ERR IncompatibleDimensions
 J----------------------0%--------------0% 	OK 1.166 J	OK 1.166 J
 sin inches @ third ft	ERR UnexpectedCharacter('@')	ERR UnexpectedCharacter('@')
 2 days m^3 --5	OK 7 d*m^3	ERR IncompatibleDimensions
-iqr(1 AM.. 5 m)	ERR IntervalInFunction	ERR IntervalInFunction
+iqr(1 AM.. 5 m)	ERR IncompatibleFunctionArguments	ERR IncompatibleFunctionArguments
 m^6  to  bday ]  as 	ERR UnexpectedToken("]")	ERR UnexpectedToken("]")
 (0[1,2°C  fm	ERR UnclosedBracket	ERR UnclosedBracket
 euro 1	OK 1 EUR	OK 1 EUR
-1-301-300..1+ 1..10 -1..1.-02-300.10 -1..1.-02-1..1.-02-300.10 km -1..1.-02	OK -1211.2000000000007 km..-903.1999999999997 km	OK -1211.2000000000007 km..-903.1999999999997 km
+1-301-300..1+ 1..10 -1..1.-02-300.10 -1..1.-02-1..1.-02-300.10 km -1..1.-02	OK -1211.2 km..-903.2 km	ERR IncompatibleDimensions
 5[1, 3]	OK [5, 15]	OK [5, 15]
 h]°F	ERR UnexpectedToken("]")	ERR UnexpectedToken("]")
 L%%%%% point %%%%%%%%%%%%%	OK 1e-36 L*point	OK 1e-36 L*point
-%%%+ 0+ 0..5Gm^5/5 $ 1°^3/55 $ 1°^3/5 m $ 1°^3/5 	OK 0 Gm^4*°^9/$..727272.7272727279 Gm^4*°^9/$	ERR IncompatibleDimensions
+%%%+ 0+ 0..5Gm^5/5 $ 1°^3/55 $ 1°^3/5 m $ 1°^3/5 	OK 0 Gm^4*°^9/$..727272.7272727278 Gm^4*°^9/$	ERR IncompatibleDimensions
 acos 0* 5%	OK 0.07853981633974483 rad	OK 4.5 deg
 USD may($..^19 may($5 m	ERR UnknownFunction("may")	ERR UnknownFunction("may")
-[2phi m,!+ [2phi , 3ZTest m] + [2phi m,!4 m]	ERR UnclosedBracket	ERR UnclosedBracket
+[2phi m,!+ [2phi , 3ZTest m] + [2phi m,!4 m]	ERR UnexpectedToken("!")	ERR UnexpectedToken("!")
 Gm^5/m^5 00 	OK 0	OK 0
 factorial(2.5)	ERR IncompatibleFunctionArguments	ERR IncompatibleFunctionArguments
 - pi	OK -3.141592653589793	OK -3.141592653589793
 -20  in  weeks billions year dozen % ft	OK -20 wk*billion*yr*dozen*ft	OK -20 wk*billion*yr*dozen*ft
 $100 5 m	OK 500 $*m	OK 500 $*m
-poissonpdf(400, 200)	OK 6.270712132949742e-29	OK 6.270712132949742e-29
+poissonpdf(400, 200)	OK 6.270712132949743e-29	OK 6.270712132949743e-29
 0-1515206-201-06-1-0106-15206-01-5-15206-001-06-01-51206-1-1-0	OK -1597154	OK -1597154
-07-08-20226 to 17-08-2026 to  to 17-08-2026 to 20226 to 17-2026	ERR EvaluationError("cannot convert a date to '': expected a timezone or a date (subtract dates to get a duration)")	ERR EvaluationError("cannot convert a date to '': expected a timezone or a date (subtract dates to get a duration)")
+07-08-20226 to 17-08-2026 to  to 17-08-2026 to 20226 to 17-2026	ERR IncompatibleDimensions	ERR IncompatibleDimensions
 iqr(26111..15,1e4..5)	OK 12567	OK 12567
 5 ft 3 in * mi	OK 27720 ft^2	OK 27720 ft^2
 -10000 ly	OK -10000 ly	OK -10000 ly
 20-0-117-08PM-2026.5h + 18-+0226 to -1026.5hs	ERR IncompatibleOperatorType("cannot perform operator '-' on scalar and date")	ERR IncompatibleOperatorType("cannot perform operator '-' on scalar and date")
 @second1@	ERR InvalidDate("invalid date format: 'second1'")	ERR InvalidDate("invalid date format: 'second1'")
 linreg_intercept -08-2026	ERR IncompatibleFunctionArguments	ERR IncompatibleFunctionArguments
-km 1Da^-64	OK NaN km/Da^64	OK NaN km/Da^64
+km 1Da^-64	ERR ExponentLimitExceeded	ERR ExponentLimitExceeded
 septillion	OK 1 septillion	OK 1 septillion
-business_days^-8 --5	OK 6 1/business_days^8	ERR IncompatibleDimensions
+business_days^-8 --5	OK 6 business_days^-8	ERR IncompatibleDimensions
 linreg_predict(1 s, 2 s, 11 m,  m,s)linreg_predict(1 s, 2 s, 11 m,  m,s)	OK 121 m^2	OK 121 m^2
 linreg_se e^2 ! per	ERR UnexpectedEnd	ERR UnexpectedEnd
 5--3	OK 8	OK 8
 ((2 (2 (e)^(1..(1/7))^72*(1/7))^7)^026 - 0076 - 007)	OK -83..-82.99999999999929	OK -83..-82.99999999999929
 npv(0.1, %pv(0.-10,1, %pv(0. -10,-10, sqrt	ERR UnexpectedEnd	ERR UnexpectedEnd
-6/ lb 6/t	OK 0.01632932532 1/lb^2	OK 0.01632932532 1/lb^2
+6/ lb 6/t	OK 0.01632932532 lb^-2	OK 0.01632932532 lb^-2
 ++$ 20 ° billions	OK 21 $*deg*billion	OK 21 $*deg*billion
 e phi^2 mi	ERR ExponentLimitExceeded	ERR ExponentLimitExceeded
 7 AM EST - 2workdays	OK October 19, 2026 07:00:00 EST	OK October 19, 2026 07:00:00 EST
-[10 ,20*3-08-2026 -2016 10:026 10:026 -20:026 --000-00020:026 -2026[1000/0+000-08-20/6 -2 10:0 / 10:02 m]	ERR UnclosedBracket	ERR UnclosedBracket
+[10 ,20*3-08-2026 -2016 10:026 10:026 -20:026 --000-00020:026 -2026[1000/0+000-08-20/6 -2 10:0 / 10:02 m]	ERR UnexpectedCharacter(':')	ERR UnexpectedCharacter(':')
  -to[0,2%] per to[5,1] per-trillion	OK [0 trillion, 0.020000000000000004 trillion]	OK [0 trillion, 0.020000000000000004 trillion]
 days till christmas	OK 65 d	OK 65 d
 10 iqr $2km	OK 0 $*km	OK 0 $*km
@@ -420,7 +420,7 @@ point usd a sec        rad/s               $d a second in                 20 day
 1. thousands -1..51 m^4	OK 949 m^4..999 m^4	ERR IncompatibleDimensions
 factorial(0)	OK 1	OK 1
 [98/ [0m/8[0m/4,  $2[1m/8 m, thursday	ERR UnclosedBracket	ERR UnclosedBracket
- -!!!!!!!!!!!!!!!!1	OK -1	OK -1
+ -!!!!!!!!!!!!!!!!1	ERR UnexpectedToken("!")	ERR UnexpectedToken("!")
 0 km km	OK 0 km^2	OK 0 km^2
 $ + 18% -16-2010	OK -$2023	ERR IncompatibleDimensions
  as  m, 11 m,  0meter,12 m, 1meter,12 m, 1m,14 m)	ERR UnexpectedToken(",")	ERR UnexpectedToken(",")
@@ -445,8 +445,8 @@ e^2 -01-15	OK -8.610943901069351	OK -8.610943901069351
 [2, [4,[2, 3] * $5	ERR UnclosedBracket	ERR UnclosedBracket
  PER PER s t + 7,2 PER s, s t	ERR UnexpectedToken("/")	ERR UnexpectedToken("/")
 linreg_slope meters -0 m^274	ERR IncompatibleFunctionArguments	ERR IncompatibleFunctionArguments
-moe(1meter,11 m, 12 m, pi m, 14 m)	OK 7.169023072424223 m	OK 7.169023072424223 m
-%  to $of 0to $of hypgeomcdf  to $of 0to $of 00	ERR IncompatibleFunctionArguments	ERR IncompatibleFunctionArguments
+moe(1meter,11 m, 12 m, pi m, 14 m)	OK 7.169023072424225 m	OK 7.169023072424225 m
+%  to $of 0to $of hypgeomcdf  to $of 0to $of 00	ERR IncompatibleDimensions	ERR IncompatibleDimensions
 in km*m	OK 0.001 km^2	OK 0.001 km^2
 kg  6	OK 6 kg	OK 6 kg
 EST bday in -09-01 sterling TInterval -1000 °F	ERR IncompatibleFunctionArguments	ERR IncompatibleFunctionArguments
@@ -460,12 +460,12 @@ inches£25sqrt-02-30	ERR EvaluationError("cannot take the square root of a negat
 acos bdays today billions usd @ 3 days	ERR UnexpectedCharacter('@')	ERR UnexpectedCharacter('@')
 e-13 weeks MB -01-15	OK -26.281718171540955 wk*MB	ERR IncompatibleDimensions
 kHz-01-15	OK -15 kHz	ERR IncompatibleDimensions
-asin(2sin[s °(!° as ° as!° as °(!° as ° as h[(!° °(!° as ° as!° as °(!° m^NaN ° as h 2 ° g[[[[[[[[[[[[	ERR UnknownUnit("m^NaN")	ERR UnknownUnit("m^NaN")
+asin(2sin[s °(!° as ° as!° as °(!° as ° as h[(!° °(!° as ° as!° as °(!° m^NaN ° as h 2 ° g[[[[[[[[[[[[	ERR UnknownUnit("NaN")	ERR UnknownUnit("NaN")
 m^-1 km tan hundred	OK -587.2139151569291	OK -587.2139151569291
 meters 30(((((((((((((((((((((((((((((((((((0((((((((((((((((((((((((((30%1,3(	ERR RecursionLimitExceeded	ERR RecursionLimitExceeded
 $180 after thursday(2	ERR UnexpectedToken("(")	ERR UnexpectedToken("(")
-100*km/h m^-1/s	OK 360000000 1/h^2	OK 360000000 1/h^2
-1/ 1..5/ -acos.0/ -  acos.5 acos.5/ 1...0/ -  acos.5/ - acos-- 1.5 acos-- 1.501/0	OK -inf 1/rad^2..inf 1/rad^2	OK -inf 1/deg^2..inf 1/deg^2
+100*km/h m^-1/s	OK 360000000 h^-2	OK 360000000 h^-2
+1/ 1..5/ -acos.0/ -  acos.5 acos.5/ 1...0/ -  acos.5/ - acos-- 1.5 acos-- 1.501/0	OK -inf rad^-2..inf rad^-2	OK -inf deg^-2..inf deg^-2
 1  percent	OK 1%	OK 1%
 clamp £25 m^100000 exp seconds m/m €50 au cm	ERR ExponentLimitExceeded	ERR ExponentLimitExceeded
 17-0-0807-0- 077-00-8-078-$3-8-8- 07- -8-$3-8-8- -0!	OK -$989	ERR IncompatibleDimensions
@@ -473,7 +473,7 @@ rad/s 1+ 1	OK 2 rad/s	ERR IncompatibleDimensions
 GBP-6-08-2026	ERR IncompatibleOperatorType("cannot perform operator '-' on scalar and date")	ERR IncompatibleOperatorType("cannot perform operator '-' on scalar and date")
 0%off $1	OK $1	OK $1
 1GB..2 ago -P	ERR IntervalInFunction	ERR IncompatibleDimensions
-ly $1 .. -1 billions gross	OK -144000000000 ly*$..1 ly*$	ERR IncompatibleDimensions
+ly $1 .. -1 billions gross	OK -144000000000.00003 ly*$..1 ly*$	ERR IncompatibleDimensions
 days until third thursday of november	OK 29 d	OK 29 d
 sum dozens kHz	OK 1 dozen*kHz	OK 1 dozen*kHz
 sterling pint	OK 1 GBP*pt	OK 1 GBP*pt
@@ -497,13 +497,13 @@ au day m^5 / m^300 ft 1	OK 1 au*d*ft/m^295	OK 1 au*d*ft/m^295
 tan is undefined at odd multiples of $120	ERR UnknownUnit("is")	ERR UnknownUnit("is")
 100h m^52/s	OK 360000 m^52	OK 360000 m^52
 to 10	OK 10	OK 10
-1^-1[50 mi/h, 0 mi/h]/$1 km/h m^-1[50 mi/h, 0 mi/h]/[50 mi/h, 0 mi/h]/$1 m^-1[50 mi/h, 0 mi/h]/s	OK [NaN mi/$^2*h^4, NaN mi/$^2*h^4]	OK [NaN mi/$^2*h^4, NaN mi/$^2*h^4]
+1^-1[50 mi/h, 0 mi/h]/$1 km/h m^-1[50 mi/h, 0 mi/h]/[50 mi/h, 0 mi/h]/$1 m^-1[50 mi/h, 0 mi/h]/s	OK [0 mi/$^2*h^4, inf mi/$^2*h^4]	OK [0 mi/$^2*h^4, inf mi/$^2*h^4]
 0td(98._d(98._0202ps	ERR UnknownFunction("td")	ERR UnknownFunction("td")
-poissonpdf( 252,11)	OK 2.355270491384268e-91	OK 2.355270491384268e-91
+poissonpdf( 252,11)	OK 2.3552704913842683e-91	OK 2.3552704913842683e-91
 -12-25  until  quadrillion -16-2010 Chi2Test tau day_of_week s^2 deg	ERR EvaluationError("expected a date after 'until'")	ERR EvaluationError("expected a date after 'until'")
 #fht =e-10 mode	ERR UnexpectedCharacter('#')	ERR UnexpectedCharacter('#')
-[m,m/m]	OK [1 m, 1 m]	ERR IncompatibleDimensions
-chisqcdf(1e5, 1e5)	OK 0.5005947081047915	OK 0.5005947081047915
+[m,m/m]	ERR IncompatibleDimensions	ERR IncompatibleDimensions
+chisqcdf(1e5, 1e5)	OK 0.5005947081047933	OK 0.5005947081047933
 -2 e sterling median -40 !	OK 4.435775376029549e48 GBP	OK 4.435775376029549e48 GBP
 today at 20	OK October 21, 2026 20:00:00 UTC	OK October 21, 2026 20:00:00 UTC
 $1 -08-07	OK -$14	ERR IncompatibleDimensions
@@ -535,24 +535,24 @@ quintillion%-12-25	OK 0.009999999999999964 quintillion	OK 0.009999999999999964 q
 -3 %%%per-0/20	OK inf%	OK inf%
 1./ -0..0	OK -inf..inf	OK -inf..inf
 quintillion EUR N/m^2	OK 1 quintillion*EUR*N/m^2	OK 1 quintillion*EUR*N/m^2
-m^300 + 2..1017-003- 17-08-07-085-003-8	OK -128 m^300..887.0000000000009 m^300	OK -128 m^300..887.0000000000009 m^300
+m^300 + 2..1017-003- 17-08-07-085-003-8	OK -128 m^300..887 m^300	ERR IncompatibleDimensions
 2-SampZInt(100,m 0m ,5, 90P [0, 1], 10 m, 50)	ERR IntervalInFunction	ERR IntervalInFunction
  in  dozen usd	OK 1 dozen*$	OK 1 dozen*$
  in  -0 abs days km/h	OK 1 in	OK 1 in
 [1, 2] EUR [0, 2]	OK [0 EUR, 4 EUR]	OK [0 EUR, 4 EUR]
 m^100000 5%5%5	ERR ExponentLimitExceeded	ERR ExponentLimitExceeded
 ceil million EUR	OK 1 million*EUR	OK 1 million*EUR
-UTC - 1..0	OK -5e-324 UTC..1 UTC	OK -5e-324 UTC..1 UTC
+UTC - 1..0	OK 0 UTC..1 UTC	ERR IncompatibleDimensions
 fortnight percent m^09	OK 0.01 fortnight*m^9	OK 0.01 fortnight*m^9
 lm/m^2	OK 1 lm/m^2	OK 1 lm/m^2
 ₪	OK 1 ILS	OK 1 ILS
-m^-6 PI	OK 3.141592653589793 1/m^6	OK 3.141592653589793 1/m^6
+m^-6 PI	OK 3.141592653589793 m^-6	OK 3.141592653589793 m^-6
 dozen %	OK 0.01 dozen	OK 0.01 dozen
 usd .1..1	OK $0.10..$1	ERR IncompatibleDimensions
 attosecondmax(poissonpdfsecbillionse-13-10000	ERR UnknownFunction("attosecondmax")	ERR UnknownFunction("attosecondmax")
 $25PI	OK $78.54	OK $78.54
 [1, pica / [0,2]	ERR UnclosedBracket	ERR UnclosedBracket
-((2m)^(1/7-094))^30	OK 0 1/m^(19710/7)	OK 0 1/m^(19710/7)
+((2m)^(1/7-094))^30	OK 0 m^(-19710/7)	OK 0 m^(-19710/7)
 nCr deg $3 meters °C^2 -2 after  after 	ERR AffineUnitOperation("exponentiate")	ERR AffineUnitOperation("exponentiate")
  to  fm 1 rad/s m-- tdy	ERR IncompatibleOperatorType("cannot perform unary operation on date result")	ERR IncompatibleOperatorType("cannot perform unary operation on date result")
 s^2 kg more than€5	ERR IncompatibleDimensions	ERR IncompatibleDimensions
@@ -567,7 +567,7 @@ m/m off hrs m^4  to  m^100000 radius linreg_se -09-01	ERR ExponentLimitExceeded	
 ago 10	OK 10	OK 10
 invt(0.48, 111111111) 10invt(0.48, sun 100invt(0.48, 11111) invt(0.48, 11111)	ERR UnclosedParen	ERR UnclosedParen
 day --	OK 0 d	OK 0 d
-m-- to 12-087-885 + 2...7-00+ 2...1017-003-8	OK -969.1983000000005 m..-966 m	ERR IncompatibleDimensions
+m-- to 12-087-885 + 2...7-00+ 2...1017-003-8	OK -969.1983000000001 m..-966 m	ERR IncompatibleDimensions
 1 -100	OK -99	OK -99
 (0[secs per-------------0,1]5/6/2-------sum(10 ..0.. -1)sum(10 e^2 .2).. -1)sum(10 ..0.. .2)2026-010-	ERR UnexpectedToken("adjacent numbers without an operator near '0.2'")	ERR UnexpectedToken("adjacent numbers without an operator near '0.2'")
 phi^2 - km	OK 1.618033988749895 km	ERR IncompatibleDimensions
@@ -610,7 +610,7 @@ GiB exp 5 m $50 1e PI ! GB	ERR InvalidNumber("1e")	ERR InvalidNumber("1e")
 pi cos pounds UTC km 3 s	ERR IncompatibleDimensions	ERR IncompatibleDimensions
 days euros -10000 minutes mm quadrillion °C	ERR AffineUnitOperation("multiply")	ERR AffineUnitOperation("multiply")
 mod(mod($51,3)1,3)	OK $0	OK $0
-[1 m, 3 m] + 0++m++++ in +++++++in ++++ trillion	OK [4.152399999999999 m, 6.152400000000003 m]	OK [4.152399999999999 m, 6.152400000000003 m]
+[1 m, 3 m] + 0++m++++ in +++++++in ++++ trillion	OK [4.152399999999999 m, 6.152400000000002 m]	ERR IncompatibleDimensions
 april ( sum Chi2Test GHz -40 yen GiB of	ERR UnknownFunction("april")	ERR UnknownFunction("april")
  until  €50	ERR EvaluationError("expected a date after 'until'")	ERR EvaluationError("expected a date after 'until'")
 m/m d	OK 1 d	OK 1 d
@@ -628,7 +628,7 @@ year USD	OK 1 yr*$	OK 1 yr*$
 °C+ 1+ 0 	OK 2 °C	ERR IncompatibleDimensions
 working_days	OK 1 workdays	OK 1 workdays
 -08!	OK -40320	OK -40320
-03-0-80-208m^2-85 + 2...1017-003-8	OK -380.8983000000002 m^2..-379 m^2	ERR IncompatibleDimensions
+03-0-80-208m^2-85 + 2...1017-003-8	OK -380.8983 m^2..-379 m^2	ERR IncompatibleDimensions
 [1 m, 3 m] sum	ERR UnexpectedEnd	ERR UnexpectedEnd
 1+1	OK 2	OK 2
 meter 	OK 1 m	OK 1 m
@@ -642,7 +642,7 @@ s ms^6/m	OK 1e-18 s^7/m	OK 1e-18 s^7/m
 atm cos mm e12 m^273 sin r2 .year	ERR UnknownUnit("e12")	ERR UnknownUnit("e12")
 0.05	OK 0.05	OK 0.05
 phi$2	OK $3.24	OK $3.24
-1$mm^7€m- 07-1..01-200	OK -207000 $*mm^8*EUR..-207000 $*mm^8*EUR	ERR IncompatibleDimensions
+1$mm^7€m- 07-1..01-200	OK -206999.99999999994 $*mm^8*EUR..-206999.99999999988 $*mm^8*EUR	ERR IncompatibleDimensions
 UTC -20 -6-3	OK -28 UTC	ERR IncompatibleDimensions
 111^31 00 A 44TIntervalStaӷuӷzðð(sð(s=0$5($5Chi2Test0	ERR UnknownFunction("TIntervalStaӷuӷzðð")	ERR UnknownFunction("TIntervalStaӷuӷzðð")
 3 * 4.52 smoot	OK 13.56 smoot	OK 13.56 smoot
@@ -670,7 +670,7 @@ e-19 googol	OK -1.9e101	OK -1.9e101
 pound inches mA	OK 1 lb*in*mA	OK 1 lb*in*mA
 min(3 m, 1 - 5 m)	OK -4 m	ERR IncompatibleDimensions
 nCr(5, 2)	OK 10	OK 10
-moe(10 m, 12 m, 11 m, -07-2026 m)	OK 1626.2305809898307 m	ERR IncompatibleDimensions
+moe(10 m, 12 m, 11 m, -07-2026 m)	OK 1626.2305809898303 m	ERR IncompatibleDimensions
 3526-08-07 10:30:00 kmph -07 10:3:00 +h*3e2024 .e	ERR InvalidNumber("3e2024")	ERR InvalidNumber("3e2024")
 222222(31 april r2	ERR InvalidDate("April 31, 2026 is not a valid calendar date")	ERR InvalidDate("April 31, 2026 is not a valid calendar date")
 (04/26/2011)6/26/20ays	ERR UnknownUnit("ays")	ERR UnknownUnit("ays")
@@ -762,7 +762,7 @@ fortnight/pi	OK 0.31830988618379064 fortnight	OK 0.31830988618379064 fortnight
 until sun	OK 4 d	OK 4 d
 J----------------------0%-------------0% 	OK 1.166 J	OK 1.166 J
 ( atan2 minute off sin mean( $1 pc	ERR UnclosedParen	ERR UnclosedParen
-h m^-1/s	OK 3600 1/m	OK 3600 1/m
+h m^-1/s	OK 3600 m^-1	OK 3600 m^-1
 ($500 per 5off (($100 per day) )	ERR UnclosedParen	ERR UnclosedParen
 0.00	OK 0	OK 0
 billions to .09,8	ERR UnexpectedToken(",")	ERR UnexpectedToken(",")
@@ -804,7 +804,7 @@ irr(-1-100,-100, 19)	OK -0.8368756493219702	OK -0.8368756493219702
 ] -20 °C^2 GHz november an	ERR AffineUnitOperation("exponentiate")	ERR AffineUnitOperation("exponentiate")
 -6 x pm sum sin °F	ERR UnknownUnit("x")	ERR UnknownUnit("x")
 phi 3(((((((((((((((((((((((((((((((((0((((((((((((((((((((((((((30%1-3(	ERR RecursionLimitExceeded	ERR RecursionLimitExceeded
-2306cos--13306cos-cos--13306cos-3	OK 1266.5646462162442	OK 2224.0562578509994
+2306cos--13306cos-cos--13306cos-3	OK 1266.5646462162442	OK 2224.0562578510057
 GBP $2	OK 2 GBP*$	OK 2 GBP*$
 invt(0.196,75 )invt(0.196,75 )	OK 0.741265307104343	OK 0.741265307104343
 long ton	OK 1 long_ton	OK 1 long_ton
@@ -813,17 +813,17 @@ long ton	OK 1 long_ton	OK 1 long_ton
 hr quintillion	OK 1 h*quintillion	OK 1 h*quintillion
 1$ -08-2026	OK -$2033	ERR IncompatibleDimensions
 [3 m, 7 m]	OK [3 m, 7 m]	OK [3 m, 7 m]
-[m,2] more than m	OK [2 m, 3 m]	ERR IncompatibleDimensions
+[m,2] more than m	OK [1.9999999999999998 m, 3.0000000000000004 m]	ERR IncompatibleDimensions
 (bdays until end of q1 in-P(bdays until end of q1 in(bdays until end of q1 in-P(bdays until end of q1 -08-07	ERR UnclosedParen	ERR UnclosedParen
 till °F	ERR EvaluationError("expected a date after 'until'")	ERR EvaluationError("expected a date after 'until'")
 ((2 m)^(1/7)(1/7))^4	OK 0.0006189064094697824 m^(4/7)	OK 0.0006189064094697824 m^(4/7)
-3 /(rad  m^1 ^2) /(rad 1 m^1 m^2) (rad 1 m^2)	OK 3 1/rad*m^3	OK 3 1/rad*m^3
+3 /(rad  m^1 ^2) /(rad 1 m^1 m^2) (rad 1 m^2)	OK 3 rad^-1*m^-3	OK 3 rad^-1*m^-3
 0 inches	OK 0 in	OK 0 in
 07-09:0-202	ERR IncompatibleOperatorType("cannot perform operator '-' on scalar and date")	ERR IncompatibleOperatorType("cannot perform operator '-' on scalar and date")
 sqrt 16 m^2	OK 4 m	OK 4 m
 predictmean(fvattosecond as $2endpica	ERR UnknownFunction("predictmean")	ERR UnknownFunction("predictmean")
 max(3 m, 1 m,  m)	OK 3 m	OK 3 m
-E/ km	OK 2.718281828459045 1/km	OK 2.718281828459045 1/km
+E/ km	OK 2.718281828459045 km^-1	OK 2.718281828459045 km^-1
  as   until  pounds  after  Da -10-2026 1e billions sqrt	ERR InvalidNumber("1e")	ERR InvalidNumber("1e")
 2 MB	OK 2 MB	OK 2 MB
 €20 ly	OK 20 EUR*ly	OK 20 EUR*ly
@@ -880,14 +880,14 @@ max month	OK 1 mo	OK 1 mo
 10 m^274	OK 10 m^274	OK 10 m^274
 m^9 EUR /m^-6* 5 L	OK 5 m^15*EUR*L	OK 5 m^15*EUR*L
 nCr$120atm	ERR IncompatibleFunctionArguments	ERR IncompatibleFunctionArguments
-m ..ft% m% m	OK 0.001076391041670972 ft^3..0.00353146667214886 ft^3	OK 0.001076391041670972 ft^3..0.00353146667214886 ft^3
-$500$5m^250€20	OK 50000 $^2*m^250*EUR	OK 50000 $^2*m^250*EUR
+m ..ft% m% m	OK 0.001076391041670972 ft^3..0.0035314666721488596 ft^3	OK 0.001076391041670972 ft^3..0.0035314666721488596 ft^3
+$500$5m^250€20	ERR UnexpectedToken("$")	ERR UnexpectedToken("$")
 0 ° 0 °C as -5°F	OK 32 °F	OK 32 °F
 1  meter °-02K	ERR IncompatibleDimensions	ERR IncompatibleDimensions
 %%%atan%%%%%%$googol%atan%%%%%% quadrillion %	OK 0 rad^2*$*googol*quadrillion	OK 0 deg^2*$*googol*quadrillion
 $2 -3	OK -$1	ERR IncompatibleDimensions
 0 -- million as %	OK 100000000%	OK 100000000%
-1..12 / -0..1.2 / -1...2 minutes -1..1.2 / -1..12 / -0..1.2 / -1.	OK NaN Hz..NaN Hz	ERR IncompatibleDimensions
+1..12 / -0..1.2 / -1...2 minutes -1..1.2 / -1..12 / -0..1.2 / -1.	OK -inf Hz..inf Hz	ERR IncompatibleDimensions
 %/%euro% mA	OK 0.0001 EUR*mA/%	OK 0.0001 EUR*mA/%
 slopemAft0$5°C^1euroe308	ERR UnknownUnit("slopemAft0")	ERR UnknownUnit("slopemAft0")
 sqrt -1000	ERR EvaluationError("cannot take the square root of a negative value")	ERR EvaluationError("cannot take the square root of a negative value")
@@ -914,8 +914,8 @@ cm m^09 m	OK 1 cm*m^10	OK 1 cm*m^10
 [1,2] per-08262 secs	OK [-0.00024207213749697412 Hz, -0.00012103606874848704 Hz]	OK [-0.00024207213749697412 Hz, -0.00012103606874848704 Hz]
 °C^2 1/°F	ERR AffineUnitOperation("exponentiate")	ERR AffineUnitOperation("exponentiate")
 -20	OK -20	OK -20
-[1 m,  to  m]+++-2020++++0.+++ in ++++++++++%++++++++++ -02-3++++++ 0++++++0+ in ++++++++++%++++++%++++ -02-30	OK [-2318.125117690005 m, -2318.125117689995 m]	OK [-2318.125117690005 m, -2318.125117689995 m]
-euros / [0,h]	OK [1 EUR/h, inf EUR/h]	ERR IncompatibleDimensions
+[1 m,  to  m]+++-2020++++0.+++ in ++++++++++%++++++++++ -02-3++++++ 0++++++0+ in ++++++++++%++++++%++++ -02-30	OK [-2318.125117690002 m, -2318.125117689998 m]	ERR IncompatibleDimensions
+euros / [0,h]	OK [0.9999999999999998 EUR/h, inf EUR/h]	ERR IncompatibleDimensions
 1.23456 m	OK 1.23456 m	OK 1.23456 m
 cos(90 -09-01	ERR UnclosedParen	ERR UnclosedParen
 1205	OK 1205	OK 1205
@@ -932,12 +932,12 @@ cm = 10$m  m^-15 m  m^-1	ERR UnexpectedCharacter('=')	ERR UnexpectedCharacter('=
 August 11, 2026	OK August 11, 2026 UTC	OK August 11, 2026 UTC
 mm $5 -01-01	OK 3 mm*$	ERR IncompatibleDimensions
 -08-2026 of 22t of 2s of 2ys*0t of m/m	OK -8 t^2*s*ys	ERR IncompatibleDimensions
-[1 m m,2phi Chi2Test [2phi m,!4 m]	ERR UnclosedBracket	ERR UnclosedBracket
+[1 m m,2phi Chi2Test [2phi m,!4 m]	ERR UnexpectedToken("!")	ERR UnexpectedToken("!")
  to sterling	OK 1 GBP	OK 1 GBP
 TiB-01-01	OK -1 TiB	ERR IncompatibleDimensions
 +1	OK 1	OK 1
 5+  %.e12%%..h-$-	ERR UnexpectedToken("%")	ERR UnexpectedToken("%")
-1!!!!!!!!!!!!! !!!!!!as!!!!!!!!!!!!!!acos!!!!!!!!!!!!!!!!!!!!!!!!!!!!-1--	OK 1 rad	OK 57.29577951308232 deg
+1!!!!!!!!!!!!! !!!!!!as!!!!!!!!!!!!!!acos!!!!!!!!!!!!!!!!!!!!!!!!!!!!-1--	ERR UnexpectedToken("!")	ERR UnexpectedToken("!")
 million$100	OK 100 million*$	OK 100 million*$
 +$off @2garbage0$2  @  	ERR InvalidDate("invalid date format: '2garbage0$2'")	ERR InvalidDate("invalid date format: '2garbage0$2'")
 range(0°C,°C)	OK 1 K	OK 1 K
@@ -953,20 +953,20 @@ sin +.2	OK 0.19866933079506122	OK 0.003490651415223732
 [1,2] atan [-1,1]	ERR IntervalInFunction	ERR IntervalInFunction
 $80 MiB	OK 80 $*MiB	OK 80 $*MiB
 [ usd, 6 usd] per second in 10 seconds	OK [$10, $60]	OK [$10, $60]
-[-1,1]m%--%--1	OK [0.9898999999999999 m, 1.0101000000000002 m]	OK [0.9898999999999999 m, 1.0101000000000002 m]
+[-1,1]m%--%--1	OK [0.9898999999999999 m, 1.0101000000000002 m]	ERR IncompatibleDimensions
 £25 20%	OK 5 GBP	OK 5 GBP
 1%C m t	OK 0.01 C*m*t	OK 0.01 C*m*t
 m^9 in --5^billion	ERR ExponentLimitExceeded	ERR ExponentLimitExceeded
 cd per [-1,1]	OK [-inf cd, inf cd]	OK [-inf cd, inf cd]
  m^273	OK 1 m^273	OK 1 m^273
 -mean(after	ERR UnexpectedEnd	ERR UnexpectedEnd
-2 /m^2 /m^5 	OK 2 1/m^7	OK 2 1/m^7
+2 /m^2 /m^5 	OK 2 m^-7	OK 2 m^-7
 second linreg_slope cd	ERR IncompatibleFunctionArguments	ERR IncompatibleFunctionArguments
 billion kg day fortnight	OK 14 billion*kg*d^2	OK 14 billion*kg*d^2
 2-PropZInt(45,0, 30, 10)1Z	ERR IncompatibleFunctionArguments	ERR IncompatibleFunctionArguments
 [10 N, sun N] * [2 m, 5 m]	ERR UnclosedBracket	ERR UnclosedBracket
 [1 m ,in +++++++m^9 m ++++++m^9++in ++in °C	ERR UnclosedBracket	ERR UnclosedBracket
-%%%..5 $ 1°^4 	OK 0 $*°^4..0 $*°^4	ERR IncompatibleDimensions
+%%%..5 $ 1°^4 	ERR IncompatibleDimensions	ERR IncompatibleDimensions
 fm °C $5 e -6	ERR AffineUnitOperation("multiply")	ERR AffineUnitOperation("multiply")
 + kHz km/h GHz iqr mA e-13	OK -13000000 kHz^2*km*mA/h	ERR IncompatibleDimensions
 percent dozens kg £25	OK 0.25 dozen*kg*GBP	OK 0.25 dozen*kg*GBP
@@ -983,30 +983,30 @@ nCr(1,nCr(1,1))	OK 1	OK 1
 ( m..4 m)	OK 1 m..4 m	OK 1 m..4 m
 perm ,in +6 ,in + °C^2 +n(07 	ERR AffineUnitOperation("exponentiate")	ERR AffineUnitOperation("exponentiate")
 hrs --	OK 0 h	OK 0 h
-5[10,s 0]of   t[002,s^2 0]of -6	OK [-600 s^3*t, 0 s^3*t]	ERR IncompatibleDimensions
+5[10,s 0]of   t[002,s^2 0]of -6	OK [-600.0000000000002 s^3*t, 0 s^3*t]	ERR IncompatibleDimensions
 -10000 m	OK -10000 m	OK -10000 m
 irr(-1 rad/s	ERR UnclosedParen	ERR UnclosedParen
 dollar m/s	OK 1 $*m/s	OK 1 $*m/s
 (m^3)$^14	OK 1 m^3*$^14	OK 1 m^3*$^14
-corr(0..5, 100..1)	OK -0.08610115720646191	OK -0.08610115720646191
-[1 ,0%%%]%-%%02-30%	OK [-31%, -30%]	OK [-31%, -30%]
+corr(0..5, 100..1)	OK -0.08610115720646193	OK -0.08610115720646193
+[1 ,0%%%]%-%%02-30%	OK [-31.000000000000004%, -29.999999999999993%]	OK [-31.000000000000004%, -29.999999999999993%]
 29 d	OK 29 d	OK 29 d
 workdays -- seconds	OK 1.000011574074074 workdays	OK 1.000011574074074 workdays
 attosecond m^0	OK 1 as	OK 1 as
 smoot-40	OK -39 smoot	ERR IncompatibleDimensions
 [2 m, 3]$  m^0[2m, 4 m][2 m, 4 m]	OK [8 m^3*$, 48 m^3*$]	ERR IncompatibleDimensions
  as -16-2010kB	OK -2026 kB	ERR IncompatibleDimensions
-5[10,s ]of   t[02,s^2 0]of %	OK [0 s^3*t, 1 s^3*t]	ERR IncompatibleDimensions
+5[10,s ]of   t[02,s^2 0]of %	OK [0 s^3*t, 1.0000000000000002 s^3*t]	ERR IncompatibleDimensions
 + m^6	OK 1 m^6	OK 1 m^6
 -09-01 range km	OK -9 km	ERR IncompatibleDimensions
 -1 / 0	OK -inf	OK -inf
 01 in K °-00K-1 -07-2026	OK 1 K*deg	ERR IncompatibleDimensions
-5!!	OK 6.689502913449124e198	OK 6.689502913449124e198
+5!!	OK 6.689502913449127e198	OK 6.689502913449127e198
 e-19MiB	OK -16.281718171540955 MiB	ERR IncompatibleDimensions
 m^100000 1*in 1* deg	ERR ExponentLimitExceeded	ERR ExponentLimitExceeded
 $5$5$5$5 $1	OK 625 $^5	OK 625 $^5
 EUR mode m^100000 day_of_week tolerance °C^2 / max( $5	ERR ExponentLimitExceeded	ERR ExponentLimitExceeded
-pc 3 * [2 m, 144m]	OK [6 pc*m, 432 pc*m]	OK [6 pc*m, 432 pc*m]
+pc 3 * [2 m, 144m]	OK [6.000000000000001 pc*m, 432.0000000000001 pc*m]	OK [6.000000000000001 pc*m, 432.0000000000001 pc*m]
 MDT	OK 1 MDT	OK 1 MDT
 month$2euro	OK 2 mo*$*EUR	OK 2 mo*$*EUR
 0 after $50 lb 15%	ERR IncompatibleDimensions	ERR IncompatibleDimensions
@@ -1018,7 +1018,7 @@ rad bdays	OK 1 rad*bdays	OK 1 rad*bdays
 8 @8-@	ERR InvalidDate("invalid date format: '8-'")	ERR InvalidDate("invalid date format: '8-'")
 km m^2 pc -08-01 --5	OK -0.000003 km^3*pc	ERR IncompatibleDimensions
 max 5 max(max m^-6 max(45tan(45) 45tan(45) 1 )	ERR UnclosedParen	ERR UnclosedParen
-°F --[1, 10144]	OK [1.9999999999998521 °F, 10145 °F]	OK [1.9999999999998521 °F, 10145 °F]
+°F --[1, 10144]	OK [1.9999999999998521 °F, 10145.000000000002 °F]	ERR IncompatibleDimensions
 2026-08-07 10:30:00 + 3 hours	OK August 7, 2026 13:30:00 UTC	OK August 7, 2026 13:30:00 UTC
 1e999	ERR InvalidNumber("1e999")	ERR InvalidNumber("1e999")
 new year's	OK January 1, 2027 UTC	OK January 1, 2027 UTC
@@ -1031,7 +1031,7 @@ height ( --5 p_value vat m/s^2	ERR UnknownFunction("height")	ERR UnknownFunction
 sqrt sqrt sqrt sec 8	OK 8 s^0.125	OK 8 s^0.125
 $400	OK $400	OK $400
 ((6 + 3) garbage (4 + 5))^2	ERR UnknownFunction("garbage")	ERR UnknownFunction("garbage")
-3.5-m^-6	OK 2.5 1/m^6	ERR IncompatibleDimensions
+3.5-m^-6	OK 2.5 m^-6	ERR IncompatibleDimensions
 max km millions 0 GBP	OK 0 km*million*GBP	OK 0 km*million*GBP
 date(26, 1, 30)date(2026, 1, 30)	ERR IncompatibleOperatorType("cannot perform operator '*' on dates")	ERR IncompatibleOperatorType("cannot perform operator '*' on dates")
 percent dozens minute kg	OK 0.01 dozen*min*kg	OK 0.01 dozen*min*kg
@@ -1059,7 +1059,7 @@ sin deg	OK 0.01745240643728351	OK 0.01745240643728351
 24 to trillion	OK 2.4e-11 trillion	OK 2.4e-11 trillion
 mA thousand	OK 1 mA*thousand	OK 1 mA*thousand
 $25  to  ( m/m	ERR UnclosedParen	ERR UnclosedParen
-gross + 2..%%m/m%%%m/m%%%%	OK 1 gross..1 gross	OK 1 gross..1 gross
+gross + 2..%%m/m%%%m/m%%%%	OK 1 gross..1.0000000000000002 gross	OK 1 gross..1.0000000000000002 gross
 m^-6 unknown_unit_xyz ( e2 mi	ERR UnknownFunction("unknown_unit_xyz")	ERR UnknownFunction("unknown_unit_xyz")
 2--51	OK 53	OK 53
 e-19GB	OK -16.281718171540955 GB	ERR IncompatibleDimensions
@@ -1071,7 +1071,7 @@ dollar mode euro max $3 $2	OK 6 $^3*EUR	OK 6 $^3*EUR
 00mm^2[1pound m, km/h	ERR UnclosedBracket	ERR UnclosedBracket
 Gm^2$20 1e	ERR InvalidNumber("1e")	ERR InvalidNumber("1e")
 $5m/s^20 dozen hr in 40 hours	OK 200 $*m*dozen*h^2/s^20	OK 200 $*m*dozen*h^2/s^20
-std(10, °)	OK 7.058726470370591	OK 7.058726470370591
+std(10, °)	OK 7.0587264703705905	OK 7.0587264703705905
 ( 0505/66/205/26/20/05/26/2010) linreg_intercept days	ERR IncompatibleOperatorType("cannot perform operator '/' on scalar and date")	ERR IncompatibleOperatorType("cannot perform operator '/' on scalar and date")
 pi m^300 -08-2026	OK -2030.85840734641 m^300	ERR IncompatibleDimensions
 m^2 meters	OK 1 m^3	OK 1 m^3
@@ -1094,13 +1094,13 @@ twips	OK 1 twip	OK 1 twip
 workdays quantile  until  $85 quintillion	ERR EvaluationError("expected a date after 'until'")	ERR EvaluationError("expected a date after 'until'")
 20% -12-25	OK -29	OK -29
 ((m)^(1/7))^7 to m	OK 1 m	OK 1 m
-1-300..1+ 1..10 -1..1-1.-02-300...10 -102-300..1+ 1.1+ 1..10	OK -1001.9000000000001..-86	OK -1001.9000000000001..-86
+1-300..1+ 1..10 -1..1-1.-02-300...10 -102-300..1+ 1.1+ 1..10	OK -1001.9000000000001..-85.99999999999999	OK -1001.9000000000001..-85.99999999999999
 5 km to m	OK 5000 m	OK 5000 m
 meter $120	OK 120 m*$	OK 120 m*$
 -01-15 m^300	OK -16 m^300	ERR IncompatibleDimensions
 m business_days	OK 1 m*business_days	OK 1 m*business_days
 99.8 m/s^.8 fm	OK 99.8 m*fm/s^0.8	OK 99.8 m*fm/s^0.8
-ago $1$  days* $1$ * 412m m^9 d^250	OK NaN $^4*d^251*m^10	OK NaN $^4*d^251*m^10
+ago $1$  days* $1$ * 412m m^9 d^250	ERR ExponentLimitExceeded	ERR ExponentLimitExceeded
 [98/ m/s^2 10.2 m] $2[1m/8 m, 1m/2]	ERR UnexpectedToken("expected ',' between interval bounds")	ERR UnexpectedToken("expected ',' between interval bounds")
 [4.666666666666666 m/s, 5.36842105263158 m/s]	OK [4.666666666666666 m/s, 5.36842105263158 m/s]	OK [4.666666666666666 m/s, 5.36842105263158 m/s]
 days-3e^2	ERR InvalidNumber("3e")	ERR InvalidNumber("3e")
@@ -1108,7 +1108,7 @@ days-3e^2	ERR InvalidNumber("3e")	ERR InvalidNumber("3e")
 L%%%%% %%%normcdf-08-01	OK -1 L	ERR IncompatibleDimensions
 billionse300	ERR UnknownUnit("billionse300")	ERR UnknownUnit("billionse300")
 feb 29 20	ERR InvalidDate("February 29, 2026 is not a valid calendar date")	ERR InvalidDate("February 29, 2026 is not a valid calendar date")
-m^-1 3	OK 3 1/m	OK 3 1/m
+m^-1 3	OK 3 m^-1	OK 3 m^-1
 PI hour $2 atm	OK 6.283185307179585 h*$*atm	OK 6.283185307179585 h*$*atm
  °^2	OK 1 °^2	OK 1 °^2
 $50 per hr deg 4hours	OK 200 $*deg	OK 200 $*deg
@@ -1116,8 +1116,8 @@ m 3*13 V  pica 2 V *1  V *1 m	OK 0.3302 m^3*V^3	OK 0.3302 m^3*V^3
 sqrt ly m^-6	OK 1 ly^0.5/m^6	OK 1 ly^0.5/m^6
 [1 m, m] m/m in+in++ 	OK [39.37007874015748 in, 39.37007874015748 in]	OK [39.37007874015748 in, 39.37007874015748 in]
 kg hours pounds	OK 0.45359237 kg^2*h	OK 0.45359237 kg^2*h
-seconds normcdf -2	OK 0.022750131948179243 s	OK 0.022750131948179243 s
-point usd a sec..       d a s   ..   d a      d a second in  1 days	OK 0.000011574074074074073 point*$/s^2*d..86400 point*$/s^2*d	OK 0.000011574074074074073 point*$/s^2*d..86400 point*$/s^2*d
+seconds normcdf -2	OK 0.022750131948179216 s	OK 0.022750131948179216 s
+point usd a sec..       d a s   ..   d a      d a second in  1 days	OK 0.000011574074074074072 point*$/s^2*d..86400.00000000001 point*$/s^2*d	OK 0.000011574074074074072 point*$/s^2*d..86400.00000000001 point*$/s^2*d
 sterling ]!!!!!!-	ERR UnexpectedToken("]")	ERR UnexpectedToken("]")
 e-20	OK -17.281718171540955	OK -17.281718171540955
 lninvt(0.97N, tau	ERR UnknownFunction("lninvt")	ERR UnknownFunction("lninvt")
@@ -1139,13 +1139,13 @@ hypgeomcdf(20,1 -0, 2, --1)	OK 0.9	OK 0.9
 -211irr(-2-100,  until  -100, 60)	ERR EvaluationError("expected a date after 'until'")	ERR EvaluationError("expected a date after 'until'")
 e^2 (pi /2)	OK 11.606702178681692	OK 11.606702178681692
 ---------------------------------------------------------------1..3 m-5	OK -37 m..-2 m	ERR IncompatibleDimensions
-tmoe(15 m, 25)	OK 6.191695684884076 m	OK 6.191695684884076 m
+tmoe(15 m, 25)	OK 6.191695684884078 m	OK 6.191695684884078 m
 2.26796185 kg	OK 2.26796185 kg	OK 2.26796185 kg
  quadrillion s	OK 1 quadrillion*s	OK 1 quadrillion*s
 3/%0-°C^2	ERR AffineUnitOperation("exponentiate")	ERR AffineUnitOperation("exponentiate")
 easter	OK March 28, 2027 UTC	OK March 28, 2027 UTC
 $3 $85 day	OK 255 $^2*d	OK 255 $^2*d
-3 hours before today at 5pm to to 5pm in hours	ERR EvaluationError("cannot convert a date to 'h': expected a timezone or a date (subtract dates to get a duration)")	ERR EvaluationError("cannot convert a date to 'h': expected a timezone or a date (subtract dates to get a duration)")
+3 hours before today at 5pm to to 5pm in hours	OK 3 h	OK 3 h
 1e16 log10 2 - 1e16	OK -6989700043360188	OK -6989700043360188
 irr(1e300, -1e300, 1e300)	ERR EvaluationError("irr did not converge: no rate makes the NPV zero")	ERR EvaluationError("irr did not converge: no rate makes the NPV zero")
 2.26796185 bar	OK 2.26796185 bar	OK 2.26796185 bar
@@ -1155,7 +1155,7 @@ bday * 5%	OK 0.05 bdays	OK 0.05 bdays
 abs 1e	ERR InvalidNumber("1e")	ERR InvalidNumber("1e")
 quid pm business_days	OK 1 GBP*pm*business_days	OK 1 GBP*pm*business_days
  .15555555555555555555555555555+ km 1	OK 1.1555555555555557 km	ERR IncompatibleDimensions
-3300 dozen m( 1 m^2) /(rad 1 m^1 m^2) /(rad 1 m^2)	OK 39600 1/rad^2*m^2	OK 39600 1/rad^2*m^2
+3300 dozen m( 1 m^2) /(rad 1 m^1 m^2) /(rad 1 m^2)	OK 39600 rad^-2*m^-2	OK 39600 rad^-2*m^-2
 -3 h -6	OK -9 h	ERR IncompatibleDimensions
 r2 @ fifth e16 atanh millions	ERR UnexpectedCharacter('@')	ERR UnexpectedCharacter('@')
 °F-5	OK -4.0000000000000115 °F	ERR IncompatibleDimensions
@@ -1171,11 +1171,11 @@ d until end of year	OK 71 d	OK 71 d
 -100°C	OK -100 °C	OK -100 °C
 from mode	ERR UnknownUnit("from")	ERR UnknownUnit("from")
 -0googol	OK 0	OK 0
-! euros	ERR IncompatibleDimensions	ERR IncompatibleDimensions
+! euros	ERR UnexpectedToken("!")	ERR UnexpectedToken("!")
 20% mean $1	OK $0.20	OK $0.20
 mean(0 m ..30m)mean(0 m ..30m)mean( m ..30m)mean( m ..30m)	OK 54056.25 m^4	OK 54056.25 m^4
 trillion linreg_intercept r2 hr ceil	ERR UnexpectedEnd	ERR UnexpectedEnd
-Gm^52	OK NaN Gm^52	OK NaN Gm^52
+Gm^52	ERR ExponentLimitExceeded	ERR ExponentLimitExceeded
 irr(-2100,60,000, 60,000, 60,0-100, -100, 0,108, 60e200)	ERR EvaluationError("irr did not converge: no rate makes the NPV zero")	ERR EvaluationError("irr did not converge: no rate makes the NPV zero")
 1 pt in mL	OK 473.176473 mL	OK 473.176473 mL
 work_days	OK 1 workdays	OK 1 workdays
@@ -1183,7 +1183,7 @@ work_days	OK 1 workdays	OK 1 workdays
 -PropZInt (	ERR UnknownFunction("PropZInt")	ERR UnknownFunction("PropZInt")
 2 -10000	OK -9998	OK -9998
 imperial fluid ounce	OK 1 imp_fl_oz	OK 1 imp_fl_oz
-[-510mm^27,3 -1] + [2, 3][10mm^27,3 -1] + [2, 3]	OK [-504 mm^27, 35 mm^27]	ERR IncompatibleDimensions
+[-510mm^27,3 -1] + [2, 3][10mm^27,3 -1] + [2, 3]	OK [-504.00000000000006 mm^27, 35.00000000000001 mm^27]	ERR IncompatibleDimensions
 150. pi	OK 471.23889803846896	OK 471.23889803846896
 year kmph TiB	OK 1 yr*kmph*TiB	OK 1 yr*kmph*TiB
 [$m,3]% kHz	OK [0.009999999999999998 $*m*kHz, 0.030000000000000002 $*m*kHz]	ERR IncompatibleDimensions
@@ -1192,11 +1192,11 @@ x((in rs phi^2  hours	ERR UnknownFunction("x")	ERR UnknownFunction("x")
 mi/h °C	ERR AffineUnitOperation("multiply")	ERR AffineUnitOperation("multiply")
 cos(0 rad)	OK 1	OK 1
 ( [1,2] per-10 asin 05/1026	ERR UnclosedParen	ERR UnclosedParen
-invt(.81, 1)	OK 1.4714553158199684	OK 1.4714553158199684
+invt(.81, 1)	OK 1.4714553158199675	OK 1.4714553158199675
 floor hrs tmoe fv kB sin * m^100000 °C	ERR ExponentLimitExceeded	ERR ExponentLimitExceeded
 -10-6-3	OK -19	OK -19
 $85range-09-01	OK -$1	ERR IncompatibleDimensions
-°C---- [-0,1]56-2---- m^0	OK [56.99999999999983 °C, 113.00000000000017 °C]	OK [56.99999999999983 °C, 113.00000000000017 °C]
+°C---- [-0,1]56-2---- m^0	OK [56.99999999999983 °C, 113.00000000000017 °C]	ERR IncompatibleDimensions
 $2 -08-2026	OK -$2032	ERR IncompatibleDimensions
 cm 60m	OK 6000 cm^2	OK 6000 cm^2
 quantile( m .. acos exp 0.50	ERR UnclosedParen	ERR UnclosedParen
@@ -1204,19 +1204,19 @@ asin asin GHz per =	ERR UnexpectedCharacter('=')	ERR UnexpectedCharacter('=')
 mean(0 m^273 12 m)	OK 0 m^274	OK 0 m^274
 miles inches	OK 0.000015782828282828283 mi^2	OK 0.000015782828282828283 mi^2
 m billions m,m, 01,2 m)	ERR UnexpectedToken(",")	ERR UnexpectedToken(",")
-5m^-5 m^-6	OK 5 1/m^11	OK 5 1/m^11
+5m^-5 m^-6	OK 5 m^-11	OK 5 m^-11
 1 aug	OK August 1, 2026 UTC	OK August 1, 2026 UTC
- -1m/mm/-00..2 / -1m/mm/ -1m/m/m/m	OK -inf 1/mm^6..-5e-13 1/mm^6	OK -inf 1/mm^6..-5e-13 1/mm^6
+ -1m/mm/-00..2 / -1m/mm/ -1m/m/m/m	OK -inf mm^-6..-5e-13 mm^-6	OK -inf mm^-6..-5e-13 mm^-6
 5 % +3	OK 2	OK 2
 40 as % of 200	OK 20%	OK 20%
 GBP acos -07-2026 nCr nCr year cos km/h	ERR IncompatibleFunctionArguments	ERR IncompatibleFunctionArguments
 year $5 atan2 , thousand hours m^4 thousands	ERR UnexpectedToken(",")	ERR UnexpectedToken(",")
-[-510mm^27,3] 10mm^23 - tau	OK [-5106.283185307181 mm^50, 23.716814692820417 mm^50]	ERR IncompatibleDimensions
+[-510mm^27,3] 10mm^23 - tau	OK [-5106.283185307183 mm^50, 23.71681469282042 mm^50]	ERR IncompatibleDimensions
 -- second	OK 0 s	OK 0 s
 atm 1e than 5 m  after 	ERR InvalidNumber("1e")	ERR InvalidNumber("1e")
 1m^6%€00	OK 0 m^6*EUR	OK 0 m^6*EUR
 $3 -100	OK -$97	ERR IncompatibleDimensions
-usd  as a % of 200hours	OK 0.0001388888888888889%	OK 0.0001388888888888889%
+usd  as a % of 200hours	ERR IncompatibleDimensions	ERR IncompatibleDimensions
 %-02-30e3081maxGBP	ERR InvalidNumber("30e3081")	ERR InvalidNumber("30e3081")
 sqrt  to  sterling billion trillion  as  cd -- -5	ERR IncompatibleDimensions	ERR IncompatibleDimensions
 floor mph	OK 1 mph	OK 1 mph
@@ -1241,13 +1241,13 @@ m^100000 0.	ERR ExponentLimitExceeded	ERR ExponentLimitExceeded
 e^2-1	OK 6.3890560989306495	OK 6.3890560989306495
 moe s	ERR IncompatibleFunctionArguments	ERR IncompatibleFunctionArguments
 UTC$120-01-15TTest(kmph	ERR UnclosedParen	ERR UnclosedParen
- ago m^9 after day .. 0 -01-01 €20 hours	ERR IntervalInFunction	ERR IncompatibleDimensions
+ ago m^9 after day .. 0 -01-01 €20 hours	ERR IncompatibleDimensions	ERR IncompatibleDimensions
 in tmoe -10 millions usd cm	ERR IncompatibleFunctionArguments	ERR IncompatibleFunctionArguments
 -09-01 W	OK -10 W	ERR IncompatibleDimensions
 180 A 44$	OK 7920 A*$	OK 7920 A*$
 13 V  V 3 V *1 m	OK 39 V^3*m	OK 39 V^3*m
 - -08-07 linreg_r2	ERR UnexpectedEnd	ERR UnexpectedEnd
--08-01 --[1,!31]^22	OK [-8, inf]	OK [-8, inf]
+-08-01 --[1,!31]^22	ERR UnexpectedToken("!")	ERR UnexpectedToken("!")
 5 m--	OK 4 m	OK 4 m
 std(98std(98.69d 991 °F, cd 99°F.9 °F).69d 991 °F, 89d 991 °F, 97.9 °F)	ERR AffineUnitOperation("multiply")	ERR AffineUnitOperation("multiply")
 1%+myriad-1	OK 1.0099 myriad	OK 1.0099 myriad
@@ -1288,7 +1288,7 @@ MSK	OK 1 MSK	OK 1 MSK
 (05/216-6-2010/16/2010) in days	OK -6.039351851851852 d	OK -6.039351851851852 d
 5.288774053104562e44	OK 5.288774053104562e44	OK 5.288774053104562e44
 as %	OK 1%	OK 1%
-1/million	OK 1 1/million	OK 1 1/million
+1/million	OK 1 million^-1	OK 1 million^-1
 m/s^2 a s	OK 1 m/s^3	OK 1 m/s^3
 dkk	OK 1 DKK	OK 1 DKK
 47409sin- 90071992547490071992547409sin- km/h	ERR IncompatibleDimensions	ERR IncompatibleDimensions
@@ -1332,7 +1332,7 @@ L^2501 m^21 h^125 *%%%5%%%%%	ERR ExponentLimitExceeded	ERR ExponentLimitExceeded
 attosecond bdays day_of_week JPY	ERR IncompatibleFunctionArguments	ERR IncompatibleFunctionArguments
 m^6 + linreg_r e-19 is_weekend usd mm 0.	ERR IncompatibleFunctionArguments	ERR IncompatibleFunctionArguments
 hundred$100^tmr	ERR IncompatibleOperatorType("cannot perform operator '^' on scalar and date")	ERR IncompatibleOperatorType("cannot perform operator '^' on scalar and date")
-m^4 .. million	OK 1 m^4..1000000 m^4	ERR IncompatibleDimensions
+m^4 .. million	ERR IncompatibleDimensions	ERR IncompatibleDimensions
 Days pi -40 °C^1 euro is_workday --5	ERR UnknownUnit("Days")	ERR UnknownUnit("Days")
  as -10e-192	OK -1e-191	OK -1e-191
 irr(-2100, 60,00,00, 60,0-100, 60,0-100, -100, 60,0-100, 60e200)	ERR EvaluationError("irr did not converge: no rate makes the NPV zero")	ERR EvaluationError("irr did not converge: no rate makes the NPV zero")
@@ -1369,16 +1369,16 @@ hr % $1 is_weekend sun	OK 0.01 h*$	OK 0.01 h*$
 thousands tau quantile 10 m^09 m^100000	ERR ExponentLimitExceeded	ERR ExponentLimitExceeded
 1e pi	ERR InvalidNumber("1e")	ERR InvalidNumber("1e")
 1%316%%$%01%%3% 21%3%3%2%3% 2%%e^%	OK $0	OK $0
-$1m^300.e300	ERR ExponentLimitExceeded	ERR ExponentLimitExceeded
+$1m^300.e300	ERR UnknownUnit("e300")	ERR UnknownUnit("e300")
 [-5, -1]after + -09-21	ERR IntervalInFunction	ERR IntervalInFunction
 +  in 	OK 1 in	OK 1 in
 [10 ,%%%%%]%%eur	OK [0 EUR, 0 EUR]	OK [0 EUR, 0 EUR]
 b%%sqrt+ [5%,10%]05b%%sqrt+ [5%01,%]0%	OK [-5e-324 b^2, 5e-324 b^2]	OK [-5e-324 b^2, 5e-324 b^2]
 GHz -08-01	OK -8 GHz	ERR IncompatibleDimensions
 linreg_r(1 s,  s m, 20 m, 1m)	ERR IncompatibleDimensions	ERR IncompatibleDimensions
-20 m^09 - 15 °C	ERR AffineUnitOperation("subtract")	ERR AffineUnitOperation("subtract")
+20 m^09 - 15 °C	ERR IncompatibleDimensions	ERR IncompatibleDimensions
 linreg_predict-PropZInttodaysun(linreg_intercept	ERR UnknownFunction("PropZInttodaysun")	ERR UnknownFunction("PropZInttodaysun")
-factorial(170)	OK 7.257415615307994e306	OK 7.257415615307994e306
+factorial(170)	OK 7.257415615307999e306	OK 7.257415615307999e306
  exp+2in  -40	ERR IncompatibleDimensions	ERR IncompatibleDimensions
 %$5	OK $0.05	OK $0.05
 5 m ft phi	OK 2.46588379885484 m^2	OK 2.46588379885484 m^2
@@ -1424,13 +1424,13 @@ GHz day	OK 1 GHz*d	OK 1 GHz*d
 $$$median$median$$G$	OK 1 $^7*G	OK 1 $^7*G
 propztest($.5, 8 + 5,400).z	ERR IncompatibleDimensions	ERR IncompatibleDimensions
 months	OK 1 mo	OK 1 mo
-TInterval(0.2, 0.5, 0.7)	OK [-0.15849428127091075, 1.091827614604244]	OK [-0.15849428127091075, 1.091827614604244]
+TInterval(0.2, 0.5, 0.7)	OK [-0.1584942812709107, 1.091827614604244]	OK [-0.1584942812709107, 1.091827614604244]
 [-2, -1/ [0, 2]-20	ERR UnclosedBracket	ERR UnclosedBracket
 $0:3m^53	ERR UnexpectedToken("October 21, 2026 00:03:00 UTC")	ERR UnexpectedToken("October 21, 2026 00:03:00 UTC")
 745.6998715822702 W	OK 745.6998715822702 W	OK 745.6998715822702 W
 [2, 3] * [4,e-193] * [4,  5]	OK [-2854.2257725731147, 60]	OK [-2854.2257725731147, 60]
 $2 €50 meter	OK 100 $*EUR*m	OK 100 $*EUR*m
-900051007-100047413/ $5	OK 880041524.4 1/$	ERR IncompatibleDimensions
+900051007-100047413/ $5	OK 880041524.4 $^-1	ERR IncompatibleDimensions
 meters m^273 -07-2026	OK -2032 m^274	ERR IncompatibleDimensions
 m^4 €20 gross months sec	OK 2880 m^4*EUR*mo*s	OK 2880 m^4*EUR*mo*s
 m%2%1	OK 0 m	OK 0 m
@@ -1460,7 +1460,7 @@ m^09 -12-25 MiB N/m^2 moe	ERR UnexpectedEnd	ERR UnexpectedEnd
 [-2, -1] / [0, m^-1	ERR UnclosedBracket	ERR UnclosedBracket
 before hrs	OK October 21, 2026 08:30:00 UTC	OK October 21, 2026 08:30:00 UTC
 -- m	OK 0 m	OK 0 m
-0 m/m ^ e-13	OK -13 1/m^1.718281828459045	ERR IncompatibleDimensions
+0 m/m ^ e-13	OK -13 m^-1.718281828459045	ERR IncompatibleDimensions
 N/m^2 m^300 ^ tmr	ERR IncompatibleOperatorType("cannot perform operator '^' on scalar and date")	ERR IncompatibleOperatorType("cannot perform operator '^' on scalar and date")
 max m^0$++	OK $2	OK $2
 kg $5	OK 5 kg*$	OK 5 kg*$
@@ -1470,10 +1470,10 @@ mode-5	OK -5	OK -5
 iqr(3iqr(3)+iqr(53))	OK 0	OK 0
 + -02-30 point	OK -32 point	ERR IncompatibleDimensions
 40 out of 2	OK 20	OK 20
-m^250 --[1,44]	OK [2 m^250, 45 m^250]	OK [2 m^250, 45 m^250]
+m^250 --[1,44]	OK [2 m^250, 45 m^250]	ERR IncompatibleDimensions
 (07-08-2026 + 1 bday) in days	ERR EvaluationError("cannot convert a date to 'd': expected a timezone or a date (subtract dates to get a duration)")	ERR EvaluationError("cannot convert a date to 'd': expected a timezone or a date (subtract dates to get a duration)")
 ceil ago 1	OK 1	OK 1
-12+ % +0%+%	ERR UnexpectedToken("%")	ERR UnexpectedToken("%")
+12+ % +0%+%	OK 12.2412	OK 12.2412
 10-2-8276 	OK February 10, 8276 UTC	OK February 10, 8276 UTC
 1..3 -100	OK -99..-97	OK -99..-97
 120..2 m^09	OK 2 m^9..120 m^9	ERR IncompatibleDimensions
@@ -1492,7 +1492,7 @@ N/m^2 thousand dollar	OK 1 N*thousand*$/m^2	OK 1 N*thousand*$/m^2
 MB km -09-21 dollar var atm	ERR IncompatibleFunctionArguments	ERR IncompatibleDimensions
 10+ 20% + 30%	OK 15.6	OK 15.6
 -6-3 median mm USD	OK -9 mm*$	ERR IncompatibleDimensions
-07-.08-2026 to 17-08-2-.08-202026 to 17-08-2-7-.08-2026 to christmas	OK -2019.08	OK -2019.08
+07-.08-2026 to 17-08-2-.08-202026 to 17-08-2-7-.08-2026 to christmas	ERR IncompatibleDimensions	ERR IncompatibleDimensions
 -08-07JPY-12-25	OK -52 JPY	ERR IncompatibleDimensions
 predict(10 s, weeks s, nCr(5000,4-00)nCr(50,4-0nCr(50,4-00) m, 1	ERR UnclosedParen	ERR UnclosedParen
 62.1371192237334 mph	OK 62.1371192237334 mph	OK 62.1371192237334 mph
@@ -1542,15 +1542,15 @@ sqrt(4business_day$$m$ s)	OK 0.006804138174397717 business_days*$^1.5*m^0.5	OK 0
 days minute	OK 0.0006944444444444445 d^2	OK 0.0006944444444444445 d^2
 -2 november	ERR IncompatibleOperatorType("cannot perform unary operation on date result")	ERR IncompatibleOperatorType("cannot perform unary operation on date result")
 iqr sum secs -1000	OK -1000 s	ERR IncompatibleDimensions
-%%%+ 0+ 0..5Gm^5/5 bdays	OK 0 Gm^5/bdays..1 Gm^5/bdays	ERR IncompatibleDimensions
+%%%+ 0+ 0..5Gm^5/5 bdays	OK 0 Gm^5/bdays..1.0000000000000002 Gm^5/bdays	ERR IncompatibleDimensions
 -01-01-1	OK -3	OK -3
 atanh $5	ERR IncompatibleDimensions	ERR IncompatibleDimensions
 [50 mi/h, 0 mi/h]	OK [0 mi/h, 50 mi/h]	OK [0 mi/h, 50 mi/h]
 2E[-2,3]^2+[( ms pc  miles-2,s per hour@2026-08-07 10:0+0 @per ho-07 10:00 @	ERR InvalidNumber("2E")	ERR InvalidNumber("2E")
-moe(33..2)	OK 3.3821504282907497	OK 3.3821504282907497
+moe(33..2)	OK 3.382150428290752	OK 3.382150428290752
 dozens meters 1e kg	ERR InvalidNumber("1e")	ERR InvalidNumber("1e")
  9995- 9-59-50-50-4	OK 9823	OK 9823
- point m€2m€20^009	OK 8228061256122515000 point^3*EUR^10	OK 8228061256122515000 point^3*EUR^10
+ point m€2m€20^009	OK 8228061256122516000 point^3*EUR^10	OK 8228061256122516000 point^3*EUR^10
 sin [-1,1]	ERR IntervalInFunction	ERR IntervalInFunction
 m$*1 m/mA	OK 1 m^2*$/mA	OK 1 m^2*$/mA
 pi $50 + -2 ZTest -16-2010 linreg_predict	ERR UnexpectedEnd	ERR UnexpectedEnd
@@ -1569,7 +1569,7 @@ cm m^4	OK 100000000 cm^5	OK 100000000 cm^5
 10 weeks 	OK 10 wk	OK 10 wk
 year + 1 workday	OK 1.0027379070069886 yr	OK 1.0027379070069886 yr
 -07-2026 * 1.2345	OK -2508.097	OK -2508.097
-kilometers *1 m^249 day 1 mm^249$1$150	OK NaN km*m^249*d*mm^249*$^2	OK NaN km*m^249*d*mm^249*$^2
+kilometers *1 m^249 day 1 mm^249$1$150	ERR ExponentLimitExceeded	ERR ExponentLimitExceeded
 10 kK-2 pi	OK 3.716814692820414 kK	ERR IncompatibleDimensions
 -08-201-06-01-1-17-08-202-08-20216-0	OK -20668	OK -20668
 ( EUR)L/ km	OK 1 EUR*L/km	OK 1 EUR*L/km
@@ -1584,7 +1584,7 @@ irr(-10045-100,---11100, 20)	OK -0.9982013171527384	OK -0.9982013171527384
 m/s^2 linreg_se after  until 	ERR UnexpectedEnd	ERR UnexpectedEnd
 dozens*ft	OK 1 dozen*ft	OK 1 dozen*ft
 a billion dollars yen	OK 1000000000 $*JPY	OK 1000000000 $*JPY
--6-3 /s^5	OK -9 1/s^5	ERR IncompatibleDimensions
+-6-3 /s^5	OK -9 s^-5	ERR IncompatibleDimensions
  +(1m/s)^2	OK 1 m^2/s^2	OK 1 m^2/s^2
 -10 nov	ERR IncompatibleOperatorType("cannot perform unary operation on date result")	ERR IncompatibleOperatorType("cannot perform unary operation on date result")
 [1,2] per-08262 --[01,1]	OK [0.999757927862503, 0.9998789639312515]	OK [0.999757927862503, 0.9998789639312515]
@@ -1609,10 +1609,10 @@ bday usd -10	OK -9 bdays*$	ERR IncompatibleDimensions
   C C	OK 1 C^2	OK 1 C^2
 10000000000000000 - 9999999999999998	OK 2	OK 2
 pc GHz	OK 1 pc*GHz	OK 1 pc*GHz
-sqrt(4business_days m$$ $P*$$EST $$$$$$$$pm$$$$$$$d$$..$$$$..$$$$$$ s)	OK 2.3148148148148144e-11 business_days^2*m*$^15*P^0.5..2.3148148148148154e-11 business_days^2*m*$^15*P^0.5	OK 2.3148148148148144e-11 business_days^2*m*$^15*P^0.5..2.3148148148148154e-11 business_days^2*m*$^15*P^0.5
+sqrt(4business_days m$$ $P*$$EST $$$$$$$$pm$$$$$$$d$$..$$$$..$$$$$$ s)	OK 2.3148148148148147e-11 business_days^2*m*$^15*P^0.5..2.314814814814815e-11 business_days^2*m*$^15*P^0.5	OK 2.3148148148148147e-11 business_days^2*m*$^15*P^0.5..2.314814814814815e-11 business_days^2*m*$^15*P^0.5
 -3euro	OK -3 EUR	OK -3 EUR
 1e workdays linreg_r bday	ERR InvalidNumber("1e")	ERR InvalidNumber("1e")
--10000 per-billion	OK 10000 1/billion	OK 10000 1/billion
+-10000 per-billion	OK 10000 billion^-1	OK 10000 billion^-1
 C $500	OK 500 C*$	OK 500 C*$
 m^3 13deg + 5	OK 18 m^3*deg	ERR IncompatibleDimensions
 1e pc mm fv linreg_slope + r2 * m^100000	ERR InvalidNumber("1e")	ERR InvalidNumber("1e")
@@ -1642,11 +1642,11 @@ au !	ERR IncompatibleDimensions	ERR IncompatibleDimensions
 m^6 business_days dozens pounds	OK 1 m^6*business_days*dozen*lb	OK 1 m^6*business_days*dozen*lb
 $100 $50 euro EUR	OK 5000 $^2*EUR^2	OK 5000 $^2*EUR^2
 exp sin googol	OK 0.6834254286225045	OK 0.6834254286225045
-5/m^5/m^5 ^5/m^5/m^5 0	OK 0 1/m^40	OK 0 1/m^40
+5/m^5/m^5 ^5/m^5/m^5 0	OK 0 m^-40	OK 0 m^-40
 fur	OK 1 fur	OK 1 fur
 mean(0 m.. 3 m)	OK 1.5 m	OK 1.5 m
 thousands m^273	OK 1 thousand*m^273	OK 1 thousand*m^273
-m^-6 -6	OK -5 1/m^6	ERR IncompatibleDimensions
+m^-6 -6	OK -5 m^-6	ERR IncompatibleDimensions
 billions pc min m^300 pica quadrillion	OK 1 billion*pc*min*m^300*pica*quadrillion	OK 1 billion*pc*min*m^300*pica*quadrillion
 MB m^-5	OK 1 MB/m^5	OK 1 MB/m^5
 20% pc	OK 0.2 pc	OK 0.2 pc
@@ -1656,12 +1656,12 @@ cm -02-30 pica PI , 3 days ) smoot	ERR UnexpectedToken(",")	ERR UnexpectedToken(
 sin(sin(0))	OK 0	OK 0
 0 min( 1e1m .. m)	OK 0 m	OK 0 m
 (10km ago 2 h) /m/s^2	ERR UnclosedParen	ERR UnclosedParen
-3+ 0..%%%%%m/m%%%%%%m/m%%% + 0..1%%%% km	OK 3 km..3.0000000100000013 km	OK 3 km..3.0000000100000013 km
+3+ 0..%%%%%m/m%%%%%%m/m%%% + 0..1%%%% km	OK 2.999999999999999 km..3.000000010000001 km	ERR IncompatibleDimensions
 [97.06005402318992 m, today m]	ERR UnclosedBracket	ERR UnclosedBracket
 (0(1m/s) + ° ° m/s)^4	OK 8.61031303209498e-15 m^4/s^4	OK 8.61031303209498e-15 m^4/s^4
 m^100000 % tip secs mi/h poissonpdf	ERR ExponentLimitExceeded	ERR ExponentLimitExceeded
 thursday 5$5-10-2026 5-10-2026 0 $55$$5$5$525$5-10-2026 05A^55	ERR UnexpectedToken("$")	ERR UnexpectedToken("$")
-m^2hundred$120percentagem^4barnovember	ERR UnknownUnit("m^2hundred")	ERR UnknownUnit("m^2hundred")
+m^2hundred$120percentagem^4barnovember	ERR UnknownUnit("percentagem")	ERR UnknownUnit("percentagem")
 GB$rad/rad/s$$$$$$$$$$$$$$$$$$$$$$$$$$$$B$rad/rad/s$$$$$$$$$$$$$$$$$$$$$$$$$G$$$$$$GP	OK 1 GB*$^61*B*G*GP/s^2	OK 1 GB*$^61*B*G*GP/s^2
 3%%%%%%%%%%%%%5 sum 91..1%2%%%%%%%%%%5 	OK 2.9999999999999973e-40..2.730000000000006e-38	OK 2.9999999999999973e-40..2.730000000000006e-38
 V	OK 1 V	OK 1 V
@@ -1678,7 +1678,7 @@ hypgeomcdf(20,1 -0,0hypgeomcdf(20,1 -0,0,-- 1),-- 1)	OK 1	OK 1
 quid-09-01quid*hundred	OK -108 GBP	ERR IncompatibleDimensions
 0!!!!!!!!!	OK 1	OK 1
  in  3	OK 3	OK 3
-0/Gm^5/attosecond ^+4	OK 0 1/Gm^5*as^4	OK 0 1/Gm^5*as^4
+0/Gm^5/attosecond ^+4	OK 0 Gm^-5*as^-4	OK 0 Gm^-5*as^-4
 -+ 1.+ + dozens	OK 11	OK 11
 2-23ZInt(45, hr 29, 1Hz)73	ERR IncompatibleDimensions	ERR IncompatibleDimensions
 pounds hour m/s	OK 3600 lb*m	OK 3600 lb*m
@@ -1692,7 +1692,7 @@ km/h mm second	OK 2.7777777777777777e-10 km^2	OK 2.7777777777777777e-10 km^2
  :1 -1:30 1:30 * :1 3UTC/08s	ERR UnexpectedCharacter(':')	ERR UnexpectedCharacter(':')
 3.5 billion in million	OK 3500 million	OK 3500 million
 gross atan PI $80 $80	OK 8080.814436345033 gross*rad*$^2	OK 462996.5622309576 gross*deg*$^2
-invt(0.975, 10111111111111122222222------------5354171)	OK 1.9599639845400536	OK 1.9599639845400536
+invt(0.975, 10111111111111122222222------------5354171)	OK 1.959963984540054	OK 1.959963984540054
 usd thousand	OK 1 $*thousand	OK 1 $*thousand
 leu	OK 1 RON	OK 1 RON
  [[2/m, pc [[[2/m, [2[2/mm, [[2/m, [2[2/m,[[2/m, [2/m]	ERR UnexpectedToken("expected ',' between interval bounds")	ERR UnexpectedToken("expected ',' between interval bounds")
@@ -1742,7 +1742,7 @@ $25 PST percent	OK 0.25 $*PST	OK 0.25 $*PST
 tonnes	OK 1 t	OK 1 t
 °F 0	OK 0 °F	OK 0 °F
  fm	OK 1 fm	OK 1 fm
-40 as% of min	OK 66.66666666666666%	OK 66.66666666666666%
+40 as% of min	ERR IncompatibleDimensions	ERR IncompatibleDimensions
 2026-08-07 10:54:49	OK August 7, 2026 10:54:49 UTC	OK August 7, 2026 10:54:49 UTC
 0meter	OK 0 m	OK 0 m
 1+2m/0	OK inf m	ERR IncompatibleDimensions
@@ -1766,7 +1766,7 @@ Gm /business_days	OK 1 Gm/business_days	OK 1 Gm/business_days
 20.4 kg	OK 20.4 kg	OK 20.4 kg
 °C^2 atan2 3 days thousands pound MiB	ERR AffineUnitOperation("exponentiate")	ERR AffineUnitOperation("exponentiate")
 to-100	OK -100	OK -100
-17-0807-080- 07-07-00-8-8- 07- 07-07-0808- au 07-8--.26!	OK -1743 au	ERR IncompatibleDimensions
+17-0807-080- 07-07-00-8-8- 07- 07-07-0808- au 07-8--.26!	ERR IncompatibleFunctionArguments	ERR IncompatibleDimensions
 [1 m,3 m] + 5 m	OK [6 m, 8 m]	OK [6 m, 8 m]
 days until christmas	OK 65 d	OK 65 d
 m^8%m^8$Qm^6%€	OK 0.0001 m^16*$*Qm^6*EUR	OK 0.0001 m^16*$*Qm^6*EUR
@@ -1774,7 +1774,7 @@ m^8%m^8$Qm^6%€	OK 0.0001 m^16*$*Qm^6*EUR	OK 0.0001 m^16*$*Qm^6*EUR
 03-08-20m/s^2 hundred	OK -25 m*hundred/s^2	ERR IncompatibleDimensions
 20% billion	OK 0.2 billion	OK 0.2 billion
 (3 million + -100 thousand) in million	OK 2.9 million	OK 2.9 million
--08-01 [1+mm, 3 m] 7	OK [-21008 mm, -22 mm]	ERR IncompatibleDimensions
+-08-01 [1+mm, 3 m] 7	OK [-21008.000000000004 mm, -22 mm]	ERR IncompatibleDimensions
 100 km/myriad	OK 100 km/myriad	OK 100 km/myriad
 07-08-2026+ 4 business days	OK August 13, 2026 UTC	OK August 13, 2026 UTC
 1e-13 m	OK 1e-13 m	OK 1e-13 m
@@ -1798,7 +1798,7 @@ tau e-19 in	OK -1.9205315546528674 in	ERR IncompatibleDimensions
  in  zmoe -08-2026 log10 m^100000 °C my_custom_key	ERR ExponentLimitExceeded	ERR ExponentLimitExceeded
 point m^2 °F hundred factorial minutes $5 pounds	ERR AffineUnitOperation("multiply")	ERR AffineUnitOperation("multiply")
 $50 floor 9floor.9 floor m	OK 0 $*m	OK 0 $*m
-m^0/Gm^5/m^5 20 m^6	OK 2e-8 1/Gm^4	OK 2e-8 1/Gm^4
+m^0/Gm^5/m^5 20 m^6	OK 2e-8 Gm^-4	OK 2e-8 Gm^-4
 $50 per in $50 per in 40 hours$40 hours$	OK 1600 h^2*$^2	OK 1600 h^2*$^2
 (05/26/2010 ) 05/2/102010 - 05/2/s	ERR IncompatibleOperatorType("cannot perform operator '*' on date and scalar")	ERR IncompatibleOperatorType("cannot perform operator '*' on date and scalar")
 5 phi GiB  G%	OK 0.08090169943749473 GiB*G	OK 0.08090169943749473 GiB*G
@@ -1814,14 +1814,14 @@ JPY ZTest euro linreg year	ERR IncompatibleFunctionArguments	ERR IncompatibleFun
 0 pica meters	OK 0 pica^2	OK 0 pica^2
 mean(m .. 20 m..2 abs	ERR UnexpectedEnd	ERR UnexpectedEnd
 $10500	OK $10500	OK $10500
-$50after 15%after 16% weeks	OK 58.7 $*wk	OK 58.7 $*wk
+$50after 15%after 16% weeks	OK 66.7 $*wk	OK 66.7 $*wk
 minutes h $80	OK 4800 min^2*$	OK 4800 min^2*$
 binomcdf . predict pmt	ERR UnexpectedCharacter('.')	ERR UnexpectedCharacter('.')
 cs[0off m ..15 m^100000	ERR ExponentLimitExceeded	ERR ExponentLimitExceeded
  in  -5 in ++++++++++++++++++++++++++++++++in 20 in in cm	OK 78.74 cm	OK 78.74 cm
 meter m^274	OK 1 m^275	OK 1 m^275
 10%- -09-01	OK 8.1	OK 8.1
-99./s^.8 -16-2010	OK -1927 1/s^0.8	ERR IncompatibleDimensions
+99./s^.8 -16-2010	OK -1927 s^-0.8	ERR IncompatibleDimensions
 31m(  m( 1 m^2) d 1 m^2)	OK 31 m^6*d	OK 31 m^6*d
 km 5.6s	OK 5.6 km*s	OK 5.6 km*s
 +10JPY	OK 10 JPY	OK 10 JPY
@@ -1853,9 +1853,9 @@ cup	OK 1 cup	OK 1 cup
  before  lb -10	OK -9 lb	ERR IncompatibleDimensions
 0.004567 s	OK 0.004567 s	OK 0.004567 s
 £2(3m^-6 ^2)^+50.5	OK 3.092265124392068e48 GBP/m^606	OK 3.092265124392068e48 GBP/m^606
-m^9e20=£5r2	ERR ExponentLimitExceeded	ERR ExponentLimitExceeded
-dozen --[0,!3]^22	OK [1 dozen, 10968475320188930 dozen]	OK [1 dozen, 10968475320188930 dozen]
-40 out of 200 out of usd	OK 0.2 1/$	OK 0.2 1/$
+m^9e20=£5r2	ERR UnknownUnit("e20")	ERR UnknownUnit("e20")
+dozen --[0,!3]^22	ERR UnexpectedToken("!")	ERR UnexpectedToken("!")
+40 out of 200 out of usd	OK 0.2 $^-1	OK 0.2 $^-1
 quantile( bar	ERR UnclosedParen	ERR UnclosedParen
 $80 off clamp atan TiB	ERR IncompatibleDimensions	ERR IncompatibleDimensions
 qword	OK 1 qword	OK 1 qword
@@ -1865,7 +1865,7 @@ m^31 mm^9.1 median mm^9.1 m^9.	OK 1 m^40*mm^18.2	OK 1 m^40*mm^18.2
 10 mph- $e^2 fortnight	ERR ExponentLimitExceeded	ERR ExponentLimitExceeded
 3 * [2 m, 4 m]	OK [6 m, 12 m]	OK [6 m, 12 m]
 meter m^5 thousand days  before 	ERR IncompatibleOperatorType("cannot perform operator '*' on scalar and date")	ERR IncompatibleOperatorType("cannot perform operator '*' on scalar and date")
-3%%0..1%%%%%%%%%%%%%%%^63	OK -1.0000000000000037e-152%..1.0000000000000037e-152%	OK -1.0000000000000037e-152%..1.0000000000000037e-152%
+3%%0..1%%%%%%%%%%%%%%%^63	ERR EvaluationError("modulo by zero is undefined")	ERR EvaluationError("modulo by zero is undefined")
 -2 sign £5 day	OK -2 d	OK -2 d
 workdays(08-9-2026, 14-08-2028)	OK 504 workdays	OK 504 workdays
 31m(  m( TiB m^2) m^2)	OK 31 m^6*TiB	OK 31 m^6*TiB
@@ -1878,9 +1878,9 @@ mean( °F	ERR UnclosedParen	ERR UnclosedParen
 N/m^2 £25 business_days	OK 25 N*GBP*business_days/m^2	OK 25 N*GBP*business_days/m^2
 turns	OK 1 turn	OK 1 turn
 8₩5T	OK 40 KRW*T	OK 40 KRW*T
-GB$R$$R$1rad$$$TTest(66 m, 90 m, 5 m,!25)d$$$$$$GP	ERR IncompatibleFunctionArguments	ERR IncompatibleFunctionArguments
+GB$R$$R$1rad$$$TTest(66 m, 90 m, 5 m,!25)d$$$$$$GP	ERR UnexpectedToken("!")	ERR UnexpectedToken("!")
 1e16 + floor -1e16	OK 0	OK 0
-3.5 factorial gross $120 e-13 -5	OK $6.3366504046202906e252	ERR IncompatibleDimensions
+3.5 factorial gross $120 e-13 -5	OK $6.336650404620294e252	ERR IncompatibleDimensions
 abs m^9	OK 1 m^9	OK 1 m^9
 20.-688m^5/m^5 PST	OK -668 PST	ERR IncompatibleDimensions
 pdl	OK 1 pdl	OK 1 pdl
@@ -1893,7 +1893,7 @@ cd phi^2 e^2	OK 19.344800011780148 cd	OK 19.344800011780148 cd
 inches	OK 1 in	OK 1 in
 nCr(5000, 2500)	ERR EvaluationError("nCr result overflows")	ERR EvaluationError("nCr result overflows")
 1G 1B	OK 1 G*B	OK 1 G*B
--6m^-1	OK -6 1/m	OK -6 1/m
+-6m^-1	OK -6 m^-1	OK -6 m^-1
 rad $120 $1	OK 120 rad*$^2	OK 120 rad*$^2
 1-20..2 m^250/m	OK -19 m^249..-1 m^249	ERR IncompatibleDimensions
 N/d^23$7	OK 7 N*$/d^23	OK 7 N*$/d^23
@@ -1910,7 +1910,7 @@ $50 cm	OK 50 $*cm	OK 50 $*cm
 $50 dozens $50 $5 max	ERR UnexpectedEnd	ERR UnexpectedEnd
 phi^  t-20- phi yen 1	ERR ExponentLimitExceeded	ERR ExponentLimitExceeded
 m^-5 $85	OK 85 $/m^5	OK 85 $/m^5
-[2phi[2phi m, [2phi m,!4 m]	ERR UnclosedBracket	ERR UnclosedBracket
+[2phi[2phi m, [2phi m,!4 m]	ERR UnexpectedToken("!")	ERR UnexpectedToken("!")
 -10	OK -10	OK -10
 - $85	OK -$85	OK -$85
 -2 EST	OK -2 EST	OK -2 EST
@@ -1923,7 +1923,7 @@ month /B..1	OK 1 mo/B..1 mo/B	ERR IncompatibleDimensions
 tau $5 fortnight $100	OK 3141.592653589793 $^2*fortnight	OK 3141.592653589793 $^2*fortnight
 second dozen gross bar	OK 1 s*dozen*gross*bar	OK 1 s*dozen*gross*bar
 until linreg $500 -1000 TIntervalStats Da	ERR IncompatibleFunctionArguments	ERR IncompatibleFunctionArguments
-[1 m, 3 m] m^3 * 5%+++++++++++++++++%++++++++-80++ 	OK [-77.94550000000001 m^4, -77.83649999999999 m^4]	OK [-77.94550000000001 m^4, -77.83649999999999 m^4]
+[1 m, 3 m] m^3 * 5%+++++++++++++++++%++++++++-80++ 	OK [-77.94550000000001 m^4, -77.83649999999999 m^4]	ERR IncompatibleDimensions
 03-08-2026 to 12-08m^2-07-085 + 2...1017-003-8	ERR EvaluationError("cannot convert a date to 'm^2': expected a timezone or a date (subtract dates to get a duration)")	ERR IncompatibleDimensions
 $85 JPY / $100	OK 1 JPY	OK 1 JPY
 max-1000-02-30e2	ERR InvalidDate("'1000-02-30' is not a valid calendar date")	ERR InvalidDate("'1000-02-30' is not a valid calendar date")
@@ -1933,7 +1933,7 @@ mi / .. kHz myriad less normcdf at	ERR UnknownUnit("less")	ERR UnknownUnit("less
 3 percent 12m	OK 0.36 m	OK 0.36 m
 1.1 - kHz .1	OK 1 kHz	ERR IncompatibleDimensions
 {n}th {dow} does not exist in month {month} of year  before 	ERR UnexpectedCharacter('{')	ERR UnexpectedCharacter('{')
-meters attosecond poissonpdf until bdays asin asin !	ERR UnexpectedEnd	ERR UnexpectedEnd
+meters attosecond poissonpdf until bdays asin asin !	ERR UnexpectedToken("!")	ERR UnexpectedToken("!")
 ( euro millions ( hypgeompdf °F	ERR UnclosedParen	ERR UnclosedParen
 kilometers TiB	OK 1 km*TiB	OK 1 km*TiB
 invt(0.975, 30)	OK 2.0422724563012378	OK 2.0422724563012378
@@ -1959,7 +1959,7 @@ lninvt(0.975, sun	ERR UnknownFunction("lninvt")	ERR UnknownFunction("lninvt")
 12--30+ 1..1+ 30+ 1..1+ -01-15	OK 58..58	OK 58..58
 linreg_r2(1s, r2(1s, 2 s, m, 40 tdy s, m, 40 m)	ERR UnclosedParen	ERR UnclosedParen
 linreg_r until end of q2*00	ERR IncompatibleOperatorType("cannot perform operator '*' on date and scalar")	ERR IncompatibleOperatorType("cannot perform operator '*' on date and scalar")
-%%%+ 0..5Gm^5/5 $ 1°^3/ $ 1°^3/5 m $ 1°^3/5 	OK 0 Gm^4*°^9/$..40000040 Gm^4*°^9/$	ERR IncompatibleDimensions
+%%%+ 0..5Gm^5/5 $ 1°^3/ $ 1°^3/5 m $ 1°^3/5 	OK 0 Gm^4*°^9/$..40000040.00000003 Gm^4*°^9/$	ERR IncompatibleDimensions
 10 V / -20	OK -0.5 V	OK -0.5 V
 PST e ly	OK 2.718281828459045 PST*ly	OK 2.718281828459045 PST*ly
 202005-1-1 + dollars	OK $202004	ERR IncompatibleDimensions
@@ -1990,7 +1990,7 @@ tmoe(15 m, sqrt	ERR UnexpectedEnd	ERR UnexpectedEnd
 after phi	OK 1.618033988749895	OK 1.618033988749895
 secs is_weekend 88888820296648	ERR IncompatibleFunctionArguments	ERR IncompatibleFunctionArguments
 $5GiB	OK 5 $*GiB	OK 5 $*GiB
-9.666m^-66.668 m/s^2	OK 9.666 1/m^65.668*s^2	OK 9.666 1/m^65.668*s^2
+9.666m^-66.668 m/s^2	OK 9.666 m^-65.668*s^-2	OK 9.666 m^-65.668*s^-2
 150 % 25	OK 0	OK 0
 linreg_slope(1 s, 24 s,0 m, 40 m)	OK 1.7391304347826086 m/s	OK 1.7391304347826086 m/s
 UTC min	OK 60 UTC^2	OK 60 UTC^2
@@ -2029,7 +2029,7 @@ m^9 = 1+in> dy+0#	ERR UnexpectedCharacter('=')	ERR UnexpectedCharacter('=')
 -- 178	OK 177	OK 177
 $0 +$6+ + $6	OK $12	OK $12
 fortnight pounds pm	OK 1 fortnight*lb*pm	OK 1 fortnight*lb*pm
-attosecond ^-3	OK 1 1/as^3	OK 1 1/as^3
+attosecond ^-3	OK 1 as^-3	OK 1 as^-3
 m^10	OK 1 m^10	OK 1 m^10
 [1, 2] before	ERR IntervalInFunction	ERR IntervalInFunction
 -20-10UTC	OK -30 UTC	ERR IncompatibleDimensions
@@ -2040,10 +2040,10 @@ weeks 10	OK 10 wk	OK 10 wk
 m^-1 rs	OK 1 rs/m	OK 1 rs/m
 2, s=t--PI--2, au	ERR UnexpectedCharacter('=')	ERR UnexpectedCharacter('=')
 std_p	ERR UnexpectedEnd	ERR UnexpectedEnd
-moe(1meter,12 m, 11 m,  0meter,12 m, 11 m, 1meter,12 m, 1m,14 m)	OK 4.201770442413209 m	OK 4.201770442413209 m
+moe(1meter,12 m, 11 m,  0meter,12 m, 11 m, 1meter,12 m, 1m,14 m)	OK 4.201770442413211 m	OK 4.201770442413211 m
 linreg(1 s, 2 s, 3 s, 4 s, N/m^2 m,5 m, 35 m, 45 m).b	ERR IncompatibleDimensions	ERR IncompatibleDimensions
 $100$80	OK 8000 $^2	OK 8000 $^2
-[1 m, 3 m] +++ in +++++++[1 m, 3 m] +++ in +++++++++++%+4-3PI++ 0++++5++++%+-30	OK [-23.897423599984776 m, -19.57262359998475 m]	OK [-23.897423599984776 m, -19.57262359998475 m]
+[1 m, 3 m] +++ in +++++++[1 m, 3 m] +++ in +++++++++++%+4-3PI++ 0++++5++++%+-30	OK [-23.897423599984773 m, -19.57262359998476 m]	ERR IncompatibleDimensions
 m^-1% °C^2 from 50)	ERR AffineUnitOperation("exponentiate")	ERR AffineUnitOperation("exponentiate")
 0 / 0	OK NaN	OK NaN
 -20 point	OK -20 point	OK -20 point
@@ -2052,7 +2052,7 @@ max hr $50 m^250	OK 50 h*$*m^250	OK 50 h*$*m^250
 0.tmoepoundstd	ERR UnexpectedToken("cannot access property '.tmoepoundstd' on this result type")	ERR UnexpectedToken("cannot access property '.tmoepoundstd' on this result type")
  9 sep	OK September 9, 2026 UTC	OK September 9, 2026 UTC
 10 --1:30--1:3  --1:30--1:3 ---1:3  --1:30--1:3 PST  --1:30--1:30--1:30  --1:30  --1:30--1:30--1:30  --1:30--1:30	ERR IncompatibleOperatorType("cannot perform unary operation on date result")	ERR IncompatibleOperatorType("cannot perform unary operation on date result")
--08-07 m^-1000	OK -15 1/m^1000	ERR IncompatibleDimensions
+-08-07 m^-1000	OK -15 m^-1000	ERR IncompatibleDimensions
 10000 m^2	OK 10000 m^2	OK 10000 m^2
 1GB..4-0  / -10-2..1-10.10-2..1-10.9	OK -24 GB..-19 GB	ERR IncompatibleDimensions
 atanhmax(sinTTest-16-2010AM	ERR UnknownFunction("atanhmax")	ERR UnknownFunction("atanhmax")
@@ -2084,7 +2084,7 @@ invt(.99e-13,+11000)	OK -7.359341134169327	OK -7.359341134169327
 sqrt km	OK 1 km^0.5	OK 1 km^0.5
 $0 + $6+ + $6	OK $12	OK $12
 euro e^2	OK 7.39 EUR	OK 7.39 EUR
-0/deg^5 /deg^5 	OK 0 1/deg^10	OK 0 1/deg^10
+0/deg^5 /deg^5 	OK 0 deg^-10	OK 0 deg^-10
 1GB..2after after	ERR IntervalInFunction	ERR IncompatibleDimensions
 `1sinh ft	ERR UnexpectedCharacter('`')	ERR UnexpectedCharacter('`')
 dozens +[%,10%]	OK [1.01 dozen, 1.1000000000000003 dozen]	OK [1.01 dozen, 1.1000000000000003 dozen]
@@ -2127,14 +2127,14 @@ m/m --5 GBP -10	OK -4 GBP	ERR IncompatibleDimensions
 $500mA%	OK 5 $*mA	OK 5 $*mA
 1 °F ton in kg	ERR AffineUnitOperation("multiply")	ERR AffineUnitOperation("multiply")
  to °F	OK 0.9999999999999772 °F	OK 0.9999999999999772 °F
-10 in tmr-[1,!0 in ly	ERR UnclosedBracket	ERR UnclosedBracket
+10 in tmr-[1,!0 in ly	ERR UnexpectedToken("!")	ERR UnexpectedToken("!")
 as meters s^2	OK 1 m*s^2	OK 1 m*s^2
 tan quintillion millions	OK -8.388549680593687 million	OK -8.388549680593687 million
 [1[1 m, sun[monday m, sun[1 m, sun[monday predict sun[day m, sun[1 m, sun[monday* m, sun[mosun[mon~n~a=	ERR UnknownUnit("mosun")	ERR UnknownUnit("mosun")
 m^100000 EST unknown_var_name	ERR ExponentLimitExceeded	ERR ExponentLimitExceeded
 -02-30 smoot	OK -32 smoot	ERR IncompatibleDimensions
 today at 11am to 1am	OK 14 h	OK 14 h
-poissoncdf(1e9, 1e9)	OK 0.5000084104413949	OK 0.5000084104413949
+poissoncdf(1e9, 1e9)	OK 0.500008410441739	OK 0.500008410441739
 2 ^ 6	OK 64	OK 64
 quid 1e m^300 dbl N/m^2 , mi/h mA sign	ERR InvalidNumber("1e")	ERR InvalidNumber("1e")
 $04e23	OK $4e23	OK $4e23
@@ -2149,7 +2149,7 @@ hundred mean m^0 day second $50	OK 0.0005787037037037037 hundred*d^2*$	OK 0.0005
  m^-6   @5tafTer) @%	ERR InvalidDate("invalid date format: '5tafTer)'")	ERR InvalidDate("invalid date format: '5tafTer)'")
 °C^2 billions meters miles  per  third minutes sqrt	ERR AffineUnitOperation("exponentiate")	ERR AffineUnitOperation("exponentiate")
 thousand m^1 ^5 ^%%%%  * m^0	OK 0.000001 thousand*m^1.0162245912673256	OK 0.000001 thousand*m^1.0162245912673256
-(20 (°C * h in!!in!!!!!in!!s!	ERR UnclosedParen	ERR UnclosedParen
+(20 (°C * h in!!in!!!!!in!!s!	ERR UnexpectedToken("!")	ERR UnexpectedToken("!")
 atan2(1m, ceil m)	OK 0.7853981633974483 rad	OK 45 deg
 @2426-09-07@	OK September 7, 2426 UTC	OK September 7, 2426 UTC
 hour(2:00)	OK 2	OK 2
@@ -2161,14 +2161,14 @@ h 5 m	OK 5 h*m	OK 5 h*m
 USD $25 tan meter pi	ERR IncompatibleDimensions	ERR IncompatibleDimensions
 07-08-2026 + 4 business days	OK August 13, 2026 UTC	OK August 13, 2026 UTC
 -07-2026mean(sterling	ERR UnclosedParen	ERR UnclosedParen
-3.5 m^250 EST mi/h m^300 .. trillion bday	OK 0.0009722222222222221 m^550*mi*bdays..972222222.2222223 m^550*mi*bdays	ERR IncompatibleDimensions
+3.5 m^250 EST mi/h m^300 .. trillion bday	ERR IncompatibleDimensions	ERR IncompatibleDimensions
 dollar 1e * max x	ERR InvalidNumber("1e")	ERR InvalidNumber("1e")
 -100 * g	OK -100 g	OK -100 g
 7-8-2226.day	OK 7	OK 7
 --5 exp -0	OK 4	OK 4
 100 kilometers per today	ERR IncompatibleOperatorType("cannot perform operator 'per' on scalar and date")	ERR IncompatibleOperatorType("cannot perform operator 'per' on scalar and date")
 till -10-2026 meters gross tau range £25	ERR EvaluationError("expected a date after 'until'")	ERR EvaluationError("expected a date after 'until'")
-tan [5%,10%degC]	ERR IntervalInFunction	ERR IncompatibleDimensions
+tan [5%,10%degC]	ERR IncompatibleDimensions	ERR IncompatibleDimensions
 1 month m^300 days	OK 0.03285488408386209 mo^2*m^300	OK 0.03285488408386209 mo^2*m^300
 5zmoe(1..02)	OK 6.929519121748387	OK 6.929519121748387
 2 less than 10%	OK 1.8	OK 1.8
@@ -2182,7 +2182,7 @@ hr point km rad/s hundred	OK 3600 point*km*rad*hundred	OK 3600 point*km*rad*hund
 m^100000-MBhourhoursmilesbusiness	ERR ExponentLimitExceeded	ERR ExponentLimitExceeded
 euro weeks -	ERR UnexpectedEnd	ERR UnexpectedEnd
 in dozen meters billion per dozens	OK 1 m*billion	OK 1 m*billion
-0[10 ,20%] *%%%m	OK [-5e-324 m, 5e-324 m]	OK [-5e-324 m, 5e-324 m]
+0[10 ,20%] *%%%m	OK [-1e-323 m, 1e-323 m]	OK [-1e-323 m, 1e-323 m]
 pi smoot - millions ^ 0	OK 2.1415926535897936 smoot	ERR IncompatibleDimensions
  $80	OK $80	OK $80
 -08-01 Jul	ERR IncompatibleOperatorType("cannot perform operator '-' on scalar and date")	ERR IncompatibleOperatorType("cannot perform operator '-' on scalar and date")
@@ -2202,7 +2202,7 @@ business days until christmas	OK 47 business_days	OK 47 business_days
 01-02 rad/s	OK -1 rad/s	ERR IncompatibleDimensions
 1-300..1+ 1business_days..10 -+ 1..10	OK -308 business_days..9 business_days	ERR IncompatibleDimensions
 atm -08-2026 hr	ERR IncompatibleDimensions	ERR IncompatibleDimensions
-1+ 1..10mph in -1000s	OK -2000 mph*s..-11000 mph*s	ERR IncompatibleDimensions
+1+ 1..10mph in -1000s	OK -11000.000000000002 mph*s..-1999.9999999999998 mph*s	ERR IncompatibleDimensions
 EUR 20% rad sum m^5 km -6-3	OK -8800 EUR*rad*m^6	ERR IncompatibleDimensions
 MiB m	OK 1 MiB*m	OK 1 MiB*m
 2 pi	OK 6.283185307179586	OK 6.283185307179586
@@ -2219,7 +2219,7 @@ $85 m^09 ceil fv  as  -20	ERR IncompatibleFunctionArguments	ERR IncompatibleFunc
 $1 meter $500 m^6	OK 500 $^2*m^7	OK 500 $^2*m^7
 ] pm trillion phi ago 1e moe	ERR InvalidNumber("1e")	ERR InvalidNumber("1e")
 2E[-2,3]^2+[( ms per  miles-2,3]^2+ ( ms 3 days  miles per hour@2026-08-07 10:0+0 @per hour@2026-08-07 10:00 million@	ERR InvalidNumber("2E")	ERR InvalidNumber("2E")
-5b%%sqrt+ [5%,+0]5	OK [0 b, 0.0005590169943749476 b]	OK [0 b, 0.0005590169943749476 b]
+5b%%sqrt+ [5%,+0]5	OK [-3e-323 b, 0.0005590169943749476 b]	OK [-3e-323 b, 0.0005590169943749476 b]
 [1, 2e-19] ^ [6, 7]	OK [1.2799999999999996e-131, 1]	OK [1.2799999999999996e-131, 1]
 @2026-08-7 until @	ERR InvalidDate("unexpected trailing input in date: '2026-08-7 until'")	ERR InvalidDate("unexpected trailing input in date: '2026-08-7 until'")
 factorial thousands	ERR EvaluationError("factorial result overflows")	ERR EvaluationError("factorial result overflows")
@@ -2233,7 +2233,7 @@ m^100000 .. .. -10000 until $85 linreg_r2	ERR ExponentLimitExceeded	ERR Exponent
 hr	OK 1 h	OK 1 h
 Gmsin(illion	ERR UnknownFunction("Gmsin")	ERR UnknownFunction("Gmsin")
 11 P-1:3-11  -- -1:3-11  --1:30  --1:3-10-1:3-10-0	ERR IncompatibleOperatorType("cannot perform operator '-' on scalar and date")	ERR IncompatibleOperatorType("cannot perform operator '-' on scalar and date")
-17-0807-0808- 07- 7-07-0808- pm 07-8--.26!	OK -2441 pm	ERR IncompatibleDimensions
+17-0807-0808- 07- 7-07-0808- pm 07-8--.26!	ERR IncompatibleFunctionArguments	ERR IncompatibleDimensions
 m^100000 2 £25	ERR ExponentLimitExceeded	ERR ExponentLimitExceeded
 GiB linreg_intercept = as	ERR UnexpectedCharacter('=')	ERR UnexpectedCharacter('=')
 5+00t[1002,s^2 0]of  5+00t[02,s^2 0]of   t[2,s^2 0]of  %t[2,s^2 usd  %	ERR UnclosedBracket	ERR UnclosedBracket
@@ -2241,7 +2241,7 @@ EST business_days	OK 1 EST*business_days	OK 1 EST*business_days
 °C^2 november my_custom_key business_days original  per  predict cd /	ERR AffineUnitOperation("exponentiate")	ERR AffineUnitOperation("exponentiate")
 -20 dollars	OK -$20	OK -$20
 °F-08-6	OK -13.000000000000062 °F	ERR IncompatibleDimensions
-[1 m, 3 m] 5% * 5%++++deg++0++++++++-80++ 	OK [-75.99750000000002 m, -75.99249999999998 m]	OK [-75.99750000000002 m, -75.99249999999998 m]
+[1 m, 3 m] 5% * 5%++++deg++0++++++++-80++ 	OK [-75.9975 m, -75.99249999999999 m]	ERR IncompatibleDimensions
 [-1,1]1m/m%-0%^-10--0--5-0-2	OK [-inf, inf]	OK [-inf, inf]
 thousands -1	OK 0.999 thousand	OK 0.999 thousand
 £5 million * 5 million * 5	OK 125000000000000 GBP	OK 125000000000000 GBP
@@ -2260,10 +2260,10 @@ Da °C m^274	ERR AffineUnitOperation("multiply")	ERR AffineUnitOperation("multip
 kB ^5/m^5/m^5 0	OK 0 kB^5/m^10	OK 0 kB^5/m^10
 7€1m^27€200	OK 1400 EUR^2*m^27	OK 1400 EUR^2*m^27
 fortnight $[-e^0,113/8hundred^-2-$)	ERR UnclosedBracket	ERR UnclosedBracket
-038m^2+  +2...10	OK 38.099999999999994 m^2..40 m^2	OK 38.099999999999994 m^2..40 m^2
+038m^2+  +2...10	OK 38.099999999999994 m^2..40 m^2	ERR IncompatibleDimensions
 0N/m^26-52	OK -52 N/m^26	ERR IncompatibleDimensions
 after until 3 s	ERR EvaluationError("expected a date after 'until'")	ERR EvaluationError("expected a date after 'until'")
-17-0807-080- 07-07-00-8-8- 07- 07-07-0808- median 07-8--.26!	OK -1743	OK -1743
+17-0807-080- 07-07-00-8-8- 07- 07-07-0808- median 07-8--.26!	ERR IncompatibleFunctionArguments	ERR IncompatibleFunctionArguments
 trillion tdy max	ERR UnexpectedToken("October 21, 2026 UTC")	ERR UnexpectedToken("October 21, 2026 UTC")
 range °C	OK 0 K	OK 0 K
 mean( propztest lb	ERR UnclosedParen	ERR UnclosedParen
@@ -2272,7 +2272,7 @@ kB $5	OK 5 kB*$	OK 5 kB*$
 m^100000 min billions 3 s °C^1 atm point	ERR ExponentLimitExceeded	ERR ExponentLimitExceeded
  quantile	ERR UnexpectedEnd	ERR UnexpectedEnd
 -31 km/h	OK -31 km/h	OK -31 km/h
-(1 m^3)$25^050	OK 7.888609052210118e69 m^3*$^50	OK 7.888609052210118e69 m^3*$^50
+(1 m^3)$25^050	OK 7.88860905221012e69 m^3*$^50	OK 7.88860905221012e69 m^3*$^50
 % of 0$of MB	OK 0 $*MB	OK 0 $*MB
 /linreg_r2JPYasinmean(dozenpercentage-2	ERR UnknownFunction("linreg_r2JPYasinmean")	ERR UnknownFunction("linreg_r2JPYasinmean")
 17-08-2026 - 07-08-2026	OK 10 d	OK 10 d
@@ -2281,7 +2281,7 @@ m^100000 min billions 3 s °C^1 atm point	ERR ExponentLimitExceeded	ERR Exponent
 USD cm	OK 1 $*cm	OK 1 $*cm
 kmph .. -- linreg_se pounds till	ERR UnexpectedEnd	ERR UnexpectedEnd
 1++tan++quadrillion kHz 	OK 2.8613707096584156 kHz	ERR IncompatibleDimensions
-111invt(0.48, 111/11111e-19111)	ERR EvaluationError("invt has no finite solution (result out of range) or failed to converge")	ERR EvaluationError("invt has no finite solution (result out of range) or failed to converge")
+111invt(0.48, 111/11111e-19111)	ERR IncompatibleFunctionArguments	ERR IncompatibleFunctionArguments
 -09-01 -07-2026 --5	OK -2038	OK -2038
 imp_floz	OK 1 imp_fl_oz	OK 1 imp_fl_oz
 mean $25	OK $25	OK $25
@@ -2303,19 +2303,19 @@ hr -5	OK -4 h	ERR IncompatibleDimensions
 3.5 smoot	OK 3.5 smoot	OK 3.5 smoot
 40 out of 200 as %	OK 20%	OK 20%
 bdays sum £25	OK 25 bdays*GBP	OK 25 bdays*GBP
-[1m^27,1]^-2	OK [1 1/m^54, 1 1/m^54]	ERR IncompatibleDimensions
+[1m^27,1]^-2	OK [1 m^-54, 1 m^-54]	ERR IncompatibleDimensions
 seconds $500	OK 500 s*$	OK 500 s*$
 m^300 is_workday sqrt e308 change googol	ERR UnknownUnit("e308")	ERR UnknownUnit("e308")
 median-6m^09	OK -6 m^9	OK -6 m^9
-2 thousand^250 * 1 m^21 m^250 * 1 m^25	OK NaN thousand^250*m^296	OK NaN thousand^250*m^296
+2 thousand^250 * 1 m^21 m^250 * 1 m^25	ERR ExponentLimitExceeded	ERR ExponentLimitExceeded
 euro till m^4 sec + sqrt fm $2	ERR EvaluationError("expected a date after 'until'")	ERR EvaluationError("expected a date after 'until'")
 deg rad thousand	OK 1 deg*rad*thousand	OK 1 deg*rad*thousand
-100 km/h in 00 -10-2026 in 00 km/s	OK 0.02777777777777778 km/s	OK 0.02777777777777778 km/s
+100 km/h in 00 -10-2026 in 00 km/s	ERR IncompatibleDimensions	ERR IncompatibleDimensions
 [$m,3]% seconds	OK [0.009999999999999998 $*m*s, 0.030000000000000002 $*m*s]	ERR IncompatibleDimensions
 1..10 m 010 kg 5 m	OK 50 m^2*kg..500 m^2*kg	ERR IncompatibleDimensions
 sqrt -07-2026	ERR EvaluationError("cannot take the square root of a negative value")	ERR EvaluationError("cannot take the square root of a negative value")
 pc ft EST fm	OK 1 pc*ft*EST*fm	OK 1 pc*ft*EST*fm
-2 / 1 km	OK 2 1/km	OK 2 1/km
+2 / 1 km	OK 2 km^-1	OK 2 km^-1
  % of a% of hour	OK 0.0001 h	OK 0.0001 h
 12--$0+ dozen 310+ 1..1+ 3	OK $326..$326	ERR IncompatibleDimensions
 median ly	OK 1 ly	OK 1 ly
@@ -2350,7 +2350,7 @@ attosecond$0 hrs	OK 0 as*$*h	OK 0 as*$*h
 business_days GB dollar	OK 1 business_days*GB*$	OK 1 business_days*GB*$
 m^5 cm m^100000 sun after m^300 millions --5	ERR ExponentLimitExceeded	ERR ExponentLimitExceeded
 GBP m^100000 e307 fortnight	ERR ExponentLimitExceeded	ERR ExponentLimitExceeded
-0. m^-6* 1 ys ys*1 ..ys* $1$ ys* $0$ * .413m m^9 d$1$ * 143m m^9 d^250	OK NaN ys^4*$^6*m^14*d^251..NaN ys^4*$^6*m^14*d^251	ERR IncompatibleDimensions
+0. m^-6* 1 ys ys*1 ..ys* $1$ ys* $0$ * .413m m^9 d$1$ * 143m m^9 d^250	ERR ExponentLimitExceeded	ERR ExponentLimitExceeded
 watthours	OK 1 Wh	OK 1 Wh
 2 + (3 +0 (4 + month	ERR UnclosedParen	ERR UnclosedParen
 1GB..2after pounds	ERR IntervalInFunction	ERR IncompatibleDimensions
@@ -2358,13 +2358,13 @@ m^100000 6°F,9	ERR ExponentLimitExceeded	ERR ExponentLimitExceeded
 dollar %	OK $0.01	OK $0.01
  10:026 !	ERR IncompatibleOperatorType("cannot perform unary operation on date result")	ERR IncompatibleOperatorType("cannot perform unary operation on date result")
 07-08-4  + USD days	OK -4 $*d	ERR IncompatibleDimensions
---5m^-6	OK 4 1/m^6	OK 4 1/m^6
-exp -0..t R$	OK 1 t*BRL..1 t*BRL	ERR IncompatibleDimensions
+--5m^-6	OK 4 m^-6	OK 4 m^-6
+exp -0..t R$	OK 1 t*BRL..1.0000000000000002 t*BRL	ERR IncompatibleDimensions
 mph % hundred 3 s mA	OK 0.03 mph*hundred*s*mA	OK 0.03 mph*hundred*s*mA
 12+ % $5	OK $12.05	ERR IncompatibleDimensions
 m/m thousand -10-2026 kg 3.5 days an today	ERR UnknownUnit("an")	ERR UnknownUnit("an")
 UTC -40 month	OK -105189839 UTC	OK -105189839 UTC
-[1,2] per-billions	OK [-2 1/billion, -1 1/billion]	OK [-2 1/billion, -1 1/billion]
+[1,2] per-billions	OK [-2 billion^-1, -0.9999999999999998 billion^-1]	OK [-2 billion^-1, -0.9999999999999998 billion^-1]
 seconds meters	OK 1 s*m	OK 1 s*m
 floor [-1,0]1per-0[-1,0]	ERR IntervalInFunction	ERR IntervalInFunction
 billion dozens $5 sqrt m/s^2  of  pi	OK 15.707963267948964 billion*dozen*$*m^0.5/s^2	OK 15.707963267948964 billion*dozen*$*m^0.5/s^2
@@ -2383,7 +2383,7 @@ au lb fortnight thousands	OK 1 au*lb*fortnight*thousand	OK 1 au*lb*fortnight*tho
 1..2 / -1000	OK -0.002..-0.0009999999999999998	OK -0.002..-0.0009999999999999998
 sec$80	OK 80 s*$	OK 80 s*$
 m^-6 ) fv thousands	ERR UnexpectedToken(")")	ERR UnexpectedToken(")")
-1 / pi /-1..51 /-1..m++	OK -inf 1/m..inf 1/m	ERR IncompatibleDimensions
+1 / pi /-1..51 /-1..m++	OK -inf m^-1..inf m^-1	ERR IncompatibleDimensions
 -10000-normcdf-0-normcdf-normcdf-0-normcdf-normcdf-0- second	OK -10002.11707507745 s	ERR IncompatibleDimensions
 00000000000000000000* quintillion	OK 0 quintillion	OK 0 quintillion
 m^09 kg	OK 1 m^9*kg	OK 1 m^9*kg
@@ -2400,14 +2400,14 @@ million * 5	OK 5 million	OK 5 million
 TIntervalStats( m,5 m, until	ERR UnexpectedEnd	ERR UnexpectedEnd
 as£5	OK 5 GBP	OK 5 GBP
 mph PER business_days	OK 1 mph/business_days	OK 1 mph/business_days
- before  1rm^-2	OK 1 1/rm^2	OK 1 1/rm^2
+ before  1rm^-2	OK 1 rm^-2	OK 1 rm^-2
 N[km, -1-01] mode [0 h, 2 h] / [0 h, 2 h]	ERR IntervalInFunction	ERR IncompatibleDimensions
 1 imp_pt in mL	OK 568.26125 mL	OK 568.26125 mL
 -0Da	OK 0 Da	OK 0 Da
 ly kmph workdays	OK 1 ly*kmph*workdays	OK 1 ly*kmph*workdays
  0 in 2-3 in 2-10 in %	OK 0%	OK 0%
 m^5 %%%%%%%%%%%%%%%%%%%%%%%%%%%%	OK 1.0000000000000006e-56 m^5	OK 1.0000000000000006e-56 m^5
-invt(0.97, 10111111111111111111)	OK 1.8807936081512504	OK 1.8807936081512504
+invt(0.97, 10111111111111111111)	OK 1.8807936081512502	OK 1.8807936081512502
 -10000 1e work TTest °C -01-01 e300 business	ERR InvalidNumber("1e")	ERR InvalidNumber("1e")
 -PropZInt pmt	ERR UnknownUnit("PropZInt")	ERR UnknownUnit("PropZInt")
 - yr	OK -1 yr	OK -1 yr
@@ -2441,7 +2441,7 @@ work rad/s	ERR UnknownUnit("work")	ERR UnknownUnit("work")
 RON	OK 1 RON	OK 1 RON
 quintillion mm	OK 1 quintillion*mm	OK 1 quintillion*mm
 / 1e r2 fee christmas fv normcdf £5 linreg_se	ERR InvalidNumber("1e")	ERR InvalidNumber("1e")
-0[1,2]-1 off [-1,0]0/$$$102/$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$15	OK [-5e-324 $^30, 5e-324 $^30]	OK [-5e-324 $^30, 5e-324 $^30]
+0[1,2]-1 off [-1,0]0/$$$102/$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$15	OK [0 $^30, 0 $^30]	ERR IncompatibleDimensions
 4th of july	OK July 4, 2026 UTC	OK July 4, 2026 UTC
 °C..°C	OK 1 °C..1 °C	OK 1 °C..1 °C
 L%%%%%%%%trillion%%%%%googol%%%%%%%%%%%%%%%%%% %%%%-%%%%%	OK 9.999999999e-71 L*trillion*googol	OK 9.999999999e-71 L*trillion*googol
@@ -2453,11 +2453,11 @@ t(16 m^2) 3	OK 48 t*m^2	OK 48 t*m^2
 mi/h feb 29 20^ 888888:8888888886827	ERR InvalidDate("February 29, 2026 is not a valid calendar date")	ERR InvalidDate("February 29, 2026 is not a valid calendar date")
 -10-2026 * bday bdays	OK -2036 bdays^2	ERR IncompatibleDimensions
 bdays 1e !	ERR InvalidNumber("1e")	ERR InvalidNumber("1e")
-as % of 2040 as % of 20040 atm % of 200	OK 5.023262135979706e-10%	OK 5.023262135979706e-10%
+as % of 2040 as % of 20040 atm % of 200	ERR IncompatibleDimensions	ERR IncompatibleDimensions
 $3 @8-202@ 2	ERR InvalidDate("invalid date format: '8-202'")	ERR InvalidDate("invalid date format: '8-202'")
 1m  until  mm	ERR EvaluationError("expected a date after 'until'")	ERR EvaluationError("expected a date after 'until'")
-00h m^-2/s	OK 0 1/m^2	OK 0 1/m^2
-UTC 2...00+3-08-208	OK -213 UTC..-211 UTC	OK -213 UTC..-211 UTC
+00h m^-2/s	OK 0 m^-2	OK 0 m^-2
+UTC 2...00+3-08-208	OK -213 UTC..-211 UTC	ERR IncompatibleDimensions
 0/5!	OK 0	OK 0
 new years eve	OK December 31, 2026 UTC	OK December 31, 2026 UTC
 5%£25%	OK 0.01 GBP	OK 0.01 GBP
@@ -2479,7 +2479,7 @@ m^6 mean meters	OK 1 m^7	OK 1 m^7
 fortnight $80 secs fm ceil -09-21	OK -741 fortnight*$*s*fm	ERR IncompatibleDimensions
 075661month+0:0	OK November 21, 8331 UTC	OK November 21, 8331 UTC
 (1-10-2026(0+	ERR UnclosedParen	ERR UnclosedParen
-50%/ %	OK 0.5 1/%	OK 0.5 1/%
+50%/ %	OK 0.5 %^-1	OK 0.5 %^-1
 $120 fv floor km	ERR IncompatibleFunctionArguments	ERR IncompatibleFunctionArguments
 poissoncdf ceil m^09 euro linreg_se rad/s exp weeks m^0	ERR IncompatibleFunctionArguments	ERR IncompatibleFunctionArguments
 =-01emass-10-2026	ERR UnexpectedCharacter('=')	ERR UnexpectedCharacter('=')
@@ -2505,7 +2505,7 @@ normcdf-normcdf-0-normcdf-normcdf-0-normcdf-normcdf-5-normcdf-normcdf-5- 3.5	OK 
 3( 1 m^2) /(rad m)	OK 3 m/rad	OK 3 m/rad
 1 + (2 meters (3 + (4 + 5)))	OK 25 m	ERR IncompatibleDimensions
 10 cd	OK 10 cd	OK 10 cd
-EST -1/[0,6]	OK [-inf EST, 0.8333333333333335 EST]	OK [-inf EST, 0.8333333333333335 EST]
+EST -1/[0,6]	OK [-inf EST, 0.8333333333333334 EST]	ERR IncompatibleDimensions
 $100/ EST	OK 100 $/EST	OK 100 $/EST
 fv(0.05, 1, 000, 10)	OK -10.5	OK -10.5
 linreg_se 0@2@ 	ERR InvalidDate("invalid date format: '2'")	ERR InvalidDate("invalid date format: '2'")
@@ -2513,13 +2513,13 @@ hour miles PER quintillion radius Da	ERR UnknownUnit("radius")	ERR UnknownUnit("
 quantile(1 mm/9 m, 0.)	OK 0.00011111111111111112	OK 0.00011111111111111112
 m^250 ceil before °C^2 smoot tip )	ERR AffineUnitOperation("exponentiate")	ERR AffineUnitOperation("exponentiate")
 sqrt -9	ERR EvaluationError("cannot take the square root of a negative value")	ERR EvaluationError("cannot take the square root of a negative value")
-TIntervalStats( m,5m, 25)	OK [-1.0638985616280254 m, 3.0638985616280254 m]	OK [-1.0638985616280254 m, 3.0638985616280254 m]
+TIntervalStats( m,5m, 25)	OK [-1.0638985616280259 m, 3.063898561628026 m]	OK [-1.0638985616280259 m, 3.063898561628026 m]
 months smoot --5	OK 6 mo*smoot	ERR IncompatibleDimensions
 days -10000	OK -9999 d	ERR IncompatibleDimensions
 thursday -40	ERR IncompatibleDimensions	ERR IncompatibleDimensions
 [2 , 3]$m^09[2,   m]	OK [2 $*m^10, 6 $*m^10]	ERR IncompatibleDimensions
 1e m--	ERR InvalidNumber("1e")	ERR InvalidNumber("1e")
-[1 m m,2phi+ [2phi m,!4 m]	ERR UnclosedBracket	ERR UnclosedBracket
+[1 m m,2phi+ [2phi m,!4 m]	ERR UnexpectedToken("!")	ERR UnexpectedToken("!")
 kB sterling	OK 1 kB*GBP	OK 1 kB*GBP
 kHz quid m^4 1e feb of	ERR InvalidNumber("1e")	ERR InvalidNumber("1e")
 m/s hour UTC billions	OK 3600 m*UTC*billion	OK 3600 m*UTC*billion
@@ -2593,7 +2593,7 @@ nov 3	OK November 3, 2026 UTC	OK November 3, 2026 UTC
 2-SampZInt(100,m m^274 ,5, 90P [0, 1], 10 m, 50)	ERR IntervalInFunction	ERR IntervalInFunction
 myriad $5 °F	ERR AffineUnitOperation("multiply")	ERR AffineUnitOperation("multiply")
 JPY 	OK 1 JPY	OK 1 JPY
-5 mbar^-6 mbar^-5 mbar^65 mbar^-5 -6	OK NaN mbar^49	ERR IncompatibleDimensions
+5 mbar^-6 mbar^-5 mbar^65 mbar^-5 -6	ERR ExponentLimitExceeded	ERR ExponentLimitExceeded
 N/d^23	OK 1 N/d^23	OK 1 N/d^23
 kg min phi weeks 3.5	OK 57084.23912309629 kg*min^2	OK 57084.23912309629 kg*min^2
 [$5[[[[[[[[[[[[[log2[[[[[[[[[[[[log2[[[[[[[[[[[[[[[[log2[[$[[[[[[[[[log[[[[[[[[[[[[[log[log2[[[[[[[log2[[[[[[[[[[[log2[	ERR RecursionLimitExceeded	ERR RecursionLimitExceeded
@@ -2617,14 +2617,14 @@ February 28, 2026	OK February 28, 2026 UTC	OK February 28, 2026 UTC
 13-8-0213 to .02 to .0	ERR EvaluationError("cannot convert a date to '': expected a timezone or a date (subtract dates to get a duration)")	ERR EvaluationError("cannot convert a date to '': expected a timezone or a date (subtract dates to get a duration)")
 1*in 1*deg	OK 1 deg	OK 1 deg
 [1 m, 3 m]  [2m m,4 ]	OK [2 m^3, 12 m^3]	ERR IncompatibleDimensions
-1..2 / billions	OK 1 1/billion..2 1/billion	OK 1 1/billion..2 1/billion
+1..2 / billions	OK 0.9999999999999998 billion^-1..2 billion^-1	OK 0.9999999999999998 billion^-1..2 billion^-1
 sec-2	OK -1 s	ERR IncompatibleDimensions
-sqrt(4business_days m $$$P$$$$$..$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$ s)	OK 0.006804138174397715 business_days*m^0.5*$^20.5*P^0.5..0.006804138174397717 business_days*m^0.5*$^20.5*P^0.5	OK 0.006804138174397715 business_days*m^0.5*$^20.5*P^0.5..0.006804138174397717 business_days*m^0.5*$^20.5*P^0.5
+sqrt(4business_days m $$$P$$$$$..$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$ s)	OK 0.006804138174397716 business_days*m^0.5*$^20.5*P^0.5..0.006804138174397717 business_days*m^0.5*$^20.5*P^0.5	OK 0.006804138174397716 business_days*m^0.5*$^20.5*P^0.5..0.006804138174397717 business_days*m^0.5*$^20.5*P^0.5
 -2mean(max(millionmean(atanoriginalcm	ERR UnknownFunction("millionmean")	ERR UnknownFunction("millionmean")
 fortnight pica	OK 1 fortnight*pica	OK 1 fortnight*pica
 0 moe( 30e2 m..2 m)	OK 0 m	OK 0 m
 2-SampZInt(100,m 0m ,5, 90P [0, 1]2 m, 10 m, 50)	ERR IntervalInFunction	ERR IntervalInFunction
-[1,2]per %per m^-6 %	OK [1 m^6, 2 m^6]	OK [1 m^6, 2 m^6]
+[1,2]per %per m^-6 %	OK [0.9999999999999998 m^6, 2.000000000000001 m^6]	OK [0.9999999999999998 m^6, 2.000000000000001 m^6]
 [-2, m^250	ERR UnclosedBracket	ERR UnclosedBracket
 14-0:000:50.000`	ERR UnexpectedCharacter('`')	ERR UnexpectedCharacter('`')
 mA -09-01	OK -9 mA	ERR IncompatibleDimensions
@@ -2642,7 +2642,7 @@ m^250 pica ^	ERR UnexpectedEnd	ERR UnexpectedEnd
 $5 lb ago -	ERR UnexpectedEnd	ERR UnexpectedEnd
 -09-01 .. euro m^274 2 month myriad  per  $85	OK -10.119921732235053 m^274*mo*myriad..-10.119921732235051 m^274*mo*myriad	ERR IncompatibleDimensions
 atm tau	OK 6.283185307179587 atm	OK 6.283185307179587 atm
-thousands % e-13	OK 0.01418281828459045 thousand	OK 0.01418281828459045 thousand
+thousands % e-13	OK -0.010609431044469549 thousand	OK -0.010609431044469549 thousand
 2026-08-07 10:00:00 -04:00 to +02:00	OK August 7, 2026 16:00:00 +02:00	OK August 7, 2026 16:00:00 +02:00
 smoot -10000	OK -9999 smoot	ERR IncompatibleDimensions
 ZTestData(0, MB 6, 6).z	ERR IncompatibleDimensions	ERR IncompatibleDimensions
@@ -2653,7 +2653,7 @@ poissonpdf -12-25 1e £5 feb	ERR InvalidNumber("1e")	ERR InvalidNumber("1e")
 202/Gm^6/mo^5 Pa	OK 202 Pa/Gm^6*mo^5	OK 202 Pa/Gm^6*mo^5
 23:00 PER 01:00	ERR IncompatibleOperatorType("cannot perform operator '/' on dates")	ERR IncompatibleOperatorType("cannot perform operator '/' on dates")
 $5 floor	ERR UnexpectedEnd	ERR UnexpectedEnd
-ZTest(100 m, 105 m, 15 m, 50).p_value	OK 0.018422125454099013	OK 0.018422125454099013
+ZTest(100 m, 105 m, 15 m, 50).p_value	OK 0.018422125454099016	OK 0.018422125454099016
 °C rad lb p_value ( $25	ERR UnknownFunction("p_value")	ERR UnknownFunction("p_value")
 fv(0.05,1, 00, 1)	OK -1.05	OK -1.05
 sqrt m/s^2	OK 1 m^0.5/s^2	OK 1 m^0.5/s^2
@@ -2701,7 +2701,7 @@ m^2 secs	OK 1 m^2*s	OK 1 m^2*s
 £25 dollars smoot kilometers million	OK 14690.327888118461 GBP*$*smoot^2*million	OK 14690.327888118461 GBP*$*smoot^2*million
 m^100000=-09-01m^4-6-3	ERR ExponentLimitExceeded	ERR ExponentLimitExceeded
 degC km/h m^-1/s	ERR AffineUnitOperation("multiply")	ERR AffineUnitOperation("multiply")
-[1,2]°C^1 per-08-20[-1,1]	OK [-20.250000000000085 °C, 19.875000000000114 °C]	OK [-20.250000000000085 °C, 19.875000000000114 °C]
+[1,2]°C^1 per-08-20[-1,1]	OK [-20.250000000000085 °C, 19.875000000000114 °C]	ERR IncompatibleDimensions
 60%	OK 60%	OK 60%
 1 year in days	OK 365.2425 d	OK 365.2425 d
 -09-01seconds	OK -10 s	ERR IncompatibleDimensions
@@ -2726,10 +2726,10 @@ PI quintillion m^6	OK 3.141592653589793 quintillion*m^6	OK 3.141592653589793 qui
 5 -1000	OK -995	OK -995
 log2 UTC	ERR IncompatibleDimensions	ERR IncompatibleDimensions
 2026-09-01 until christmas -5	OK 110 d	ERR IncompatibleDimensions
-m^0[2 m ,3 m] +100 GHz 1s	OK [102 m, 103 m]	OK [102 m, 103 m]
+m^0[2 m ,3 m] +100 GHz 1s	OK [101.99999999999999 m, 103.00000000000001 m]	ERR IncompatibleDimensions
 2° 0C	OK 0 deg*C	OK 0 deg*C
 day atm	OK 1 d*atm	OK 1 d*atm
-1..10 + €20	OK 21 EUR..30 EUR	OK 21 EUR..30 EUR
+1..10 + €20	OK 21 EUR..30 EUR	ERR IncompatibleDimensions
 [1 km, 2 km] to m	OK [1000 m, 2000 m]	OK [1000 m, 2000 m]
 ]tmoemax(day_of_weekausumbefores^2	ERR UnknownFunction("tmoemax")	ERR UnknownFunction("tmoemax")
 -hrs	OK -1 h	OK -1 h
@@ -2742,7 +2742,7 @@ byte	OK 1 B	OK 1 B
 tan  1710178871-rbar	OK -1.8170909300470357 rbar	ERR IncompatibleDimensions
 $80 1e Chi2Test dollar rad e308	ERR InvalidNumber("1e")	ERR InvalidNumber("1e")
 till to 12*6 to 0to as 7-202 to 120$	ERR EvaluationError("expected a date after 'until'")	ERR EvaluationError("expected a date after 'until'")
-mode [5%,10%degC]	ERR IntervalInFunction	ERR IncompatibleDimensions
+mode [5%,10%degC]	ERR IncompatibleDimensions	ERR IncompatibleDimensions
 pound 0005	OK 5 lb	OK 5 lb
 Da$2	OK 2 Da*$	OK 2 Da*$
 06-.0026 to-08-2.06	OK 5.9974	OK 5.9974
@@ -2757,7 +2757,7 @@ iqr(1m EUR 0m)	OK 0 m^2*EUR	OK 0 m^2*EUR
 6^mm= 9^9m(50 - $%$8 5$5 $%$8 5$ 5$ $%$8 5$ 5$ $$$ 5$ Pa EL	ERR UnexpectedCharacter('=')	ERR UnexpectedCharacter('=')
 L%%%%%%%%trillion%%%%%googol%%%%%%%%%%%%%%%%%%%%%%%%-%%%%%	OK 9.999999999000005e-75 L*trillion*googol	OK 9.999999999000005e-75 L*trillion*googol
 (10~&  meter	ERR UnexpectedCharacter('~')	ERR UnexpectedCharacter('~')
-07-4-2026 -010:04-2026 -0010:00	ERR IncompatibleOperatorType("cannot perform operator '-' on scalar and date")	ERR IncompatibleDimensions
+07-4-2026 -010:04-2026 -0010:00	ERR UnexpectedCharacter(':')	ERR UnexpectedCharacter(':')
 invnorm $25 unknown_unit_xyz e308 £25 off $85 garbage	ERR UnknownUnit("unknown_unit_xyz")	ERR UnknownUnit("unknown_unit_xyz")
 invt(.487,16)	OK -0.03310541366878259	OK -0.03310541366878259
 % change from workdays	ERR EvaluationError("expected 'to' in percentage change expression")	ERR EvaluationError("expected 'to' in percentage change expression")
@@ -2777,7 +2777,7 @@ tillmeter-2offminutevaris_weekend	ERR UnknownUnit("tillmeter")	ERR UnknownUnit("
 = $2 feb poissoncdf	ERR UnexpectedCharacter('=')	ERR UnexpectedCharacter('=')
 max( m^100000 tax an r^2 cm	ERR ExponentLimitExceeded	ERR ExponentLimitExceeded
 m PI V *1 m	OK 3.141592653589793 m^2*V	OK 3.141592653589793 m^2*V
-1..01%316%%4%01%%3% 21%31%3% 2%%%51% % %0e02	ERR IncompatibleFunctionArguments	ERR IncompatibleFunctionArguments
+1..01%316%%4%01%%3% 21%31%3% 2%%%51% % %0e02	ERR EvaluationError("modulo by zero is undefined")	ERR EvaluationError("modulo by zero is undefined")
 11 P-1:3-11  -08-2026 -1:3-11  --1:30  --1:3-10-1:3-10-0	ERR IncompatibleOperatorType("cannot perform operator '-' on scalar and date")	ERR IncompatibleOperatorType("cannot perform operator '-' on scalar and date")
 business_days %vat	OK 0.01 business_days	OK 0.01 business_days
 quadrillion N/m^2 ( sec	ERR UnclosedParen	ERR UnclosedParen
@@ -2799,14 +2799,14 @@ an hour in minutes	OK 60 min	OK 60 min
 1 au % --5	OK 5.01 au	ERR IncompatibleDimensions
 $5usd-10	OK -5 $^2	ERR IncompatibleDimensions
 0to B to B  to B to B 1726	OK 0 B	OK 0 B
-2/m^5	OK 2 1/m^5	OK 2 1/m^5
+2/m^5	OK 2 m^-5	OK 2 m^-5
  0[5%1,0%]0	OK [0, 0]	OK [0, 0]
 ( is_workday -1000 km	ERR UnclosedParen	ERR UnclosedParen
 (0.0[1,1] 1^0	ERR UnclosedParen	ERR UnclosedParen
 gill	OK 1 gi	OK 1 gi
 5000000 to million	OK 5 million	OK 5 million
 2-SampZInt(100,m 0m ,5, log10 [0, 1], 10 m, 50)	ERR IntervalInFunction	ERR IntervalInFunction
-[2,s 0]of wk	OK [-5e-324 s^2, 1209600 s^2]	ERR IncompatibleDimensions
+[2,s 0]of wk	OK [-5e-324 s^2, 1209600.0000000002 s^2]	ERR IncompatibleDimensions
 $2phi	OK $3.24	OK $3.24
 dozen$5dozens	OK 60 dozen*$	OK 60 dozen*$
 after 0:3	OK October 21, 2026 00:03:00 UTC	OK October 21, 2026 00:03:00 UTC
@@ -2830,7 +2830,7 @@ usd sec	OK 1 $*s	OK 1 $*s
 ((6 h+ 3) *$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$( EUR 5))^2	OK 2025 h^2*$^66*EUR^2	ERR IncompatibleDimensions
 Chi2Test(15, km/h -0, 30).p_vaLue	ERR IncompatibleFunctionArguments	ERR IncompatibleDimensions
 [1,%atan%%2]s	OK [0.00009999666686665238 rad*s, 1 rad*s]	OK [0.005729386976834859 deg*s, 57.29577951308232 deg*s]
-[1m, m]%%+++deg+2 	OK [4.000099999999999 m, 4.0001000000000015 m]	OK [4.000099999999999 m, 4.0001000000000015 m]
+[1m, m]%%+++deg+2 	OK [4.0001 m, 4.000100000000001 m]	ERR IncompatibleDimensions
 pica million e	OK 2.718281828459045 pica*million	OK 2.718281828459045 pica*million
 degC billion m^09	ERR AffineUnitOperation("multiply")	ERR AffineUnitOperation("multiply")
 kg million -16-2010	OK -2025 kg*million	ERR IncompatibleDimensions
@@ -2858,18 +2858,18 @@ log2(0% 30%1,m+(((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((
 bday hrs	OK 1 bdays*h	OK 1 bdays*h
 m^2 quadrillion dollar	OK 1 m^2*quadrillion*$	OK 1 m^2*quadrillion*$
 50 m^2	OK 50 m^2	OK 50 m^2
-(10km / 2 h) /m/s^2	OK 64800000000 1/h^3	OK 64800000000 1/h^3
+(10km / 2 h) /m/s^2	OK 64800000000 h^-3	OK 64800000000 h^-3
 mode atm	OK 1 atm	OK 1 atm
 (% change from 50 to 70) m^274 50%	OK 0.2 m^274	OK 0.2 m^274
 trillion / °C^2 10	ERR AffineUnitOperation("exponentiate")	ERR AffineUnitOperation("exponentiate")
  before  today	OK October 21, 2026 UTC	OK October 21, 2026 UTC
 m^250 sterling	OK 1 m^250*GBP	OK 1 m^250*GBP
-$500 °^220%s	OK NaN $*°^220*s	OK NaN $*°^220*s
+$500 °^220%s	ERR ExponentLimitExceeded	ERR ExponentLimitExceeded
 +5m	OK 5 m	OK 5 m
 -07-2026 [-1,1]	OK [-2033, 2019]	OK [-2033, 2019]
 008-7-2025.y^008-7-2025.y^  ^F PI^[ 0PI^  m^100000 PI^[ 0PI^earNZ	ERR ExponentLimitExceeded	ERR ExponentLimitExceeded
 irr(-344,50, 60)	OK -0.5034150061902865	OK -0.5034150061902865
-5d per d per $5	OK 1 1/$	OK 1 1/$
+5d per d per $5	OK 1 $^-1	OK 1 $^-1
 mi/h	OK 1 mi/h	OK 1 mi/h
 dollar quantile - christmas -100	ERR IncompatibleOperatorType("cannot perform unary operation on date result")	ERR IncompatibleOperatorType("cannot perform unary operation on date result")
 7.0710678118654755 pound	OK 7.0710678118654755 lb	OK 7.0710678118654755 lb
@@ -2886,7 +2886,7 @@ bday m^3	OK 1 bdays*m^3	OK 1 bdays*m^3
 $5 degC -1 -100	ERR AffineUnitOperation("multiply")	ERR AffineUnitOperation("multiply")
 kB-08-2026	OK -2033 kB	ERR IncompatibleDimensions
 0-202200-6 to mean to 6to 1to 1708-20226	OK -202206	OK -202206
-normcdf(70 kg, 65 kg, 5 kg)	OK 0.841344746068543	OK 0.841344746068543
+normcdf(70 kg, 65 kg, 5 kg)	OK 0.8413447460685429	OK 0.8413447460685429
 rad/s --5 * + 0.	OK 1 rad/s	ERR IncompatibleDimensions
 $5 kHz	OK 5 $*kHz	OK 5 $*kHz
 katal	OK 1 kat	OK 1 kat
@@ -2900,7 +2900,7 @@ m^-2[2 m m,4]	OK [2, 4]	ERR IncompatibleDimensions
 1e300 m	OK 1e300 m	OK 1e300 m
 m/s years day	OK 31556952 m*d	OK 31556952 m*d
 seconds m^2	OK 1 s*m^2	OK 1 s*m^2
-0[10 ,20%%] *%%%m	OK [-5e-324 m, 5e-324 m]	OK [-5e-324 m, 5e-324 m]
+0[10 ,20%%] *%%%m	OK [-1e-323 m, 1e-323 m]	OK [-1e-323 m, 1e-323 m]
 1e per piworkdaysN/m^2TIntervalStats@my_statstrillion	ERR InvalidNumber("1e")	ERR InvalidNumber("1e")
 [2,1]/2	OK [0.5, 1]	OK [0.5, 1]
 [9.032469116203984 m, 14.467530883796016 secs	ERR UnclosedBracket	ERR UnclosedBracket
@@ -2928,14 +2928,14 @@ JPY -100	OK -99 JPY	ERR IncompatibleDimensions
 10  --1:30  --1:30---1:30  -08-2026  -1:-1[:-:3--1:--1:-1[:30	ERR UnexpectedCharacter(':')	ERR UnexpectedCharacter(':')
 -07-2026 GiB	OK -2033 GiB	ERR IncompatibleDimensions
 rad au mph	OK 1 rad*au*mph	OK 1 rad*au*mph
--12-25e12m^-6GBPmyriadattosecond	ERR UnknownUnit("m^-6GBPmyriadattosecond")	ERR UnknownUnit("m^-6GBPmyriadattosecond")
+-12-25e12m^-6GBPmyriadattosecond	ERR UnknownUnit("GBPmyriadattosecond")	ERR UnknownUnit("GBPmyriadattosecond")
 std(°C,°C,0 °C, 2 °C, 25 °C)	OK 10.756393447619885 K	OK 10.756393447619885 K
 mos^2 m/s^2	OK 6915564024516 m	OK 6915564024516 m
 -09-01 normcdf pounds pi lb	ERR IncompatibleDimensions	ERR IncompatibleDimensions
 -08-201-06-01-1-17-08-2026  in  07-08-20216-0	ERR IncompatibleOperatorType("cannot perform operator '-' on scalar and date")	ERR IncompatibleOperatorType("cannot perform operator '-' on scalar and date")
 moe(0m,m, 1 moe(m, 1mm ,% hrs	ERR UnclosedParen	ERR UnclosedParen
 3 pV 26 m^5	OK 78 pV*m^5	OK 78 pV*m^5
-17-0807-8207- 07- 07-07-0808- seconds 07-8--.26!	OK -9840 s	ERR IncompatibleDimensions
+17-0807-8207- 07- 07-07-0808- seconds 07-8--.26!	ERR IncompatibleFunctionArguments	ERR IncompatibleDimensions
 asin +second 2	ERR IncompatibleDimensions	ERR IncompatibleDimensions
 440 as % of mean as 00	OK inf%	OK inf%
 10 per m%m^2[1, 3]7	OK [0.7 m, 2.1000000000000005 m]	OK [0.7 m, 2.1000000000000005 m]
@@ -2948,9 +2948,9 @@ binomcdf(05, 0.5,binomcdf(05, h 2) 2)	ERR IncompatibleFunctionArguments	ERR Inco
 m/s -01-01	OK -1 m/s	ERR IncompatibleDimensions
 -16-2010 Chi2Test TIntervalStats	ERR UnexpectedEnd	ERR UnexpectedEnd
 : start_date ) tmoe smoot °C^1 % e^2 m/s	ERR UnexpectedCharacter(':')	ERR UnexpectedCharacter(':')
-invnorm(.75)	OK 0.6744897501960818	OK 0.6744897501960818
+invnorm(.75)	OK 0.6744897501960816	OK 0.6744897501960816
 2!--!	OK 1	OK 1
-10 per smoot	OK 10 1/smoot	OK 10 1/smoot
+10 per smoot	OK 10 smoot^-1	OK 10 smoot^-1
 floor--5e999weeksmass-08-2026	ERR InvalidNumber("5e999")	ERR InvalidNumber("5e999")
 iqr(52227..15,3e4..5)	OK 21389	OK 21389
 3 days sin PI	OK 0 d	OK 0.16441099544636859 d
@@ -2966,9 +2966,9 @@ a s^2	OK 1 s^2	OK 1 s^2
 millions gross	OK 1 million*gross	OK 1 million*gross
 thousands-08-2026	OK -1.034 thousand	OK -1.034 thousand
 $120 TiB	OK 120 $*TiB	OK 120 $*TiB
-017-08-2026 to  to 17-08-2026 to 17-08-17-08-27-08-20226 to 17-08-2026 to  to 17-08-2026 to 17-08-17-08-2026	ERR IncompatibleOperatorType("cannot perform operator '-' on scalar and date")	ERR IncompatibleOperatorType("cannot perform operator '-' on scalar and date")
+017-08-2026 to  to 17-08-2026 to 17-08-17-08-27-08-20226 to 17-08-2026 to  to 17-08-2026 to 17-08-17-08-2026	ERR IncompatibleDimensions	ERR IncompatibleDimensions
 5%%%%%%%%%%%%%%%%%%%%%googol%%%%%%%%%%googol%%%%%%%%%%atan%%%%%%%%%%%% %%%%atan%%%%%%%%%%%% %	OK 4.999666692220135e-140 googol^2*rad^2	OK 1.641293756516247e-136 googol^2*deg^2
-°C --[-0,1]56-251--6-51 -K	OK [-296 °C, -240 °C]	OK [-296 °C, -240 °C]
+°C --[-0,1]56-251--6-51 -K	OK [-296.00000000000006 °C, -239.9999999999999 °C]	ERR IncompatibleDimensions
 -09-21 m^3	OK -30 m^3	ERR IncompatibleDimensions
 3.33	OK 3.33	OK 3.33
 corr(0..3011)	OK 1	OK 1
@@ -2980,13 +2980,13 @@ m^273 thousands euros	OK 1 m^273*thousand*EUR	OK 1 m^273*thousand*EUR
  10-28-20-08-2161 -5	ERR IncompatibleOperatorType("cannot perform operator '-' on scalar and date")	ERR IncompatibleOperatorType("cannot perform operator '-' on scalar and date")
 1e 0:0+0:00	ERR InvalidNumber("1e")	ERR InvalidNumber("1e")
 -1-07-2026	ERR IncompatibleOperatorType("cannot perform unary operation on date result")	ERR IncompatibleOperatorType("cannot perform unary operation on date result")
-linreg(1 s, 2 s, 3 s, 4 s, 10 m, 20 m, 30 m, -10-2026 m)	OK { intercept: 1038 m, intercept_se: 984.7332633764332 m, mean_x: 2.5 s, mean_y: -494 m, r: -0.769549071620418, r2: 0.5922057736318472, se: 804.0313426726598 m, slope: -612.8 m/s, slope_se: 359.5737476512989 m/s }	ERR IncompatibleDimensions
+linreg(1 s, 2 s, 3 s, 4 s, 10 m, 20 m, 30 m, -10-2026 m)	OK { intercept: 1038 m, intercept_se: 984.7332633764335 m, mean_x: 2.5 s, mean_y: -494 m, r: -0.7695490716204179, r2: 0.592205773631847, se: 804.0313426726598 m, slope: -612.8 m/s, slope_se: 359.5737476512989 m/s }	ERR IncompatibleDimensions
 googol -3 attosecond kilometers million 0	OK 1 as*km*million	ERR IncompatibleDimensions
 minute / -5..0	OK -inf min..-0.2 min	OK -inf min..-0.2 min
 -- euro quintillion	OK 0 EUR*quintillion	OK 0 EUR*quintillion
 hour(to 2:00)	OK 2	OK 2
 5zmoe(31..0..04)	ERR IncompatibleFunctionArguments	ERR IncompatibleFunctionArguments
-$2.5 million after 10% tax after 10% tax	OK $2775000	OK $2775000
+$2.5 million after 10% tax after 10% tax	OK $3025000	OK $3025000
 ago+€50	OK 50 EUR	OK 50 EUR
 sign a s	OK 1	OK 1
 1%316%%$%01%%3% 21%31%3% 2%%3% 2%%e^%	OK $0	OK $0
@@ -3018,7 +3018,7 @@ iqr(1m .. 5m)	OK 2 m	OK 2 m
 m^5/m^5$20 	OK $20	OK $20
 atan(1)	OK 0.7853981633974483 rad	OK 45 deg
  until 3 s	ERR EvaluationError("expected a date after 'until'")	ERR EvaluationError("expected a date after 'until'")
--2 after m^2 till -6 invnorm m^-1	ERR EvaluationError("expected a date after 'until'")	ERR EvaluationError("expected a date after 'until'")
+-2 after m^2 till -6 invnorm m^-1	ERR IncompatibleDimensions	ERR IncompatibleDimensions
 businesssqrtagoChi2Testfortnighte2taxpoissoncdf	ERR UnknownUnit("businesssqrtagoChi2Testfortnighte2taxpoissoncdf")	ERR UnknownUnit("businesssqrtagoChi2Testfortnighte2taxpoissoncdf")
 ft sqrt sqrt sqrt 8	OK 1.2968395546510096 ft	OK 1.2968395546510096 ft
 pm EUR	OK 1 pm*EUR	OK 1 pm*EUR
@@ -3040,7 +3040,7 @@ UTC dozen 2 km mean poissoncdf	ERR UnexpectedEnd	ERR UnexpectedEnd
 median degC billions	OK 1000000000 °C	OK 1000000000 °C
 % km cm JPY minutes -09-21	OK -0.0002999 km^2*JPY*min	ERR IncompatibleDimensions
 s^2 1e	ERR InvalidNumber("1e")	ERR InvalidNumber("1e")
-max(-01.5 m^-5 m^-12.22)	OK -1.5 1/m^17.22	OK -1.5 1/m^17.22
+max(-01.5 m^-5 m^-12.22)	OK -1.5 m^-17.22	OK -1.5 m^-17.22
 easter sunday	OK March 28, 2027 UTC	OK March 28, 2027 UTC
 ($1$0 per day) *GBP ( s )	OK 0 $^2*GBP	OK 0 $^2*GBP
 0 ° £25 ° as 5°F	ERR IncompatibleDimensions	ERR IncompatibleDimensions
@@ -3050,7 +3050,7 @@ quintillions	OK 1 quintillion	OK 1 quintillion
 sin( deg sin(deg million	ERR UnclosedParen	ERR UnclosedParen
 hundred lb attosecond year	OK 1 hundred*lb*as*yr	OK 1 hundred*lb*as*yr
 atm max 3.5	OK 3.5 atm	OK 3.5 atm
-3-factorial moe %3	ERR UnexpectedToken("%")	ERR UnexpectedToken("%")
+3-factorial moe %3	ERR IncompatibleFunctionArguments	ERR IncompatibleFunctionArguments
 40 as a %07-08-20220-6 to as a %07-08-20220-6 to 7-08-20220-6 to as a %07-08-2000220-6 to 1120220-6 to 126  	OK 40	OK 40
 1$1 km/h m^-.11	OK 1 $*km/h*m^0.11	OK 1 $*km/h*m^0.11
 10 N* 5 m	OK 50 J	OK 50 J
@@ -3059,7 +3059,7 @@ m^2  as  pi * pc	ERR IncompatibleDimensions	ERR IncompatibleDimensions
 2 usd $80 --5	OK 165 $^2	ERR IncompatibleDimensions
 52@2026-08-17 €5050:0@	ERR InvalidDate("unexpected trailing input in date: '2026-08-17 €5050:0'")	ERR InvalidDate("unexpected trailing input in date: '2026-08-17 €5050:0'")
 valentines day	OK February 14, 2027 UTC	OK February 14, 2027 UTC
-mbar^-510 bday	OK NaN bdays/mbar^510	OK NaN bdays/mbar^510
+mbar^-510 bday	ERR ExponentLimitExceeded	ERR ExponentLimitExceeded
 ago until EUR -07-2026 dozens quid -12-25 attosecond $120	ERR EvaluationError("expected a date after 'until'")	ERR EvaluationError("expected a date after 'until'")
 $50-02-30	OK $18	ERR IncompatibleDimensions
 (8 m^3)^(1/3)	OK 2 m	OK 2 m
@@ -3070,7 +3070,7 @@ Da	OK 1 Da	OK 1 Da
 [-5, -1]after + billion[2, 3]	ERR IntervalInFunction	ERR IntervalInFunction
 -02-30 feb -10 pound	ERR InvalidDate("February 30, 2026 is not a valid calendar date")	ERR InvalidDate("February 30, 2026 is not a valid calendar date")
 m/m $25 $50 °F	ERR AffineUnitOperation("multiply")	ERR AffineUnitOperation("multiply")
- .15555555555555555557-5555555555555555555555555+ MiB 1555555555555555555555+ 1..1+ 1	OK -5.554000000000002e24 MiB..-5.553999999999998e24 MiB	ERR IncompatibleDimensions
+ .15555555555555555557-5555555555555555555555555+ MiB 1555555555555555555555+ 1..1+ 1	OK -5.554e24 MiB..-5.553999999999998e24 MiB	ERR IncompatibleDimensions
 m+median(1 mean 20 m)	OK 21 m	OK 21 m
 -10000 1[2020°C / 5](	ERR UnexpectedToken("adjacent numbers without an operator near '1'")	ERR UnexpectedToken("adjacent numbers without an operator near '1'")
 gross -3 format_long  after  second	ERR IncompatibleOperatorType("cannot perform operator '*' on scalar and date")	ERR IncompatibleOperatorType("cannot perform operator '*' on scalar and date")
@@ -3081,7 +3081,7 @@ sqrt(9 Am^4 / s^2)	ERR IncompatibleOperatorType("cannot perform operator '^' on 
 05-16-2010 14:30:00	OK May 16, 2010 14:30:00 UTC	OK May 16, 2010 14:30:00 UTC
 wednesday	OK October 21, 2026 UTC	OK October 21, 2026 UTC
 1 sign 1 m	OK 1	OK 1
-nPr(88nPr(8, 5),  !7)	ERR EvaluationError("nPr result overflows")	ERR EvaluationError("nPr result overflows")
+nPr(88nPr(8, 5),  !7)	ERR UnexpectedToken("!")	ERR UnexpectedToken("!")
 0 cm	OK 0 cm	OK 0 cm
 Chi2Test(1510, 30, 25, 3 days 30).p).p_v	ERR UnexpectedToken("adjacent numbers without an operator near '30'")	ERR UnexpectedToken("adjacent numbers without an operator near '30'")
 $50 -10-2026	OK -$1986	ERR IncompatibleDimensions
@@ -3090,7 +3090,7 @@ inches 10	OK 10 in	OK 10 in
 $%1%500%31%1% 2	OK $0	OK $0
 thousands us_gal in gal	OK 1000 gal	OK 1000 gal
  e-13+ 10%	OK -11.309889988695051	OK -11.309889988695051
-mbar^-509$B	OK NaN $*B/mbar^509	OK NaN $*B/mbar^509
+mbar^-509$B	ERR ExponentLimitExceeded	ERR ExponentLimitExceeded
 ZInterval(0, 1, 100)	OK [-0.19599639845400538, 0.19599639845400538]	OK [-0.19599639845400538, 0.19599639845400538]
 2027400$1992$1.5 months	OK 6057871200 $^2*mo	OK 6057871200 $^2*mo
 E/0.2/0[-(2 vat (°C))1,1]5/6/10	ERR UnknownFunction("vat")	ERR UnknownFunction("vat")
@@ -3106,7 +3106,7 @@ MiB log2 an rad/s -5	OK -5 MiB/s	ERR IncompatibleDimensions
 ceil-10-2026	OK -2036	OK -2036
 60 miles per -3 in/h	OK -352 Hz	OK -352 Hz
 m/s -6 -10	OK -15 m/s	ERR IncompatibleDimensions
-point usd      a sec..    d a second in a sec.. a second in        20 days	OK 0.000011574074074074073 point*$/s..1 point*$/s	OK 0.000011574074074074073 point*$/s..1 point*$/s
+point usd      a sec..    d a second in a sec.. a second in        20 days	ERR IncompatibleDimensions	ERR IncompatibleDimensions
 B..2 / 00/ second / -0000(0GB..2 / -000000(0GB..2 / -000000000(0GB..2 / -0..1	ERR UnclosedParen	ERR UnclosedParen
 -02-30 km/h	OK -32 km/h	ERR IncompatibleDimensions
 $500cd	OK 500 $*cd	OK 500 $*cd
@@ -3117,29 +3117,29 @@ irr(-100,50, 6,0)	OK -0.4	OK -0.4
 Chi2Test(1 ,G, 0, 30).hrvalue	ERR IncompatibleDimensions	ERR IncompatibleDimensions
 min(3 m, m, 5m)	OK 1 m	OK 1 m
 1per °F	ERR AffineUnitOperation("divide")	ERR AffineUnitOperation("divide")
-[2phi m,!+ [2phi , --5 m] + [2phi m,!+ [2pm,!4 m]	ERR UnclosedBracket	ERR UnclosedBracket
+[2phi m,!+ [2phi , --5 m] + [2phi m,!+ [2pm,!4 m]	ERR UnexpectedToken("!")	ERR UnexpectedToken("!")
 7  	OK 7	OK 7
  + 1200[5%1,0%]000	OK [0, 0]	OK [0, 0]
 [2, percent * [4,e-193] * [4,  5]	ERR UnclosedBracket	ERR UnclosedBracket
 pounds m^2€5024	OK 5024 lb*m^2*EUR	OK 5024 lb*m^2*EUR
 sqrt 16 months	OK 4 mo^0.5	OK 4 mo^0.5
 m^5 11501--15206-16-0	OK 26691 m^5	ERR IncompatibleDimensions
- in 09 in in 09 m^NaN	ERR UnknownUnit("m^NaN")	ERR UnknownUnit("m^NaN")
+ in 09 in in 09 m^NaN	ERR UnknownUnit("NaN")	ERR UnknownUnit("NaN")
 euros %	OK 0.01 EUR	OK 0.01 EUR
 ZTest(100billion m, 105 m, 15 m, 50)	OK { mean: 105 m, n: 50, p: 0, p_value: 0, z: -47140452029.6057 }	OK { mean: 105 m, n: 50, p: 0, p_value: 0, z: -47140452029.6057 }
 $50 quadrillion	OK $50000000000000000	OK $50000000000000000
 PI -01-15 * - mph rad	OK 17.141592653589793 mph*rad	ERR IncompatibleDimensions
 log2(0% 30(((((((((((((((((((((((((((((((((((0((((((((((((((((((((((((((30%1,3(	ERR RecursionLimitExceeded	ERR RecursionLimitExceeded
 1 m * 1 ft	OK 0.3048 m^2	OK 0.3048 m^2
-moe(1meter,12  in  11 m,  0meter,12 m, 11 m, 1meter,12 m, 1m,14 m)	OK 4.682640378294675 m	OK 4.682640378294675 m
-Gm^5/m^2 /m^5 	OK 1.0000000000000001e45 1/m^2	OK 1.0000000000000001e45 1/m^2
-5H usd  as  second in 2 s	OK 5 H*$*s	OK 5 H*$*s
+moe(1meter,12  in  11 m,  0meter,12 m, 11 m, 1meter,12 m, 1m,14 m)	OK 4.682640378294674 m	OK 4.682640378294674 m
+Gm^5/m^2 /m^5 	OK 1.0000000000000001e45 m^-2	OK 1.0000000000000001e45 m^-2
+5H usd  as  second in 2 s	ERR IncompatibleDimensions	ERR IncompatibleDimensions
 m^4 TiB deg	OK 1 m^4*TiB*deg	OK 1 m^4*TiB*deg
 clamp var 1e start_date cd -10-2026 dbl	ERR InvalidNumber("1e")	ERR InvalidNumber("1e")
 pounds $500	OK 500 lb*$	OK 500 lb*$
 1./0..0	OK -inf..inf	OK -inf..inf
 tmoe today -10000 moe ly ^ rad/s	ERR IncompatibleFunctionArguments	ERR IncompatibleFunctionArguments
--invt(0.90,+11000)	OK -1.281628532514457	OK -1.281628532514457
+-invt(0.90,+11000)	OK -1.2816285325144572	OK -1.2816285325144572
 10m^6 euro 2 s	OK 20 m^6*EUR*s	OK 20 m^6*EUR*s
 Gm^5/m^5 20^0/Gm^5/m^4 0 bday	OK 0 bdays/m^9	OK 0 bdays/m^9
 sin 1*in 1*sin 1*in -6-3 deg	OK -8.291926581726427 in	ERR IncompatibleDimensions
@@ -3165,11 +3165,11 @@ phi-1-01-01	OK -1.381966011250105	OK -1.381966011250105
 2026-08-07  after  °C^2 m^250 unknown_var_name log2 discount third e999	ERR AffineUnitOperation("exponentiate")	ERR AffineUnitOperation("exponentiate")
 500 J / 10 s	OK 50 W	OK 50 W
 s %7	OK 1 s	OK 1 s
-1GB..2 / hundred-.41	OK 0.5899999999999999 GB/hundred..1.59 GB/hundred	ERR IncompatibleDimensions
+1GB..2 / hundred-.41	OK 0.59 GB/hundred..1.59 GB/hundred	ERR IncompatibleDimensions
 °C^1[10 N, 20%%%%%%%%%%%%%hundred%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%)%%%	ERR UnclosedBracket	ERR UnclosedBracket
 ([1, 3] + [2, 4]) * 2	OK [6, 14]	OK [6, 14]
 (8m^3)^(1/3)	OK 2 m	OK 2 m
-invnorm 20%	OK -0.8416212335729139	OK -0.8416212335729139
+invnorm 20%	OK -0.8416212335729141	OK -0.8416212335729141
 quadrillion 	OK 1 quadrillion	OK 1 quadrillion
 _PropZInt (	ERR UnknownFunction("_PropZInt")	ERR UnknownFunction("_PropZInt")
  before   to  h	OK October 21, 2026 10:30:00 UTC	OK October 21, 2026 10:30:00 UTC
@@ -3178,9 +3178,9 @@ rmb	OK 1 CNY	OK 1 CNY
 -1 4)(5+ 3)+ 3)(5)	ERR UnexpectedToken("adjacent numbers without an operator near '4'")	ERR UnexpectedToken("adjacent numbers without an operator near '4'")
 m^273 	OK 1 m^273	OK 1 m^273
 till kilometers	ERR EvaluationError("expected a date after 'until'")	ERR EvaluationError("expected a date after 'until'")
-1.1..-2%30..1+ business_days	OK -29 business_days..31 business_days	OK -29 business_days..31 business_days
+1.1..-2%30..1+ business_days	OK 1 business_days..31 business_days	ERR IncompatibleDimensions
 10 point	OK 10 point	OK 10 point
-attosecond second m^inf $120 sum -16-2010	ERR UnknownUnit("m^inf")	ERR UnknownUnit("m^inf")
+attosecond second m^inf $120 sum -16-2010	ERR UnknownUnit("inf")	ERR UnknownUnit("inf")
 3 !^1) 1!^20-08-2026!^1) 1 m(1!^1) 1!^20-09-2026 tmr 1!^20-08-2026!^1) 1!^20-8-2026)	ERR UnexpectedToken(")")	ERR UnexpectedToken(")")
 1e,my_custom_keyTIntervalStats.kilometerspoundmassUTC	ERR InvalidNumber("1e")	ERR InvalidNumber("1e")
 at --	ERR UnknownUnit("at")	ERR UnknownUnit("at")
@@ -3209,7 +3209,7 @@ lninvt(0.956, googol	ERR UnknownFunction("lninvt")	ERR UnknownFunction("lninvt")
 smoot €20 hours	OK 20 smoot*EUR*h	OK 20 smoot*EUR*h
 09m^5461439850948182	ERR ExponentLimitExceeded	ERR ExponentLimitExceeded
 $5 ft	OK 5 $*ft	OK 5 $*ft
-invt(0.82,1quadrillion-10)	OK 0.9153650878428145	OK 0.9153650878428145
+invt(0.82,1quadrillion-10)	OK 0.9153650878428143	OK 0.9153650878428143
 hundred m^3	OK 1 hundred*m^3	OK 1 hundred*m^3
 cm in m	OK 0.01 m	OK 0.01 m
  @2@	ERR InvalidDate("invalid date format: '2'")	ERR InvalidDate("invalid date format: '2'")
@@ -3219,14 +3219,14 @@ fv(0.0100, fv(00tan(1fv(	ERR UnexpectedEnd	ERR UnexpectedEnd
   °C-4	OK -3 °C	ERR IncompatibleDimensions
 3 mA 0N-8	OK -8 mA*N	ERR IncompatibleDimensions
 normcdf(96)	OK 1	OK 1
- as m^-6	OK 1 1/m^6	OK 1 1/m^6
+ as m^-6	OK 1 m^-6	OK 1 m^-6
 EDT	OK 1 EDT	OK 1 EDT
 business_days pound hour	OK 1 business_days*lb*h	OK 1 business_days*lb*h
 off^	ERR UnexpectedToken("off")	ERR UnexpectedToken("off")
  thousand	OK 1 thousand	OK 1 thousand
 -07-2026	OK -2033	OK -2033
 3 3 sum[2 sum[4 millions	ERR UnexpectedToken("adjacent numbers without an operator near '3'")	ERR UnexpectedToken("adjacent numbers without an operator near '3'")
-1(s-0^0..7h)^025	OK -1.0828858111945696e110 s^25..-8.026868834676582e88 s^25	ERR IncompatibleDimensions
+1(s-0^0..7h)^025	OK -1.0828858111945696e110 s^25..-8.026868834676581e88 s^25	ERR IncompatibleDimensions
 --5 -1000	OK -996	OK -996
 PER m^100000 e12 m-- lb is_weekend $1 ln	ERR ExponentLimitExceeded	ERR ExponentLimitExceeded
 height ft ^ GBP trillion -16-2010 acos	ERR UnknownUnit("height")	ERR UnknownUnit("height")
@@ -3240,14 +3240,14 @@ quantile(2 m ..- 8 m, 0.5)	OK -3 m	OK -3 m
 ZTestData(10 m, 2 asin 12 m, 14 m, 10 m, 16 m)	ERR IncompatibleDimensions	ERR IncompatibleDimensions
  in sterling	OK 1 GBP	OK 1 GBP
 1-300..1+ 1..10 -1..1-1.-02-30 -102-30002-300..11+ 1..10	OK -30735..-30129	OK -30735..-30129
-as % of 2040 as % of 20040 as % of bdays	OK 8795.209580838324%	OK 8795.209580838324%
+as % of 2040 as % of 20040 as % of bdays	ERR IncompatibleDimensions	ERR IncompatibleDimensions
 ln 1ln 1+ln ln 11	OK 0.874591382923689	OK 0.874591382923689
 9.9 	OK 9.9	OK 9.9
 (0s---- bday	ERR UnclosedParen	ERR UnclosedParen
 m^250 thousand + dozens	OK 2 m^250*thousand	ERR IncompatibleDimensions
 ln(exp(1myriad))	OK inf	OK inf
 minute sec m^274	OK 0.016666666666666666 min^2*m^274	OK 0.016666666666666666 min^2*m^274
-1.10e20- .1- 1..1m- .1- ly	OK 109990539269527370000 m..109990539269527450000 m	ERR IncompatibleDimensions
+1.10e20- .1- 1..1m- .1- ly	OK 109990539269527370000 m..109990539269527420000 m	ERR IncompatibleDimensions
 normcdf( kg, kg, 5 /cg)	ERR IncompatibleDimensions	ERR IncompatibleDimensions
 sqrt(4business_days m$P*$$$$d$$s)	OK 0.006804138174397716 business_days^1.5*m^0.5*$^3.5*P^0.5	OK 0.006804138174397716 business_days^1.5*m^0.5*$^3.5*P^0.5
 @2       _PropZInt @	ERR InvalidDate("invalid date format: '2       _PropZInt'")	ERR InvalidDate("invalid date format: '2       _PropZInt'")
@@ -3269,8 +3269,8 @@ $50meter	OK 50 $*m	OK 50 $*m
 + mL	OK 1 mL	OK 1 mL
 -01-15s^2	OK -16 s^2	ERR IncompatibleDimensions
 binompdf(10, 0.3, 3)	OK 0.266827932	OK 0.266827932
-50%/ - %	OK -0.5 1/%	OK -0.5 1/%
- m^-5 point	OK 0.00035277777777777776 1/m^4	OK 0.00035277777777777776 1/m^4
+50%/ - %	OK -0.5 %^-1	OK -0.5 %^-1
+ m^-5 point	OK 0.00035277777777777776 m^-4	OK 0.00035277777777777776 m^-4
 days m( 1 m^2) /(rad 1 m^2)	OK 1 d*m/rad	OK 1 d*m/rad
 1 (4 s^20.5 / s^25 / (4 day (4 s^20.5/ (4 s^20.5  s^20.5 (4 s^20.5 / (4 s^20.5	ERR UnclosedParen	ERR UnclosedParen
 range EST	OK 0 EST	OK 0 EST
@@ -3278,18 +3278,18 @@ $25km/ m	OK $25000	OK $25000
 -12-25 nPr tmoe months m^2 $85 business_days 5 m .slope	ERR IncompatibleFunctionArguments	ERR IncompatibleFunctionArguments
 dollars 3 days  ago -40  as  in	ERR IncompatibleOperatorType("cannot perform operator '*' on scalar and date")	ERR IncompatibleOperatorType("cannot perform operator '*' on scalar and date")
 2quadrillion	OK 2000000000000000	OK 2000000000000000
-1/$0 km/h m^-1[50 mi/h, 0 mi/h]/s	OK [NaN mi/$*h^3, NaN mi/$*h^3]	OK [NaN mi/$*h^3, NaN mi/$*h^3]
+1/$0 km/h m^-1[50 mi/h, 0 mi/h]/s	OK [0 mi/$*h^3, inf mi/$*h^3]	OK [0 mi/$*h^3, inf mi/$*h^3]
 abs-1abs m	OK 1 m	OK 1 m
 07-.08-2026 to -20 in days	OK -2019.08 d	OK -2019.08 d
 max EST max(4)	OK 4 EST	OK 4 EST
-!!!0--	OK 0	OK 0
+!!!0--	ERR UnexpectedToken("!")	ERR UnexpectedToken("!")
 binomcdf(20,binomcdf(20, 00, 5) 00, 5)	OK 1	OK 1
 iqr(0..1, 33..8)	OK 13.5	OK 13.5
 range dozens bar ft Da trillion	OK 0 dozen*bar*ft*Da*trillion	OK 0 dozen*bar*ft*Da*trillion
 -100sterling%	OK -1 GBP	OK -1 GBP
 TiB -09-01	OK -9 TiB	ERR IncompatibleDimensions
 -3 s^2	OK -3 s^2	OK -3 s^2
-[1 m, 3 m] +++ in+ in rad 	OK [2.0507999999999993 m, 4.0508000000000015 m]	OK [2.0507999999999993 m, 4.0508000000000015 m]
+[1 m, 3 m] +++ in+ in rad 	OK [2.0507999999999993 m, 4.0508000000000015 m]	ERR IncompatibleDimensions
 1-01 weeks	OK 0 wk	ERR IncompatibleDimensions
 pc 5	OK 5 pc	OK 5 pc
 percent[5%,1]m	OK [0.0004999999999999998 m, 0.010000000000000004 m]	OK [0.0004999999999999998 m, 0.010000000000000004 m]
@@ -3297,7 +3297,7 @@ ceil 3.1 s	OK 4 s	OK 4 s
 $3 -08-07 -3 £25 log propztest	ERR UnexpectedToken("adjacent numbers without an operator near '25'")	ERR UnexpectedToken("adjacent numbers without an operator near '25'")
 thousands -02-30 quintillion	OK -30000000000000000 thousand	OK -30000000000000000 thousand
 e^2e3082	ERR InvalidNumber("2e3082")	ERR InvalidNumber("2e3082")
-m^-1 /B..1	OK 1 1/m*B..1 1/m*B	ERR IncompatibleDimensions
+m^-1 /B..1	OK 1 m^-1*B^-1..1 m^-1*B^-1	ERR IncompatibleDimensions
 (8. cm °F)	ERR AffineUnitOperation("multiply")	ERR AffineUnitOperation("multiply")
 MB thousands googol	OK 1 MB*thousand*googol	OK 1 MB*thousand*googol
 meters log10 mph m^5 m^6 bday	ERR IncompatibleDimensions	ERR IncompatibleDimensions
@@ -3310,7 +3310,7 @@ e-192026-08-07	OK -192038.28171817155	OK -192038.28171817155
 tues	OK October 27, 2026 UTC	OK October 27, 2026 UTC
 2 - 9007199254740991	OK -9007199254740989	OK -9007199254740989
 sqrt JPY meters	OK 1 JPY^0.5*m	OK 1 JPY^0.5*m
-npv(0.1, 00,0, 40, 500, 500)	OK 682.019981248176	OK 682.019981248176
+npv(0.1, 00,0, 40, 500, 500)	OK 682.0199812481758	OK 682.0199812481758
 MiB--5	OK 6 MiB	ERR IncompatibleDimensions
 [0.1,0.1]+[0.2,0.2]	OK [0.3, 0.30000000000000004]	OK [0.3, 0.30000000000000004]
 percent euro	OK 0.01 EUR	OK 0.01 EUR
@@ -3318,7 +3318,7 @@ percent euro	OK 0.01 EUR	OK 0.01 EUR
 0 m-- %	OK 0 m	OK 0 m
 3.5 -5 quintillion	OK -5000000000000000000	OK -5000000000000000000
  before  quantile e^2 km/h 20%	ERR ExponentLimitExceeded	ERR ExponentLimitExceeded
-pmt(12,2002,2)	OK NaN	OK NaN
+pmt(12,2002,2)	OK -24	OK -24
 kHz	OK 1 kHz	OK 1 kHz
 an m^3 m--	OK 0 m^4	OK 0 m^4
 abs quadrillion $100	OK 100 quadrillion*$	OK 100 quadrillion*$
@@ -3331,7 +3331,7 @@ days googol	OK 1 d*googol	OK 1 d*googol
 point usd a sec   fm     rad/s               $d a second in                 20 days	OK 149299200000 point*$^2*fm*rad/s	OK 149299200000 point*$^2*fm*rad/s
 m/m%1%-0-0-5-0	OK -4.99	OK -4.99
 1 yr from now	OK October 21, 2027 09:30:00 UTC	OK October 21, 2027 09:30:00 UTC
-$85 * 1 mm^249 days* 2m ^250	OK NaN $*mm^249*d*m^250	OK NaN $*mm^249*d*m^250
+$85 * 1 mm^249 days* 2m ^250	ERR ExponentLimitExceeded	ERR ExponentLimitExceeded
  -1m/mm/ 11-00m..2 linreg -1m/mm/ -1m/m/m/m	ERR IncompatibleFunctionArguments	ERR IncompatibleDimensions
 kB pound m^4	OK 1 kB*lb*m^4	OK 1 kB*lb*m^4
 dollars weeks	OK 1 $*wk	OK 1 $*wk
@@ -3345,7 +3345,7 @@ millions euro $5	OK 5 million*EUR*$	OK 5 million*EUR*$
 hour	OK 1 h	OK 1 h
 Gm^5/m^5	OK 1.0000000000000001e45	OK 1.0000000000000001e45
 GHzfactorialp_valuemean(	ERR UnknownFunction("GHzfactorialp_valuemean")	ERR UnknownFunction("GHzfactorialp_valuemean")
-[1,2] per %%	OK [1, 2]	OK [1, 2]
+[1,2] per %%	OK [0.9999999999999998, 2.000000000000001]	OK [0.9999999999999998, 2.000000000000001]
 2 -100 0:300000000	ERR UnexpectedCharacter(':')	ERR UnexpectedCharacter(':')
 3 %rad%%%%%%%%0)	ERR UnexpectedToken(")")	ERR UnexpectedToken(")")
 days until 2026-08-01	OK -81 d	OK -81 d
@@ -3374,11 +3374,11 @@ linreg_r2 2-as-2-102	ERR IncompatibleFunctionArguments	ERR IncompatibleFunctionA
 fourth of july	OK July 4, 2026 UTC	OK July 4, 2026 UTC
 lb kHz deg -02-30	OK -31 lb*kHz*deg	ERR IncompatibleDimensions
 poissoncdf(0,2)	OK 1	OK 1
-gross in!in!	ERR IncompatibleDimensions	ERR IncompatibleDimensions
+gross in!in!	ERR UnexpectedToken("!")	ERR UnexpectedToken("!")
 attosecond minutes	OK 1 as*min	OK 1 as*min
 -- before log10 pi -10-2026	OK -2036.502850127306	OK -2036.502850127306
 -10-2026-02-30	ERR InvalidDate("'2026-02-30' is not a valid calendar date")	ERR InvalidDate("'2026-02-30' is not a valid calendar date")
-4 as%of m/s^2 s	OK 400%	OK 400%
+4 as%of m/s^2 s	ERR IncompatibleDimensions	ERR IncompatibleDimensions
 1e 3 days linreg_intercept Pa °F	ERR InvalidNumber("1e")	ERR InvalidNumber("1e")
 $500 ln  as  pounds rad TInterval GiB -1	ERR IncompatibleFunctionArguments	ERR IncompatibleFunctionArguments
 start_date + seconds days	ERR UnknownUnit("start_date")	ERR UnknownUnit("start_date")
@@ -3416,11 +3416,11 @@ fv(0%,09,00)	OK 0	OK 0
 tau format_long thousand max( pound m^2	ERR UnclosedParen	ERR UnclosedParen
 £25m^100000£25 after m^5USDformat_long	ERR ExponentLimitExceeded	ERR ExponentLimitExceeded
 98.6 °F - 32 °F	OK 66.6 °R	OK 66.6 °R
-business_days^-8 	OK 1 1/business_days^8	OK 1 1/business_days^8
+business_days^-8 	OK 1 business_days^-8	OK 1 business_days^-8
 [1,1]m/m%-0%^-1-0--5-0-2	OK [-inf, -inf]	OK [-inf, -inf]
 e999 $5 m--	ERR UnknownUnit("e999")	ERR UnknownUnit("e999")
 -10-2026..pm	OK -2036 pm..-11 pm	ERR IncompatibleDimensions
-sum% m^-1	OK 0.01 1/m	OK 0.01 1/m
+sum% m^-1	OK 0.01 m^-1	OK 0.01 m^-1
 2026-10-20	OK October 20, 2026 UTC	OK October 20, 2026 UTC
 au log10 pmt Pa 20%	ERR IncompatibleFunctionArguments	ERR IncompatibleFunctionArguments
 -02-30	OK -32	OK -32
@@ -3428,7 +3428,7 @@ tau-5	OK 1.2831853071795862	OK 1.2831853071795862
 pounds an meters / kilometers	OK 0.001 lb/m^2	OK 0.001 lb/m^2
 5 $500m 	OK 2500 $*m	OK 2500 $*m
 -10-2026e9990--5picaTTest of less5 m	ERR InvalidNumber("2026e9990")	ERR InvalidNumber("2026e9990")
-07-08-202200-6 to 126 to 17-08-6 to 126 to 17-08-2026	OK -202207	OK -202207
+07-08-202200-6 to 126 to 17-08-6 to 126 to 17-08-2026	ERR IncompatibleDimensions	ERR IncompatibleDimensions
 EST m^0 s^2 attosecond kg	OK 1 EST^3*as*kg	OK 1 EST^3*as*kg
 googol until 2026-1-02-30-25	ERR EvaluationError("expected a date after 'until'")	ERR EvaluationError("expected a date after 'until'")
 3^3  ^3 ^6^-5	OK 27.013817759099553	OK 27.013817759099553
@@ -3460,7 +3460,7 @@ $1$0 mean 1$0  per )@	ERR UnexpectedCharacter('@')	ERR UnexpectedCharacter('@')
 pound irr °C^2 2026-08-07 €50	ERR AffineUnitOperation("exponentiate")	ERR AffineUnitOperation("exponentiate")
  GiB /EiB	OK 9.313225746154785e-10	OK 9.313225746154785e-10
 nCr(200, 100)	OK 9.054851465610328e58	OK 9.054851465610328e58
-1 km m^-5/s	OK 1000 1/m^4*s	OK 1000 1/m^4*s
+1 km m^-5/s	OK 1000 m^-4*s^-1	OK 1000 m^-4*s^-1
 m 3*13 °C	ERR AffineUnitOperation("multiply")	ERR AffineUnitOperation("multiply")
 PI %	OK 0.031415926535897934	OK 0.031415926535897934
 5euro£s	ERR UnexpectedToken("£")	ERR UnexpectedToken("£")
@@ -3468,7 +3468,7 @@ PI %	OK 0.031415926535897934	OK 0.031415926535897934
 normcdf-1---10	OK -8.841344746068543	OK -8.841344746068543
 °C^1 pi	OK 3.1415926535897825 °C	OK 3.1415926535897825 °C
 1 + atan+ 030%	OK 1.2914567944778672	OK 1.2914567944778672
-[1 m, 3 m] mph	OK [1 m*mph, 3 m*mph]	OK [1 m*mph, 3 m*mph]
+[1 m, 3 m] mph	OK [1 m*mph, 3.0000000000000004 m*mph]	OK [1 m*mph, 3.0000000000000004 m*mph]
 $80 -12-25	OK $43	ERR IncompatibleDimensions
 +02:00	OK October 21, 2026 02:00:00 UTC	OK October 21, 2026 02:00:00 UTC
 poissonpdf(2,0e-19)	OK 0.1353352832366127	OK 0.1353352832366127
@@ -3480,7 +3480,7 @@ sinsune307(sqrt	ERR UnknownFunction("sinsune307")	ERR UnknownFunction("sinsune30
 N[10 km, 2m]N[10 km, 20 km] / [0 h, 2 h] / [0 h, 2 h]	OK [5000 N^2*m^2/h^2, inf N^2*m^2/h^2]	OK [5000 N^2*m^2/h^2, inf N^2*m^2/h^2]
 cos(0-008cos(0990..3))9	ERR IncompatibleFunctionArguments	ERR IncompatibleFunctionArguments
 invt(0.91,000)	ERR IncompatibleFunctionArguments	ERR IncompatibleFunctionArguments
-12  t [ m, %]$ $80 mo	OK [9.6 t*m*$^2*mo, 960 t*m*$^2*mo]	ERR IncompatibleDimensions
+12  t [ m, %]$ $80 mo	ERR IncompatibleDimensions	ERR IncompatibleDimensions
 NPT	OK 1 NPT	OK 1 NPT
 1 ft 20% m	OK 0.6561679790026247 ft^2	OK 0.6561679790026247 ft^2
 TIntervalData(1, 2, 3)	OK [-0.4841377117503294, 4.484137711750329]	OK [-0.4841377117503294, 4.484137711750329]
@@ -3527,21 +3527,21 @@ mi rad	OK 1 mi*rad	OK 1 mi*rad
 myriad -09-21	OK 0.997 myriad	OK 0.997 myriad
 $510$2	OK 1020 $^2	OK 1020 $^2
 0% off $1	OK $1	OK $1
-normcdf phi -1	OK -0.052827636495430985	OK -0.052827636495430985
+normcdf phi -1	OK -0.052827636495430874	OK -0.052827636495430874
 bdays dozens PI 1	OK 3.141592653589793 bdays*dozen	OK 3.141592653589793 bdays*dozen
 [10 , 20 N] * [1m, 5 m]	OK [10 J, 100 J]	ERR IncompatibleDimensions
 %% 5 + secs	OK 1.01 s	ERR IncompatibleDimensions
 s/in(pi / 4kHz )	ERR IncompatibleOperatorType("cannot perform operator '/' on scalar and date")	ERR IncompatibleOperatorType("cannot perform operator '/' on scalar and date")
-1GB..2 / hundred-.4GB..2 / hundred-.41	OK -1.4100000000000001 GB/hundred..1.1900000000000002 GB/hundred	ERR IncompatibleDimensions
+1GB..2 / hundred-.4GB..2 / hundred-.41	OK -1.41 GB/hundred..1.1900000000000002 GB/hundred	ERR IncompatibleDimensions
 1 mA	OK 1 mA	OK 1 mA
 0mm^2[d m, -12-25	ERR UnclosedBracket	ERR UnclosedBracket
 2 h*bdays	OK 2 h*bdays	OK 2 h*bdays
-47409sin- 900719927490071992547409sin- sin- 900719925474909007199254740991	OK 36379.04914647316	OK 195.08371203165214
+47409sin- 900719927490071992547409sin- sin- 900719925474909007199254740991	OK 36379.04914647316	OK 486.03795434187384
 L%7%%%%%%%%%googol%%%%%%%%%%%..%%%%%%%	OK 1.9999999999999907e-52 L*googol..1.9999999999999952e-52 L*googol	OK 1.9999999999999907e-52 L*googol..1.9999999999999952e-52 L*googol
 -01-01 + 3 weeks	OK 1 wk	ERR IncompatibleDimensions
 $80 day	OK 80 $*d	OK 80 $*d
 [-8, 27]^(1/3)	OK [-2, 3]	OK [-2, 3]
-1.10e20- .1-1..1m- .1-.1	OK 109999999999999950000 m..110000000000000050000 m	ERR IncompatibleDimensions
+1.10e20- .1-1..1m- .1-.1	OK 109999999999999950000 m..110000000000000000000 m	ERR IncompatibleDimensions
 km m/s	OK 0.001 km^2/s	OK 0.001 km^2/s
 thousand hrs  before 	ERR IncompatibleOperatorType("cannot perform operator '*' on scalar and date")	ERR IncompatibleOperatorType("cannot perform operator '*' on scalar and date")
 9/[2,1]m^5(9/deg)	OK [40.49999999999999 m^5/deg, 81 m^5/deg]	OK [40.49999999999999 m^5/deg, 81 m^5/deg]
@@ -3561,10 +3561,10 @@ April 5, 2026	OK April 5, 2026 UTC	OK April 5, 2026 UTC
 PST 10	OK 10 PST	OK 10 PST
 cm kmph	OK 1 cm*kmph	OK 1 cm*kmph
 year  s^2[0.1,0.]1+[1-070-	ERR UnexpectedEnd	ERR UnexpectedEnd
-2-PropZInt(45, 100, 30, 100kHz)0mm^273	ERR IncompatibleDimensions	ERR IncompatibleDimensions
+2-PropZInt(45, 100, 30, 100kHz)0mm^273	ERR ExponentLimitExceeded	ERR ExponentLimitExceeded
 smoot..	ERR UnexpectedEnd	ERR UnexpectedEnd
 1..00-30e21-02-31e20-30e202-0-30e20%-30e02-30e20-20-30e202-30e202-30e20-30e202-30-301	OK 8.999999999999987e222..9.000000000000002e222	OK 8.999999999999987e222..9.000000000000002e222
-2-SampTInt(100 m, 15 m, 25, 90 m, 10 m, 30)	OK [2.9048107769166966 m, 17.095189223083302 m]	OK [2.9048107769166966 m, 17.095189223083302 m]
+2-SampTInt(100 m, 15 m, 25, 90 m, 10 m, 30)	OK [2.9048107769166975 m, 17.095189223083302 m]	OK [2.9048107769166975 m, 17.095189223083302 m]
 invt(.814, m^2	ERR UnclosedParen	ERR UnclosedParen
 5.5 -16-2010	OK -2020.5	OK -2020.5
 0.1 + 0.2 - 1	OK -0.7	OK -0.7
@@ -3578,16 +3578,16 @@ euro$5	OK 5 EUR*$	OK 5 EUR*$
 GB -12-25	OK -36 GB	ERR IncompatibleDimensions
 48	OK 48	OK 48
 --90-20-8-2161 .year	OK -2072	OK -2072
-! 0 ^m ^0	OK 1	OK 1
+! 0 ^m ^0	ERR UnexpectedToken("!")	ERR UnexpectedToken("!")
 [m,2] more than % $80	OK [80.79999999999998 m*$, 161.60000000000005 m*$]	ERR IncompatibleDimensions
 -08-2026 meters -16-2010	OK -4060 m	ERR IncompatibleDimensions
 -- km	OK 0 km	OK 0 km
 linreg_r2(1 s, m^6 s,s, 4m, 20)	ERR IncompatibleFunctionArguments	ERR IncompatibleFunctionArguments
- m^34 / ago m^73	OK 1 1/m^39	OK 1 1/m^39
+ m^34 / ago m^73	OK 1 m^-39	OK 1 m^-39
 e-13quintillion	OK -13000000000000000000	OK -13000000000000000000
 euro mph trillion	OK 1 EUR*mph*trillion	OK 1 EUR*mph*trillion
 50% $3 GiB atan%	OK 0.014999500029997857 $*GiB*rad	OK 0.859408046525229 $*GiB*deg
-[-510mm^27,3 -1] + [2, 2 -1] + [2, 3]	OK [-507 mm^27, 7 mm^27]	ERR IncompatibleDimensions
+[-510mm^27,3 -1] + [2, 2 -1] + [2, 3]	OK [-507.00000000000006 mm^27, 7 mm^27]	ERR IncompatibleDimensions
 thousands std npv -07-2026 ..	ERR UnexpectedEnd	ERR UnexpectedEnd
 in	OK 1 in	OK 1 in
 trillion °C^2 mean  as  end unknown_var_name sin !	ERR AffineUnitOperation("exponentiate")	ERR AffineUnitOperation("exponentiate")
@@ -3602,7 +3602,7 @@ day(5-0-0206	ERR InvalidDate("'5-0-0206' is not a valid calendar date")	ERR Inva
 10/in m/s	OK 10 s/m	OK 10 s/m
 -2 °C	OK -2 °C	OK -2 °C
 factorial(3)factorial(3)factorial(3)	OK 216	OK 216
-3 in  a s in   10 days	OK 3 d	OK 3 d
+3 in  a s in   10 days	ERR IncompatibleDimensions	ERR IncompatibleDimensions
 ([1,$3] + [2, max 2	ERR UnclosedBracket	ERR UnclosedBracket
 mA km	OK 1 mA*km	OK 1 mA*km
 1-301-300..1+ -20 -1..1.-02-300.10 -1..1.-02-1..1.-02-300.10 -1..1.-02-300...10 -1..1.-02	OK -1535.2..-936.3	OK -1535.2..-936.3
@@ -3628,9 +3628,9 @@ quantile(2 m ..- -3 m, 0.5)	OK 2.5 m	OK 2.5 m
 m^5 dozen dollars	OK 1 m^5*dozen*$	OK 1 m^5*dozen*$
 - kmph	OK -1 kmph	OK -1 kmph
 (per* until . end of t(ru)	ERR UnexpectedCharacter('.')	ERR UnexpectedCharacter('.')
-%%%+ kilometers 0..5Gm^5/5 	OK 0 km^6..1.0000010000000001e30 km^6	ERR IncompatibleDimensions
-point  after  a sec..  d a point usd a usd a sec..  a s 	ERR IntervalInFunction	ERR IntervalInFunction
-4usd 2 s  as a % of 0usd a second  as a % of 2020ys	OK inf%	OK inf%
+%%%+ kilometers 0..5Gm^5/5 	OK 0 km^6..1.0000010000000004e30 km^6	ERR IncompatibleDimensions
+point  after  a sec..  d a point usd a usd a sec..  a s 	ERR IncompatibleDimensions	ERR IncompatibleDimensions
+4usd 2 s  as a % of 0usd a second  as a % of 2020ys	ERR IncompatibleDimensions	ERR IncompatibleDimensions
 €502	OK 502 EUR	OK 502 EUR
 1e irr rad/s	ERR InvalidNumber("1e")	ERR InvalidNumber("1e")
 m^3 billion -6-3 -1000 dozens	OK -12008 m^3*billion	ERR IncompatibleDimensions
@@ -3665,12 +3665,12 @@ hour 0	OK 0 h	OK 0 h
  m/m m	OK 1 m	OK 1 m
 40 as as a %07-08-2*220-6 to 7-08-20220-6 to as a %07-08-202200219-6 to 120$	OK $40	OK $40
 poissoncdf(24%,200)	OK 1	OK 1
-sqrt ++++!!!!-1!!!++++++++++++++++ 0, 0/-100s^0) 3	ERR UnexpectedToken("0")	ERR UnexpectedToken("0")
+sqrt ++++!!!!-1!!!++++++++++++++++ 0, 0/-100s^0) 3	ERR UnexpectedToken("!")	ERR UnexpectedToken("!")
 s^2 V  V 3 V *13 V *m *1m	OK 39 s^2*V^4*m^2	OK 39 s^2*V^4*m^2
 e^2 m	ERR IncompatibleDimensions	ERR IncompatibleDimensions
 before m^250	OK 1 m^250	OK 1 m^250
 2342km * m^250	OK 2342 km*m^250	OK 2342 km*m^250
-phi^2m^100000after	ERR UnknownUnit("m^100000after")	ERR UnknownUnit("m^100000after")
+phi^2m^100000after	ERR ExponentLimitExceeded	ERR ExponentLimitExceeded
 -3  per  PST millions -40	OK -43 million/PST	ERR IncompatibleDimensions
 workdays °^2	OK 1 workdays*°^2	OK 1 workdays*°^2
 iqr(52122..58,4e4..5)	OK 23015	OK 23015
@@ -3685,11 +3685,11 @@ hr meters	OK 1 h*m	OK 1 h*m
 -3!	OK -6	OK -6
 -h	OK -1 h	OK -1 h
 1 / (4 s^2)^0.5	OK 0.5 Hz	OK 0.5 Hz
-irr in tmr-[1,!0 in tmr-[1,!331]^22	ERR UnclosedBracket	ERR UnclosedBracket
+irr in tmr-[1,!0 in tmr-[1,!331]^22	ERR UnexpectedToken("!")	ERR UnexpectedToken("!")
 percent business_days	OK 0.01 business_days	OK 0.01 business_days
 m^09 quintillion	OK 1 m^9*quintillion	OK 1 m^9*quintillion
 GHz -08-2026 °C^1 $3 GHz 3 days atan2	ERR UnexpectedEnd	ERR UnexpectedEnd
- -1m/mm/ 11-00m..2 / -1m/mm/ -1m/m/m/m	OK -2.090909090909091e-12 1/mm^5..-9.090909090909089e-14 1/mm^5	ERR IncompatibleDimensions
+ -1m/mm/ 11-00m..2 / -1m/mm/ -1m/m/m/m	OK -2.0909090909090915e-12 mm^-5..-9.090909090909089e-14 mm^-5	ERR IncompatibleDimensions
 12  -1GB..2 after	ERR IntervalInFunction	ERR IncompatibleDimensions
 predict(10 s, 1 s, 2 s, 3 s, 4 s, 7 m, 12 m, gross m, 22 m)	OK 179 m	OK 179 m
 °F $50 °F $85	ERR AffineUnitOperation("multiply")	ERR AffineUnitOperation("multiply")
@@ -3734,7 +3734,7 @@ before-Z	OK October 21, 2026 09:30:01 UTC	OK October 21, 2026 09:30:01 UTC
 1..01-02-30e20-30e202-30e20-0e202-30e20-30e202-30e202-301	OK -9.000000000000003e203..-8.999999999999999e203	OK -9.000000000000003e203..-8.999999999999999e203
 3 sum[2 m, 4 -02-30m]	ERR IntervalInFunction	ERR IncompatibleDimensions
 $100 after 20% discount	OK $80	OK $80
-date(2, 8,7 , 1,5$,!9)	ERR InvalidDate("date(): minute must be a whole number, got 5")	ERR InvalidDate("date(): minute must be a whole number, got 5")
+date(2, 8,7 , 1,5$,!9)	ERR UnexpectedToken("!")	ERR UnexpectedToken("!")
 $5^$5^^^^^^^^^^^^^^^^^^^	ERR UnexpectedToken("^")	ERR UnexpectedToken("^")
 weeks $85  to  after	ERR UnexpectedEnd	ERR UnexpectedEnd
 pi m-- EUR billions	ERR IncompatibleDimensions	ERR IncompatibleDimensions
@@ -3750,7 +3750,7 @@ m^100000 m^6 is_weekend miles exp [	ERR ExponentLimitExceeded	ERR ExponentLimitE
 business_days m^3	OK 1 business_days*m^3	OK 1 business_days*m^3
 m^6 $5	OK 5 m^6*$	OK 5 m^6*$
 1°C^2	ERR AffineUnitOperation("exponentiate")	ERR AffineUnitOperation("exponentiate")
-invt(0.94, 19)invt(0.9, 19)	OK 2.1615047697394396	OK 2.1615047697394396
+invt(0.94, 19)invt(0.9, 19)	OK 2.161504769739439	OK 2.161504769739439
 s*to to 3:001*in 3:001*1* in 1*to to to 3:001*in 3:001*1* deg	ERR IncompatibleOperatorType("cannot perform operator '*' on date and scalar")	ERR IncompatibleOperatorType("cannot perform operator '*' on date and scalar")
 linreg_se clamp tmr 1e	ERR InvalidNumber("1e")	ERR InvalidNumber("1e")
 02% $5	OK $0.10	OK $0.10
@@ -3758,13 +3758,13 @@ hrs pc min	OK 0.016666666666666666 h^2*pc	OK 0.016666666666666666 h^2*pc
 1 m^6	OK 1 m^6	OK 1 m^6
 L%%-6-33%%% L%%%%%%%%%$%%%%%%%%%t[-1--5,1]2%%googol%%%%%%-07-07%in-t[-1--,51]2%%%%%%%%%%%t[-2--5,1]%%%%%%%%%%%%%%% r^2	ERR UnknownUnit("r")	ERR UnknownUnit("r")
 pica -12-25 °C^1  until  1e gross GHz	ERR InvalidNumber("1e")	ERR InvalidNumber("1e")
-linreg(93112%..1%,%,6)	OK { intercept: -46556.870701143416%, intercept_se: 0.0683047105175646%, mean_x: 69834%, mean_y: 23277.012930386398%, r: 0.9999999785261305, r2: 0.9999999570522615, se: 2.7853073706417324%, slope: 0.9999983336416333, slope_se: 9.604754524505513e-7 }	OK { intercept: -46556.870701143416%, intercept_se: 0.0683047105175646%, mean_x: 69834%, mean_y: 23277.012930386398%, r: 0.9999999785261305, r2: 0.9999999570522615, se: 2.7853073706417324%, slope: 0.9999983336416333, slope_se: 9.604754524505513e-7 }
+linreg(93112%..1%,%,6)	OK { intercept: -46556.8707011433%, intercept_se: 0.06830472003661002%, mean_x: 69834%, mean_y: 23277.012930386405%, r: 0.9999999785261245, r2: 0.9999999570522495, se: 2.7853077588062845%, slope: 0.9999983336416317, slope_se: 9.604755863038302e-7 }	OK { intercept: -46556.8707011433%, intercept_se: 0.06830472003661002%, mean_x: 69834%, mean_y: 23277.012930386405%, r: 0.9999999785261245, r2: 0.9999999570522495, se: 2.7853077588062845%, slope: 0.9999983336416317, slope_se: 9.604755863038302e-7 }
 yesterday	OK October 20, 2026 UTC	OK October 20, 2026 UTC
 moe(0m, 1m, moe(0m, 1m, 1 m))	OK 1.8270167102114616 m	OK 1.8270167102114616 m
 1e16 + 2 -1e16	OK 2	OK 2
 -04:00	ERR IncompatibleOperatorType("cannot perform unary operation on date result")	ERR IncompatibleOperatorType("cannot perform unary operation on date result")
 dozens rad/s	OK 1 dozen*rad/s	OK 1 dozen*rad/s
-googol %%%%%%%%%%%%%%%%-10000%%%%%%%%%%%%%%%%%%%%%%%%1...2%%%%%%%%%%%%%%%%%%%%%/ 1cd	OK 1e-32 1/cd..1.0000000000000003e-32 1/cd	OK 1e-32 1/cd..1.0000000000000003e-32 1/cd
+googol %%%%%%%%%%%%%%%%-10000%%%%%%%%%%%%%%%%%%%%%%%%1...2%%%%%%%%%%%%%%%%%%%%%/ 1cd	OK 1e-32 cd^-1..1.0000000000000003e-32 cd^-1	ERR IncompatibleDimensions
 log2-08-2026pmt	ERR UnexpectedEnd	ERR UnexpectedEnd
 $5 m^100000 kHz €50 factorial e2 millions rad cm	ERR ExponentLimitExceeded	ERR ExponentLimitExceeded
 50.05	OK 50.05	OK 50.05
@@ -3793,7 +3793,7 @@ date(2026,-060, abs	ERR UnexpectedEnd	ERR UnexpectedEnd
 m^09 minutes	OK 1 m^9*min	OK 1 m^9*min
 point  in  N/m^2      m^-6    t d a second in  20 days	ERR IncompatibleDimensions	ERR IncompatibleDimensions
 L%%% -09-01	OK -9.9999 L	ERR IncompatibleDimensions
-7-08-2026 to 34 in d	ERR EvaluationError("cannot convert a date to 'd': expected a timezone or a date (subtract dates to get a duration)")	ERR EvaluationError("cannot convert a date to 'd': expected a timezone or a date (subtract dates to get a duration)")
+7-08-2026 to 34 in d	ERR EvaluationError("cannot convert a date to '': expected a timezone or a date (subtract dates to get a duration)")	ERR EvaluationError("cannot convert a date to '': expected a timezone or a date (subtract dates to get a duration)")
 month m--	OK 0 mo*m	OK 0 mo*m
 %%of£%of£%%%%%	OK 1e-16 GBP^2	OK 1e-16 GBP^2
  in  s^2	OK 1 s^2	OK 1 s^2
@@ -3809,7 +3809,7 @@ pi-1-0-1	OK 1.1415926535897931	OK 1.1415926535897931
 °F sin m^100000 fortnight day_of_week today normcdf	ERR ExponentLimitExceeded	ERR ExponentLimitExceeded
 ys*5t of 22t of m^-6 of 2ys*0t of A	OK 0 ys^2*t^3*A/m^6	OK 0 ys^2*t^3*A/m^6
 1F1 -15%2.%2..1 usd -	ERR UnknownUnit("F1")	ERR UnknownUnit("F1")
-sign-0	OK -1	OK -1
+sign-0	OK 0	OK 0
 mod(3,PI 3)	OK 3	OK 3
 2 myriad $5 JPY km -2	OK 99998 $*JPY*km	ERR IncompatibleDimensions
 ly e-13 abs millions	OK -10.281718171540954 ly	ERR IncompatibleDimensions

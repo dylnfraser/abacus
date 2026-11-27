@@ -75,10 +75,13 @@ fn cancellation_noise_is_snapped_to_zero() {
 #[cfg(feature = "units")]
 #[test]
 fn denominator_only_units_are_displayed() {
-    assert_eq!(show("1/(2 m)"), "0.5 1/m");
-    assert_eq!(show("3 / (1 m^2)"), "3 1/m^2");
-    assert_eq!(show("5 m^-1"), "5 1/m");
-    assert_eq!(show("1/(1 kg)"), "1 1/kg");
+    assert_eq!(show("1/(2 m)"), "0.5 m^-1");
+    assert_eq!(show("3 / (1 m^2)"), "3 m^-2");
+    assert_eq!(show("5 m^-1"), "5 m^-1");
+    assert_eq!(show("1/(1 kg)"), "1 kg^-1");
+    let frac = Abacus::standard().with_unit_style(abacus::UnitStyle::Fractional);
+    assert_eq!(frac.eval_to_string("1/(2 m)").unwrap(), "0.5 1/m");
+    assert_eq!(frac.eval_to_string("3 / (1 m^2)").unwrap(), "3 1/m^2");
 }
 
 #[cfg(feature = "units")]
