@@ -23,9 +23,13 @@ use crate::{
     AbacusError, Value,
     evaluation::tokenizer::registry::function::{
         distributions::{normal::std_normal_quantile, student_t::compute_invt},
-        math_helpers::{delta_unit, integer_arg, positive_spread, sample_size},
-        operators::FunctionOp,
-        stats::{compute_mean, compute_variance},
+        hypothesis::{
+            check_same_dims, count_and_size, non_convergent, probability_arg, two_sample_se,
+            welch_se_and_df,
+        },
+        math_helpers::{delta_unit, positive_spread, sample_size},
+        operators::{FunctionOp, FunctionTarget, register_aliases},
+        stats::{compute_mean, mean_and_std},
     },
     units::{eval_result::EvalResult, interval::Interval, unit::Unit},
 };
@@ -33,22 +37,10 @@ use std::sync::Arc;
 
 const DEFAULT_CONFIDENCE: f64 = 0.95;
 
-/// Parses an explicit confidence level: a dimensionless fraction in (0, 1) or a percentage.
-fn confidence_arg(value: &Value) -> Result<f64, AbacusError> {
-    if !value.unit.is_dimensionless() {
-        return Err(AbacusError::IncompatibleDimensions);
-    }
-    let c = value.canonical;
-    if !(c > 0.0 && c < 1.0) {
-        return Err(AbacusError::IncompatibleFunctionArguments);
-    }
-    Ok(c)
-}
-
 /// Optional confidence level at `args[index]` for the summary-statistics forms.
 fn optional_confidence(args: &[Value], index: usize) -> Result<f64, AbacusError> {
     args.get(index)
-        .map_or(Ok(DEFAULT_CONFIDENCE), confidence_arg)
+        .map_or(Ok(DEFAULT_CONFIDENCE), probability_arg)
 }
 
 /// Splits a data-form argument list into `(data, confidence)`. Only a trailing *percentage*
@@ -58,29 +50,27 @@ fn split_data_and_confidence(
     min_data: usize,
 ) -> Result<(&[Value], f64), AbacusError> {
     let (data, conf) = match args.split_last() {
-        Some((last, rest)) if last.unit.is_percent() => (rest, confidence_arg(last)?),
+        Some((last, rest)) if last.unit.is_percent() => (rest, probability_arg(last)?),
         _ => (args, DEFAULT_CONFIDENCE),
     };
     if data.len() < min_data {
         return Err(AbacusError::IncompatibleFunctionArguments);
     }
-    let unit = &data[0].unit;
-    if data.iter().any(|v| !v.unit.is_compatible_with(unit)) {
-        return Err(AbacusError::IncompatibleDimensions);
-    }
+    check_same_dims(data, &data[0].unit)?;
     Ok((data, conf))
 }
 
-/// Two-sided critical value z* = Φ⁻¹((1 + C) / 2).
+/// Two-sided critical value z* = -Φ⁻¹((1 - C) / 2), passing the lower tail directly so
+/// confidence levels near `1 - ε/2` do not round to 1.0.
 fn z_critical(confidence: f64) -> f64 {
-    std_normal_quantile(f64::midpoint(1.0, confidence))
+    -std_normal_quantile((1.0 - confidence) * 0.5)
 }
 
 /// Two-sided critical value t* for the given confidence and degrees of freedom.
 fn t_critical(confidence: f64, df: f64) -> Result<f64, AbacusError> {
-    compute_invt(f64::midpoint(1.0, confidence), df).ok_or_else(|| {
-        AbacusError::EvaluationError("t critical value failed to converge".to_string())
-    })
+    compute_invt((1.0 - confidence) * 0.5, df)
+        .map(|t| -t)
+        .ok_or_else(|| non_convergent("t critical value"))
 }
 
 /// `center ± moe` as an interval of readings in `unit`.
@@ -92,11 +82,8 @@ fn interval_around(center: f64, moe: f64, unit: &Arc<Unit>) -> Result<EvalResult
 
 /// Sample mean, sample standard deviation and size of a data slice.
 fn sample_summary(data: &[Value]) -> (f64, f64, f64) {
-    (
-        compute_mean(data),
-        compute_variance(data, 1.0).sqrt(),
-        data.len() as f64,
-    )
+    let (mean, s) = mean_and_std(data, 1.0);
+    (mean, s, data.len() as f64)
 }
 
 // TInterval / TIntervalData(x₁, x₂, …, [C%])
@@ -110,6 +97,9 @@ fn t_interval_data_fn(args: &[Value]) -> Result<EvalResult, AbacusError> {
 // TIntervalStats(x̄, s, n, [C])
 fn t_interval_stats_fn(args: &[Value]) -> Result<EvalResult, AbacusError> {
     let mean = &args[0];
+    if !mean.canonical.is_finite() {
+        return Err(AbacusError::IncompatibleFunctionArguments);
+    }
     let s = positive_spread(&args[1], &mean.unit)?;
     let n = sample_size(&args[2], 2)?;
     let conf = optional_confidence(args, 3)?;
@@ -120,6 +110,9 @@ fn t_interval_stats_fn(args: &[Value]) -> Result<EvalResult, AbacusError> {
 // ZInterval / ZIntervalStats(x̄, σ, n, [C])
 fn z_interval_stats_fn(args: &[Value]) -> Result<EvalResult, AbacusError> {
     let mean = &args[0];
+    if !mean.canonical.is_finite() {
+        return Err(AbacusError::IncompatibleFunctionArguments);
+    }
     let sigma = positive_spread(&args[1], &mean.unit)?;
     let n = sample_size(&args[2], 1)?;
     let conf = optional_confidence(args, 3)?;
@@ -136,23 +129,14 @@ fn z_interval_data_fn(args: &[Value]) -> Result<EvalResult, AbacusError> {
     interval_around(compute_mean(data), moe, &data[0].unit)
 }
 
-/// Validates a proportion count `x` (integer, 0 ≤ x ≤ n) and sample size `n` (integer ≥ 1).
-fn count_and_size(x: &Value, n: &Value) -> Result<(f64, f64), AbacusError> {
-    let x = integer_arg(x)? as f64;
-    let n = sample_size(n, 1)?;
-    if x > n {
-        return Err(AbacusError::IncompatibleFunctionArguments);
-    }
-    Ok((x, n))
-}
-
 // 1-PropZInt(x, n, [C]): Wald interval p̂ ± z*·√(p̂(1−p̂)/n), as on the TI-84
 fn one_prop_z_int_fn(args: &[Value]) -> Result<EvalResult, AbacusError> {
     let (x, n) = count_and_size(&args[0], &args[1])?;
     let conf = optional_confidence(args, 2)?;
 
     let p = x / n;
-    let moe = z_critical(conf) * (p * (1.0 - p) / n).sqrt();
+    let q = (n - x) / n;
+    let moe = z_critical(conf) * (p * q / n).sqrt();
 
     let lo = Value::dimensionless(p - moe);
     let hi = Value::dimensionless(p + moe);
@@ -169,6 +153,9 @@ fn two_sample_args(
     if !mean2.unit.is_compatible_with(&mean1.unit) {
         return Err(AbacusError::IncompatibleDimensions);
     }
+    if !mean1.canonical.is_finite() || !mean2.canonical.is_finite() {
+        return Err(AbacusError::IncompatibleFunctionArguments);
+    }
     let s1 = positive_spread(&args[1], &mean1.unit)?;
     let s2 = positive_spread(&args[4], &mean1.unit)?;
     let n1 = sample_size(&args[2], min_n)?;
@@ -181,15 +168,7 @@ fn two_samp_t_int_fn(args: &[Value]) -> Result<EvalResult, AbacusError> {
     let (m1, s1, n1, m2, s2, n2) = two_sample_args(args, 2)?;
     let conf = optional_confidence(args, 6)?;
 
-    let v1 = (s1 * s1) / n1;
-    let v2 = (s2 * s2) / n2;
-    let se = (v1 + v2).sqrt();
-
-    // Welch–Satterthwaite degrees of freedom
-    let num = (v1 + v2).powi(2);
-    let den = (v1 * v1) / (n1 - 1.0) + (v2 * v2) / (n2 - 1.0);
-    let df = num / den;
-
+    let (se, df) = welch_se_and_df(s1, n1, s2, n2);
     let moe = t_critical(conf, df)? * se;
     interval_around(m1 - m2, moe, &delta_unit(&args[0].unit))
 }
@@ -199,7 +178,7 @@ fn two_samp_z_int_fn(args: &[Value]) -> Result<EvalResult, AbacusError> {
     let (m1, s1, n1, m2, s2, n2) = two_sample_args(args, 1)?;
     let conf = optional_confidence(args, 6)?;
 
-    let se = ((s1 * s1) / n1 + (s2 * s2) / n2).sqrt();
+    let se = two_sample_se(s1, n1, s2, n2);
     let moe = z_critical(conf) * se;
     interval_around(m1 - m2, moe, &delta_unit(&args[0].unit))
 }
@@ -211,9 +190,11 @@ fn two_prop_z_int_fn(args: &[Value]) -> Result<EvalResult, AbacusError> {
     let conf = optional_confidence(args, 4)?;
 
     let p1 = x1 / n1;
+    let q1 = (n1 - x1) / n1;
     let p2 = x2 / n2;
+    let q2 = (n2 - x2) / n2;
     let diff = p1 - p2;
-    let se = ((p1 * (1.0 - p1)) / n1 + (p2 * (1.0 - p2)) / n2).sqrt();
+    let se = ((p1 * q1) / n1 + (p2 * q2) / n2).sqrt();
     let moe = z_critical(conf) * se;
 
     let lo = Value::dimensionless(diff - moe);
@@ -250,89 +231,106 @@ fn zmoe_fn(args: &[Value]) -> Result<Value, AbacusError> {
 }
 
 pub fn register_ci() -> Vec<FunctionOp> {
-    let mut ops = Vec::new();
+    let mut ops = Vec::with_capacity(43);
 
-    for name in &[
-        "TInterval",
-        "tinterval",
-        "TInt",
-        "t_interval",
-        "ci",
-        "tci",
-        "TIntervalData",
-        "tinterval_data",
-    ] {
-        ops.push(FunctionOp::eval_result(
-            name,
-            2,
-            usize::MAX,
-            t_interval_data_fn,
-        ));
-    }
-    for name in &["TIntervalStats", "tinterval_stats"] {
-        ops.push(FunctionOp::eval_result(name, 3, 4, t_interval_stats_fn));
-    }
-
-    for name in &[
-        "ZInterval",
-        "zinterval",
-        "ZInt",
-        "z_interval",
-        "zci",
-        "ZIntervalStats",
-        "zinterval_stats",
-    ] {
-        ops.push(FunctionOp::eval_result(name, 3, 4, z_interval_stats_fn));
-    }
-    for name in &["ZIntervalData", "zinterval_data"] {
-        ops.push(FunctionOp::eval_result(
-            name,
-            2,
-            usize::MAX,
-            z_interval_data_fn,
-        ));
-    }
-
-    for name in &[
-        "1-PropZInt",
-        "1_PropZInt",
-        "1PropZInt",
-        "1_prop_z_int",
-        "propzint",
-        "propci",
-    ] {
-        ops.push(FunctionOp::eval_result(name, 2, 3, one_prop_z_int_fn));
-    }
-
-    for name in &[
-        "2-SampTInt",
-        "2_SampTInt",
-        "2SampTInt",
-        "2_samp_t_int",
-        "samptint2",
-    ] {
-        ops.push(FunctionOp::eval_result(name, 6, 7, two_samp_t_int_fn));
-    }
-
-    for name in &[
-        "2-SampZInt",
-        "2_SampZInt",
-        "2SampZInt",
-        "2_samp_z_int",
-        "sampzint2",
-    ] {
-        ops.push(FunctionOp::eval_result(name, 6, 7, two_samp_z_int_fn));
-    }
-
-    for name in &[
-        "2-PropZInt",
-        "2_PropZInt",
-        "2PropZInt",
-        "2_prop_z_int",
-        "propzint2",
-    ] {
-        ops.push(FunctionOp::eval_result(name, 4, 5, two_prop_z_int_fn));
-    }
+    register_aliases(
+        &mut ops,
+        &[
+            "TInterval",
+            "tinterval",
+            "TInt",
+            "t_interval",
+            "ci",
+            "tci",
+            "TIntervalData",
+            "tinterval_data",
+        ],
+        2,
+        usize::MAX,
+        FunctionTarget::EvalResult(t_interval_data_fn),
+    );
+    register_aliases(
+        &mut ops,
+        &["TIntervalStats", "tinterval_stats"],
+        3,
+        4,
+        FunctionTarget::EvalResult(t_interval_stats_fn),
+    );
+    register_aliases(
+        &mut ops,
+        &[
+            "ZInterval",
+            "zinterval",
+            "ZInt",
+            "z_interval",
+            "zci",
+            "ZIntervalStats",
+            "zinterval_stats",
+        ],
+        3,
+        4,
+        FunctionTarget::EvalResult(z_interval_stats_fn),
+    );
+    register_aliases(
+        &mut ops,
+        &["ZIntervalData", "zinterval_data"],
+        2,
+        usize::MAX,
+        FunctionTarget::EvalResult(z_interval_data_fn),
+    );
+    register_aliases(
+        &mut ops,
+        &[
+            "1-PropZInt",
+            "1_PropZInt",
+            "1PropZInt",
+            "1_prop_z_int",
+            "propzint",
+            "propci",
+        ],
+        2,
+        3,
+        FunctionTarget::EvalResult(one_prop_z_int_fn),
+    );
+    register_aliases(
+        &mut ops,
+        &[
+            "2-SampTInt",
+            "2_SampTInt",
+            "2SampTInt",
+            "2_samp_t_int",
+            "samptint2",
+        ],
+        6,
+        7,
+        FunctionTarget::EvalResult(two_samp_t_int_fn),
+    );
+    register_aliases(
+        &mut ops,
+        &[
+            "2-SampZInt",
+            "2_SampZInt",
+            "2SampZInt",
+            "2_samp_z_int",
+            "sampzint2",
+        ],
+        6,
+        7,
+        FunctionTarget::EvalResult(two_samp_z_int_fn),
+    );
+    register_aliases(
+        &mut ops,
+        &[
+            "2-PropZInt",
+            "2_PropZInt",
+            "2PropZInt",
+            "2_prop_z_int",
+            "propzint2",
+        ],
+        4,
+        5,
+        FunctionTarget::EvalResult(two_prop_z_int_fn),
+    );
 
     ops.push(FunctionOp::scalar("moe", 2, usize::MAX, moe_fn));
     ops.push(FunctionOp::scalar("tmoe", 2, 3, tmoe_fn));

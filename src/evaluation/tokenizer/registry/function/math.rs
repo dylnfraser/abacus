@@ -8,7 +8,7 @@ use std::sync::Arc;
 fn ln_fn(args: &[Value]) -> Result<Value, AbacusError> {
     check_dimensionless(args)?;
     let x = args[0].canonical;
-    if x <= 0.0 {
+    if !(x > 0.0) {
         return Err(AbacusError::IncompatibleFunctionArguments);
     }
     Ok(Value::dimensionless(x.ln()))
@@ -18,7 +18,7 @@ fn ln_fn(args: &[Value]) -> Result<Value, AbacusError> {
 fn log10_fn(args: &[Value]) -> Result<Value, AbacusError> {
     check_dimensionless(args)?;
     let x = args[0].canonical;
-    if x <= 0.0 {
+    if !(x > 0.0) {
         return Err(AbacusError::IncompatibleFunctionArguments);
     }
     Ok(Value::dimensionless(x.log10()))
@@ -28,7 +28,7 @@ fn log10_fn(args: &[Value]) -> Result<Value, AbacusError> {
 fn log2_fn(args: &[Value]) -> Result<Value, AbacusError> {
     check_dimensionless(args)?;
     let x = args[0].canonical;
-    if x <= 0.0 {
+    if !(x > 0.0) {
         return Err(AbacusError::IncompatibleFunctionArguments);
     }
     Ok(Value::dimensionless(x.log2()))
@@ -38,7 +38,7 @@ fn log2_fn(args: &[Value]) -> Result<Value, AbacusError> {
 fn log_fn(args: &[Value]) -> Result<Value, AbacusError> {
     check_dimensionless(args)?;
     let x = args[0].canonical;
-    if x <= 0.0 {
+    if !(x > 0.0) {
         return Err(AbacusError::IncompatibleFunctionArguments);
     }
 
@@ -46,10 +46,19 @@ fn log_fn(args: &[Value]) -> Result<Value, AbacusError> {
         Ok(Value::dimensionless(x.log10()))
     } else {
         let base = args[1].canonical;
-        if base <= 0.0 || base == 1.0 {
+        if !(base > 0.0 && base.is_finite()) || base == 1.0 {
             return Err(AbacusError::IncompatibleFunctionArguments);
         }
-        Ok(Value::dimensionless(x.log(base)))
+        let result = if base == 10.0 {
+            x.log10()
+        } else if base == 2.0 {
+            x.log2()
+        } else if base == std::f64::consts::E {
+            x.ln()
+        } else {
+            x.log(base)
+        };
+        Ok(Value::dimensionless(result))
     }
 }
 
@@ -97,14 +106,23 @@ fn round_fn(args: &[Value]) -> Result<Value, AbacusError> {
     Ok(Value::new(rounded_amount, Arc::clone(&val.unit)))
 }
 
-/// `sign(x)`: 1, 0 or -1.
+/// `sign(x)`: 1, 0 or -1 (`NaN` for `NaN`).
 fn sign_fn(args: &[Value]) -> Result<Value, AbacusError> {
     let val = &args[0];
     if val.unit.is_affine() {
         return Err(AbacusError::AffineUnitOperation("sign"));
     }
     let x = val.amount();
-    Ok(Value::dimensionless(x.signum()))
+    let s = if x.is_nan() {
+        f64::NAN
+    } else if x > 0.0 {
+        1.0
+    } else if x < 0.0 {
+        -1.0
+    } else {
+        0.0
+    };
+    Ok(Value::dimensionless(s))
 }
 
 pub fn register_math() -> Vec<FunctionOp> {

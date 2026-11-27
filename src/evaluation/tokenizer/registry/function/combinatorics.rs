@@ -1,7 +1,9 @@
 use crate::{
     AbacusError, Value,
     evaluation::tokenizer::registry::function::{
-        distributions::special::factorial, math_helpers::integer_arg, operators::FunctionOp,
+        distributions::special::factorial,
+        math_helpers::integer_arg,
+        operators::{FunctionOp, FunctionTarget, register_aliases},
     },
 };
 
@@ -15,11 +17,17 @@ fn n_pr(n: u64, r: u64) -> f64 {
         return 0.0;
     }
     // n!/(n-r)! >= r!, and 171! already exceeds f64::MAX, so r > 170 always overflows.
-    // Otherwise the exact product is used (it reaches `inf` on its own if it overflows).
     if r > 170 {
         return f64::INFINITY;
     }
-    ((n - r + 1)..=n).fold(1.0, |acc, x| acc * (x as f64))
+    let mut acc = 1.0_f64;
+    for x in (n - r + 1)..=n {
+        acc *= x as f64;
+        if !acc.is_finite() {
+            return f64::INFINITY;
+        }
+    }
+    acc
 }
 
 /// Parses `(n, r)` as integers with 0 ≤ r ≤ n.
@@ -41,35 +49,53 @@ fn factorial_fn(args: &[Value]) -> Result<Value, AbacusError> {
     Ok(Value::dimensionless(factorial(n)))
 }
 
-/// Binomial coefficient for the user-facing `nCr`: exact (u128) while it fits, otherwise a
-/// product of `k` ratios in double-double arithmetic so the result keeps full precision
-/// (the log-gamma route in `n_cr` is only good to ~1e-12 for large results). Since
-/// `C(n, k) ≥ 2^k` for `k ≤ n/2`, any `k > 1100` overflows, which bounds the loop.
+/// Converts a `u128` into a double-double `(hi, lo)` preserving ~106 bits of precision
+/// without saturating even near `u128::MAX`.
+fn u128_to_dd(x: u128) -> (f64, f64) {
+    const MASK43: u128 = (1_u128 << 43) - 1;
+    const POW2_43: f64 = (1_u64 << 43) as f64;
+    const POW2_86: f64 = POW2_43 * POW2_43;
+    let c2 = (x >> 86) as f64 * POW2_86;
+    let c1 = ((x >> 43) & MASK43) as f64 * POW2_43;
+    let c0 = (x & MASK43) as f64;
+    // TwoSum(c2, c1) -> exact s + e1.
+    let s = c2 + c1;
+    let v = s - c2;
+    let e1 = (c2 - (s - v)) + (c1 - v);
+    let lo_sum = e1 + c0;
+    let hi = s + lo_sum;
+    let lo = lo_sum - (hi - s);
+    (hi, lo)
+}
+
+/// Binomial coefficient for the user-facing `nCr`: exact (`u128`) while it fits, then resumes
+/// in double-double arithmetic from the overflowing step so the result keeps full precision.
+/// Since `k ≤ n/2` implies `n ≥ 2k` and `C(1030, 515) > f64::MAX`, any `k > 514` overflows.
 fn exact_n_cr(n: u64, k: u64) -> f64 {
     if k > n {
         return 0.0;
     }
     let k = k.min(n - k);
+    if k > 514 {
+        return f64::INFINITY;
+    }
     let mut exact: u128 = 1;
     for i in 0..k {
         // C(n, i) · (n − i) / (i + 1) = C(n, i + 1), always an integer.
         match exact.checked_mul(u128::from(n - i)) {
             Some(p) => exact = p / u128::from(i + 1),
-            None => return n_cr_double_double(n, k),
+            None => return n_cr_double_double(n, k, i, u128_to_dd(exact)),
         }
     }
     exact as f64
 }
 
-fn n_cr_double_double(n: u64, k: u64) -> f64 {
-    if k > 1100 {
-        return f64::INFINITY;
-    }
+fn n_cr_double_double(n: u64, k: u64, start_i: u64, init: (f64, f64)) -> f64 {
     // (hi, lo) represents hi + lo. Each step divides by (i + 1) and then multiplies by (n − i)
     // using error-free transformations (dividing first so the last step can't overflow early),
     // which keeps the accumulated rounding error near one ulp.
-    let (mut hi, mut lo) = (1.0_f64, 0.0_f64);
-    for i in 0..k {
+    let (mut hi, mut lo) = init;
+    for i in start_i..k {
         let d = (i + 1) as f64;
         let q = hi / d;
         let q_lo = ((-q).mul_add(d, hi) + lo) / d;
@@ -106,11 +132,20 @@ fn n_pr_fn(args: &[Value]) -> Result<Value, AbacusError> {
 }
 
 pub fn register_combinatorics() -> Vec<FunctionOp> {
-    vec![
-        FunctionOp::scalar("factorial", 1, 1, factorial_fn),
-        FunctionOp::scalar("nCr", 2, 2, n_cr_fn),
-        FunctionOp::scalar("comb", 2, 2, n_cr_fn),
-        FunctionOp::scalar("nPr", 2, 2, n_pr_fn),
-        FunctionOp::scalar("perm", 2, 2, n_pr_fn),
-    ]
+    let mut ops = vec![FunctionOp::scalar("factorial", 1, 1, factorial_fn)];
+    register_aliases(
+        &mut ops,
+        &["nCr", "comb"],
+        2,
+        2,
+        FunctionTarget::Scalar(n_cr_fn),
+    );
+    register_aliases(
+        &mut ops,
+        &["nPr", "perm"],
+        2,
+        2,
+        FunctionTarget::Scalar(n_pr_fn),
+    );
+    ops
 }

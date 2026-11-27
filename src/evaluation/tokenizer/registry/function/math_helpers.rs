@@ -1,5 +1,8 @@
 use crate::{
-    AbacusError, Value, evaluation::tokenizer::registry::function::operators::FunctionOp,
+    AbacusError, Value,
+    evaluation::tokenizer::registry::function::operators::{
+        FunctionOp, FunctionTarget, register_aliases,
+    },
     units::unit::Unit,
 };
 use std::sync::Arc;
@@ -50,6 +53,7 @@ pub fn positive_spread(value: &Value, unit: &Unit) -> Result<f64, AbacusError> {
 
 /// Largest integer that f64 represents exactly (2^53).
 const MAX_EXACT_INTEGER: f64 = 9_007_199_254_740_992.0;
+const MAX_EXACT_INTEGER_U64: u64 = 1_u64 << 53;
 
 /// `x` as a non-negative integer. Fractional, negative, non-finite and inexact (> 2^53) input
 /// is rejected with `IncompatibleFunctionArguments`.
@@ -63,6 +67,7 @@ pub fn non_negative_integer(x: f64) -> Result<u64, AbacusError> {
     {
         return Err(AbacusError::IncompatibleFunctionArguments);
     }
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     Ok(rounded as u64)
 }
 
@@ -117,8 +122,7 @@ fn clamp_fn(args: &[Value]) -> Result<Value, AbacusError> {
     let min_canonical = if min.unit.is_compatible_with(&x.unit) {
         min.canonical
     } else if min.unit.is_dimensionless() && !x.unit.is_dimensionless() {
-        let min_amount = min.amount();
-        Value::new(min_amount, Arc::clone(&x.unit)).canonical
+        min.amount() * x.unit.scalar + x.unit.offset
     } else {
         return Err(AbacusError::IncompatibleDimensions);
     };
@@ -126,8 +130,7 @@ fn clamp_fn(args: &[Value]) -> Result<Value, AbacusError> {
     let max_canonical = if max.unit.is_compatible_with(&x.unit) {
         max.canonical
     } else if max.unit.is_dimensionless() && !x.unit.is_dimensionless() {
-        let max_amount = max.amount();
-        Value::new(max_amount, Arc::clone(&x.unit)).canonical
+        max.amount() * x.unit.scalar + x.unit.offset
     } else {
         return Err(AbacusError::IncompatibleDimensions);
     };
@@ -151,11 +154,13 @@ fn gcd_fn(args: &[Value]) -> Result<Value, AbacusError> {
     Ok(Value::dimensionless(gcd_u64(a, b) as f64))
 }
 
-/// Least common multiple of two integers, `lcm(a, b)`. Errors if the result overflows u64.
+/// Least common multiple of two integers, `lcm(a, b)`. Errors if the result exceeds 2^53
+/// (the largest integer representable exactly in `f64`).
 fn lcm_fn(args: &[Value]) -> Result<Value, AbacusError> {
     let a = integer_magnitude(&args[0])?;
     let b = integer_magnitude(&args[1])?;
     let l = lcm_u64(a, b)
+        .filter(|&v| v <= MAX_EXACT_INTEGER_U64)
         .ok_or_else(|| AbacusError::EvaluationError("lcm result overflows".to_string()))?;
     Ok(Value::dimensionless(l as f64))
 }
@@ -186,6 +191,12 @@ pub fn compute_modulo(a: &Value, b: &Value) -> Result<Value, AbacusError> {
     let mut rem = a.canonical % divisor;
     if rem != 0.0 && (rem < 0.0) != (divisor < 0.0) {
         rem += divisor;
+        if rem == divisor {
+            rem = 0.0;
+        }
+    }
+    if rem == 0.0 {
+        rem = 0.0;
     }
     Ok(Value::from_canonical(rem, Arc::clone(&a.unit)))
 }
@@ -195,11 +206,17 @@ fn modulo_fn(args: &[Value]) -> Result<Value, AbacusError> {
 }
 
 pub fn register_math_helpers() -> Vec<FunctionOp> {
-    vec![
+    let mut ops = vec![
         FunctionOp::scalar("clamp", 3, 3, clamp_fn),
         FunctionOp::scalar("gcd", 2, 2, gcd_fn),
         FunctionOp::scalar("lcm", 2, 2, lcm_fn),
-        FunctionOp::scalar("mod", 2, 2, modulo_fn),
-        FunctionOp::scalar("modulo", 2, 2, modulo_fn),
-    ]
+    ];
+    register_aliases(
+        &mut ops,
+        &["mod", "modulo"],
+        2,
+        2,
+        FunctionTarget::Scalar(modulo_fn),
+    );
+    ops
 }

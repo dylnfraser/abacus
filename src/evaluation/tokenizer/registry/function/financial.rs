@@ -27,27 +27,56 @@ fn annuity_factor(rate: f64, n: f64) -> f64 {
     (growth(rate, n) - 1.0) / rate
 }
 
-/// `pmt(rate, nper, pv)` or `pmt(rate, nper, pv, fv)`.
-fn pmt_fn(args: &[Value]) -> Result<Value, AbacusError> {
+/// Parses the common `(rate, nper, base, [opt])` arguments of `pmt`, `fv`, and `pv`.
+fn parse_tvm_args(args: &[Value]) -> Result<(f64, f64, &Value, f64), AbacusError> {
     check_dimensionless(&args[0..2])?;
     let rate = args[0].canonical;
     let nper = args[1].canonical;
-    let pv_val = &args[2];
-    let fv_canonical = if args.len() == 4 {
-        if !args[3].unit.is_compatible_with(&pv_val.unit) {
+    let base = &args[2];
+    let opt = if args.len() == 4 {
+        if !args[3].unit.is_compatible_with(&base.unit) {
             return Err(AbacusError::IncompatibleDimensions);
         }
         args[3].canonical
     } else {
         0.0
     };
+    if !rate.is_finite()
+        || !nper.is_finite()
+        || !base.canonical.is_finite()
+        || !opt.is_finite()
+        || (rate < -1.0 && nper.fract() != 0.0)
+    {
+        return Err(AbacusError::IncompatibleFunctionArguments);
+    }
+    Ok((rate, nper, base, opt))
+}
 
+/// When `rate > -1` and `x = nper · ln(1 + rate) > 0`, returns `(v, a)` where
+/// `v = (1 + rate)^(-nper)` and `a = (1 - v) / rate`, avoiding overflow of `(1 + rate)^nper`.
+fn discounted_factors(rate: f64, nper: f64) -> Option<(f64, f64)> {
+    if rate > -1.0 {
+        let x = nper * rate.ln_1p();
+        if x > 0.0 {
+            return Some(((-x).exp(), -(-x).exp_m1() / rate));
+        }
+    }
+    None
+}
+
+/// `pmt(rate, nper, pv)` or `pmt(rate, nper, pv, fv)`.
+fn pmt_fn(args: &[Value]) -> Result<Value, AbacusError> {
+    let (rate, nper, pv_val, fv_canonical) = parse_tvm_args(args)?;
     if nper == 0.0 {
         return Err(AbacusError::IncompatibleFunctionArguments);
     }
 
     let pmt_canonical = if rate == 0.0 {
         -(pv_val.canonical + fv_canonical) / nper
+    } else if let Some((v, a)) = discounted_factors(rate, nper) {
+        // Divide numerator and denominator by (1 + rate)^nper so large rate*nper does not
+        // overflow to inf/inf = NaN.
+        -(pv_val.canonical + fv_canonical * v) / a
     } else {
         -(pv_val.canonical * growth(rate, nper) + fv_canonical) / annuity_factor(rate, nper)
     };
@@ -60,19 +89,7 @@ fn pmt_fn(args: &[Value]) -> Result<Value, AbacusError> {
 
 /// `fv(rate, nper, pmt, pv)`.
 fn fv_fn(args: &[Value]) -> Result<Value, AbacusError> {
-    check_dimensionless(&args[0..2])?;
-    let rate = args[0].canonical;
-    let nper = args[1].canonical;
-    let pmt_val = &args[2];
-
-    let pv_canonical = if args.len() == 4 {
-        if !args[3].unit.is_compatible_with(&pmt_val.unit) {
-            return Err(AbacusError::IncompatibleDimensions);
-        }
-        args[3].canonical
-    } else {
-        0.0
-    };
+    let (rate, nper, pmt_val, pv_canonical) = parse_tvm_args(args)?;
 
     let fv_canonical = if rate == 0.0 {
         -(pv_canonical + pmt_val.canonical * nper)
@@ -88,22 +105,12 @@ fn fv_fn(args: &[Value]) -> Result<Value, AbacusError> {
 
 /// `pv(rate, nper, pmt, fv)`.
 fn pv_fn(args: &[Value]) -> Result<Value, AbacusError> {
-    check_dimensionless(&args[0..2])?;
-    let rate = args[0].canonical;
-    let nper = args[1].canonical;
-    let pmt_val = &args[2];
-
-    let fv_canonical = if args.len() == 4 {
-        if !args[3].unit.is_compatible_with(&pmt_val.unit) {
-            return Err(AbacusError::IncompatibleDimensions);
-        }
-        args[3].canonical
-    } else {
-        0.0
-    };
+    let (rate, nper, pmt_val, fv_canonical) = parse_tvm_args(args)?;
 
     let pv_canonical = if rate == 0.0 {
         -(fv_canonical + pmt_val.canonical * nper)
+    } else if let Some((v, a)) = discounted_factors(rate, nper) {
+        -(fv_canonical * v + pmt_val.canonical * a)
     } else {
         (-fv_canonical - pmt_val.canonical * annuity_factor(rate, nper)) / growth(rate, nper)
     };
@@ -121,75 +128,80 @@ fn pv_fn(args: &[Value]) -> Result<Value, AbacusError> {
 fn npv_fn(args: &[Value]) -> Result<Value, AbacusError> {
     check_dimensionless(&args[0..1])?;
     let rate = args[0].canonical;
-    let first_cashflow = &args[1];
+    if !rate.is_finite() || rate == -1.0 {
+        return Err(AbacusError::IncompatibleFunctionArguments);
+    }
 
-    let mut total_npv = 0.0;
-    for (i, cf) in args[1..].iter().enumerate() {
+    let first_cashflow = &args[1];
+    let base = 1.0 + rate;
+    let mut acc = 0.0;
+    for cf in args[1..].iter().rev() {
         if !cf.unit.is_compatible_with(&first_cashflow.unit) {
             return Err(AbacusError::IncompatibleDimensions);
         }
-        let t = (i + 1) as f64;
-        total_npv += cf.canonical / growth(rate, t);
+        if !cf.canonical.is_finite() {
+            return Err(AbacusError::IncompatibleFunctionArguments);
+        }
+        acc = (acc + cf.canonical) / base;
     }
 
     Ok(Value {
-        canonical: total_npv,
+        canonical: acc,
         unit: Arc::clone(&first_cashflow.unit),
     })
 }
 
-/// NPV of `cfs` at rate `r`, with the first cash flow at t = 0.
-fn npv_at(cfs: &[f64], r: f64) -> f64 {
-    let factor = 1.0 / (1.0 + r);
-    let mut discount = 1.0;
-    let mut total = 0.0;
-    for &cf in cfs {
-        total += cf * discount;
-        discount *= factor;
+/// Evaluates `(f(r), f'(r), mag(r))` in a single Horner pass, where `f(r)` has the exact same
+/// roots and sign as `NPV(r)` for all `r > -1`:
+/// - For `r >= 0`, evaluates `NPV(u) = Σ c_k · u^k` with `u = 1/(1+r) ∈ (0, 1]`.
+/// - For `-1 < r < 0`, evaluates `P(w) = (1+r)^m · NPV(r) = Σ c_k · w^(m-k)` with
+///   `w = 1+r ∈ (0, 1)` so steep negative rates never overflow.
+fn irr_eval(cfs: &[f64], r: f64) -> (f64, f64, f64) {
+    if r >= 0.0 {
+        let u = 1.0 / (1.0 + r);
+        let mut q = cfs[cfs.len() - 1];
+        let mut dq = 0.0;
+        let mut mag = q.abs();
+        for &cf in cfs[..cfs.len() - 1].iter().rev() {
+            dq = dq * u + q;
+            q = q * u + cf;
+            mag = mag * u + cf.abs();
+        }
+        (q, -u * u * dq, mag)
+    } else {
+        let w = 1.0 + r;
+        let mut p = cfs[0];
+        let mut dp = 0.0;
+        let mut mag = p.abs();
+        for &cf in &cfs[1..] {
+            dp = dp * w + p;
+            p = p * w + cf;
+            mag = mag * w + cf.abs();
+        }
+        (p, dp, mag)
     }
-    total
-}
-
-/// Σ |cf| / (1 + r)^t, the scale against which an NPV of "zero" is judged.
-fn discounted_magnitude(cfs: &[f64], r: f64) -> f64 {
-    let factor = 1.0 / (1.0 + r);
-    let mut discount = 1.0;
-    let mut total = 0.0;
-    for &cf in cfs {
-        total += cf.abs() * discount;
-        discount *= factor;
-    }
-    total
-}
-
-/// d(NPV)/dr at rate `r`.
-fn dnpv_at(cfs: &[f64], r: f64) -> f64 {
-    let factor = 1.0 / (1.0 + r);
-    let mut discount = factor;
-    let mut total = 0.0;
-    for (t, &cf) in cfs.iter().enumerate().skip(1) {
-        discount *= factor;
-        total -= (t as f64) * cf * discount;
-    }
-    total
 }
 
 /// Bisects a bracketed NPV root between rates `a` and `b`.
 fn bisect_root(cfs: &[f64], a: f64, b: f64) -> f64 {
     let (mut lo, mut hi) = if a < b { (a, b) } else { (b, a) };
-    let lo_sign = npv_at(cfs, lo).signum();
+    let lo_pos = irr_eval(cfs, lo).0 > 0.0;
     for _ in 0..200 {
-        let mid = 0.5 * (lo + hi);
+        let mid = f64::midpoint(lo, hi);
         if mid <= lo || mid >= hi {
             break;
         }
-        if npv_at(cfs, mid).signum() == lo_sign {
+        let (f, _, _) = irr_eval(cfs, mid);
+        if f == 0.0 {
+            return mid;
+        }
+        if (f > 0.0) == lo_pos {
             lo = mid;
         } else {
             hi = mid;
         }
     }
-    0.5 * (lo + hi)
+    f64::midpoint(lo, hi)
 }
 
 /// Internal rate of return, `irr(cashflow0, cashflow1, cashflow2, ...)`.
@@ -201,37 +213,61 @@ fn bisect_root(cfs: &[f64], a: f64, b: f64) -> f64 {
 /// returned if no root is found. Convergence is judged relative to the discounted cash-flow
 /// magnitudes, so the result does not depend on the currency scale.
 fn irr_fn(args: &[Value]) -> Result<Value, AbacusError> {
-    let first_cf = &args[0];
-    if args
-        .iter()
-        .any(|cf| !cf.unit.is_compatible_with(&first_cf.unit))
-    {
-        return Err(AbacusError::IncompatibleDimensions);
-    }
-
-    let cfs: Vec<f64> = args.iter().map(|v| v.canonical).collect();
-    if !cfs.iter().any(|&c| c > 0.0) || !cfs.iter().any(|&c| c < 0.0) {
+    let mut buf = [0.0_f64; 255];
+    if args.len() > buf.len() {
         return Err(AbacusError::IncompatibleFunctionArguments);
     }
-    // Newton from 10%. Convergence is measured against the size of the *discounted* cash
-    // flows at the current rate, so heavily discounted or tiny cash flows are handled alike.
+    let first_cf = &args[0];
+    let mut len = args.len();
+    for (slot, cf) in buf[..len].iter_mut().zip(args) {
+        if !cf.unit.is_compatible_with(&first_cf.unit) {
+            return Err(AbacusError::IncompatibleDimensions);
+        }
+        if !cf.canonical.is_finite() {
+            return Err(AbacusError::IncompatibleFunctionArguments);
+        }
+        *slot = cf.canonical;
+    }
+    while len > 0 && buf[len - 1] == 0.0 {
+        len -= 1;
+    }
+    let cfs = &buf[..len];
+    if cfs.len() < 2 || !cfs.iter().any(|&c| c > 0.0) || !cfs.iter().any(|&c| c < 0.0) {
+        return Err(AbacusError::IncompatibleFunctionArguments);
+    }
+
+    // Newton from 10%. Checking both residual and step tolerance avoids limit-cycling near r = 0.
     let mut r = 0.1;
     for _ in 0..100 {
-        let f = npv_at(&cfs, r);
+        let (f, d, mag) = irr_eval(cfs, r);
+        if !f.is_finite() || !mag.is_finite() {
+            break;
+        }
         if f == 0.0 {
             return Ok(Value::dimensionless(r));
         }
-        let d = dnpv_at(&cfs, r);
+        let residual_ok = f.abs() <= 16.0 * f64::EPSILON * mag;
         if d == 0.0 || !d.is_finite() {
+            if residual_ok {
+                return Ok(Value::dimensionless(r));
+            }
             break;
         }
         let next = r - f / d;
         if !next.is_finite() || next <= -1.0 {
+            if residual_ok {
+                return Ok(Value::dimensionless(r));
+            }
             break;
         }
-        if (next - r).abs() <= 4.0 * f64::EPSILON * next.abs().max(1e-3) {
-            if npv_at(&cfs, next).abs() <= 1e-9 * discounted_magnitude(&cfs, next) {
+        let step_ok = (next - r).abs() <= 4.0 * f64::EPSILON * (1.0 + next.abs());
+        if step_ok || residual_ok {
+            let (fn_, _, mag_n) = irr_eval(cfs, next);
+            if fn_.is_finite() && mag_n.is_finite() && fn_.abs() <= f.abs() && fn_.abs() <= 1e-9 * mag_n {
                 return Ok(Value::dimensionless(next));
+            }
+            if residual_ok {
+                return Ok(Value::dimensionless(r));
             }
             break;
         }
@@ -240,17 +276,31 @@ fn irr_fn(args: &[Value]) -> Result<Value, AbacusError> {
 
     // Newton failed: sweep outwards from 10% (down towards -100%, up towards 1e6) for a sign
     // change of the NPV, then bisect it.
+    let (f_start, _, mag_start) = irr_eval(cfs, 0.1);
+    if f_start.is_finite()
+        && mag_start.is_finite()
+        && (f_start == 0.0 || f_start.abs() <= 16.0 * f64::EPSILON * mag_start)
+    {
+        return Ok(Value::dimensionless(0.1));
+    }
+
     let downward = std::iter::successors(Some(0.1_f64), |&x| Some(-1.0 + (x + 1.0) * 0.8))
         .take_while(|&x| x > -1.0 + 1e-12);
     let upward =
         std::iter::successors(Some(0.1_f64), |&x| Some(x * 1.25 + 0.01)).take_while(|&x| x < 1e6);
     let sweeps: [&mut dyn Iterator<Item = f64>; 2] = [&mut downward.skip(1), &mut upward.skip(1)];
     for sweep in sweeps {
-        let (mut prev, mut f_prev) = (0.1, npv_at(&cfs, 0.1));
+        let (mut prev, mut f_prev) = (0.1, f_start);
         for x in sweep {
-            let f = npv_at(&cfs, x);
-            if f.is_finite() && f_prev.is_finite() && f.signum() != f_prev.signum() {
-                return Ok(Value::dimensionless(bisect_root(&cfs, prev, x)));
+            let (f, _, mag) = irr_eval(cfs, x);
+            if !f.is_finite() {
+                continue;
+            }
+            if f == 0.0 || (mag.is_finite() && f.abs() <= 16.0 * f64::EPSILON * mag) {
+                return Ok(Value::dimensionless(x));
+            }
+            if f_prev.is_finite() && (f > 0.0) != (f_prev > 0.0) {
+                return Ok(Value::dimensionless(bisect_root(cfs, prev, x)));
             }
             (prev, f_prev) = (x, f);
         }
@@ -277,7 +327,13 @@ fn compound_fn(args: &[Value]) -> Result<Value, AbacusError> {
         1.0 // annual compounding
     };
 
-    if n <= 0.0 {
+    if !principal.canonical.is_finite()
+        || !rate.is_finite()
+        || !time.is_finite()
+        || !n.is_finite()
+        || n <= 0.0
+        || (rate / n < -1.0 && (n * time).fract() != 0.0)
+    {
         return Err(AbacusError::IncompatibleFunctionArguments);
     }
 

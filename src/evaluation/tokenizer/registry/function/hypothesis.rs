@@ -23,23 +23,70 @@ use crate::{
             chi_square::compute_chisq_sf, normal::two_sided_normal_p, student_t::two_sided_t_p,
         },
         math_helpers::{delta_unit, integer_arg, positive_spread, sample_size},
-        operators::FunctionOp,
-        stats::{compute_mean, compute_variance},
+        operators::{FunctionOp, FunctionTarget, register_aliases},
+        stats::{compute_mean, mean_and_std},
     },
     units::{eval_result::EvalResult, hash::Hash, unit::Unit},
 };
 use std::sync::Arc;
 
-fn non_convergent() -> AbacusError {
-    AbacusError::EvaluationError("p-value computation failed to converge".to_string())
+pub(crate) fn non_convergent(what: &str) -> AbacusError {
+    AbacusError::EvaluationError(format!("{what} failed to converge"))
 }
 
-fn check_same_dims(values: &[Value], unit: &Unit) -> Result<(), AbacusError> {
-    if values.iter().all(|v| v.unit.is_compatible_with(unit)) {
-        Ok(())
-    } else {
-        Err(AbacusError::IncompatibleDimensions)
+/// Checks that every value in `values` is dimensionally compatible with `unit` and finite.
+pub(crate) fn check_same_dims(values: &[Value], unit: &Unit) -> Result<(), AbacusError> {
+    if values.iter().any(|v| !v.unit.is_compatible_with(unit)) {
+        return Err(AbacusError::IncompatibleDimensions);
     }
+    if values.iter().any(|v| !v.canonical.is_finite()) {
+        return Err(AbacusError::IncompatibleFunctionArguments);
+    }
+    Ok(())
+}
+
+/// Parses a dimensionless probability / confidence level strictly in (0, 1).
+pub(crate) fn probability_arg(value: &Value) -> Result<f64, AbacusError> {
+    if !value.unit.is_dimensionless() {
+        return Err(AbacusError::IncompatibleDimensions);
+    }
+    let p = value.canonical;
+    if !(p > 0.0 && p < 1.0) {
+        return Err(AbacusError::IncompatibleFunctionArguments);
+    }
+    Ok(p)
+}
+
+/// Validates a proportion count `x` (integer, 0 ≤ x ≤ n) and sample size `n` (integer ≥ 1).
+pub(crate) fn count_and_size(x: &Value, n: &Value) -> Result<(f64, f64), AbacusError> {
+    let x = integer_arg(x)? as f64;
+    let n = sample_size(n, 1)?;
+    if x > n {
+        return Err(AbacusError::IncompatibleFunctionArguments);
+    }
+    Ok((x, n))
+}
+
+/// Two-sample standard error √(s₁²/n₁ + s₂²/n₂) via `hypot` to prevent overflow/underflow.
+#[inline]
+pub(crate) fn two_sample_se(s1: f64, n1: f64, s2: f64, n2: f64) -> f64 {
+    (s1 / n1.sqrt()).hypot(s2 / n2.sqrt())
+}
+
+/// Welch standard error and Welch–Satterthwaite degrees of freedom, normalized by
+/// `max(s₁/√n₁, s₂/√n₂)` so `|s| > 1e77` or `< 1e-77` never overflows or underflows.
+pub(crate) fn welch_se_and_df(s1: f64, n1: f64, s2: f64, n2: f64) -> (f64, f64) {
+    let a1 = s1 / n1.sqrt();
+    let a2 = s2 / n2.sqrt();
+    let m = a1.max(a2);
+    let u1 = a1 / m;
+    let u2 = a2 / m;
+    let se = m * u1.hypot(u2);
+    let w1 = u1 * u1;
+    let w2 = u2 * u2;
+    let num = (w1 + w2) * (w1 + w2);
+    let den = (w1 * w1) / (n1 - 1.0) + (w2 * w2) / (n2 - 1.0);
+    (se, num / den)
 }
 
 /// Builds the result hash shared by the one-sample tests.
@@ -50,8 +97,9 @@ fn one_sample_hash(
     mean: f64,
     unit: &Arc<Unit>,
     n: f64,
+    extra_keys: usize,
 ) -> Hash {
-    let mut hash = Hash::new();
+    let mut hash = Hash::with_capacity(5 + extra_keys);
     hash.insert(stat_name, Value::dimensionless(stat));
     hash.insert("p", Value::dimensionless(p_value));
     hash.insert("p_value", Value::dimensionless(p_value));
@@ -61,10 +109,13 @@ fn one_sample_hash(
 }
 
 fn z_test_core(mu0: &Value, xbar: f64, sigma: f64, n: f64) -> Result<EvalResult, AbacusError> {
+    if !mu0.canonical.is_finite() || !xbar.is_finite() {
+        return Err(AbacusError::IncompatibleFunctionArguments);
+    }
     let z = (xbar - mu0.canonical) / (sigma / n.sqrt());
     let p_value = two_sided_normal_p(z);
     Ok(EvalResult::Hash(one_sample_hash(
-        "z", z, p_value, xbar, &mu0.unit, n,
+        "z", z, p_value, xbar, &mu0.unit, n, 0,
     )))
 }
 
@@ -89,10 +140,13 @@ fn z_test_data_fn(args: &[Value]) -> Result<EvalResult, AbacusError> {
 }
 
 fn t_test_core(mu0: &Value, xbar: f64, s: f64, n: f64) -> Result<EvalResult, AbacusError> {
+    if !mu0.canonical.is_finite() || !xbar.is_finite() {
+        return Err(AbacusError::IncompatibleFunctionArguments);
+    }
     let t = (xbar - mu0.canonical) / (s / n.sqrt());
     let df = n - 1.0;
-    let p_value = two_sided_t_p(df, t).ok_or_else(non_convergent)?;
-    let mut hash = one_sample_hash("t", t, p_value, xbar, &mu0.unit, n);
+    let p_value = two_sided_t_p(df, t).ok_or_else(|| non_convergent("p-value computation"))?;
+    let mut hash = one_sample_hash("t", t, p_value, xbar, &mu0.unit, n, 2);
     hash.insert("df", Value::dimensionless(df));
     hash.insert("s", Value::from_canonical(s, delta_unit(&mu0.unit)));
     Ok(EvalResult::Hash(hash))
@@ -114,34 +168,21 @@ fn t_test_data_fn(args: &[Value]) -> Result<EvalResult, AbacusError> {
     let mu0 = &args[0];
     let data = &args[1..];
     check_same_dims(data, &mu0.unit)?;
-    let s = compute_variance(data, 1.0).sqrt();
-    if s.is_nan() || s <= 0.0 {
+    if !mu0.canonical.is_finite() {
+        return Err(AbacusError::IncompatibleFunctionArguments);
+    }
+    let (mean, s) = mean_and_std(data, 1.0);
+    if !s.is_finite() || s <= 0.0 {
         return Err(AbacusError::EvaluationError(
             "t-test is undefined for constant data (s = 0)".to_string(),
         ));
     }
-    t_test_core(mu0, compute_mean(data), s, data.len() as f64)
-}
-
-/// Validates a proportion count `x` (integer, 0 ≤ x ≤ n) and sample size `n` (integer ≥ 1).
-fn count_and_size(x: &Value, n: &Value) -> Result<(f64, f64), AbacusError> {
-    let x = integer_arg(x)? as f64;
-    let n = sample_size(n, 1)?;
-    if x > n {
-        return Err(AbacusError::IncompatibleFunctionArguments);
-    }
-    Ok((x, n))
+    t_test_core(mu0, mean, s, data.len() as f64)
 }
 
 // 1-PropZTest(p₀, x, n)
 fn one_prop_z_test_fn(args: &[Value]) -> Result<EvalResult, AbacusError> {
-    if !args[0].unit.is_dimensionless() {
-        return Err(AbacusError::IncompatibleDimensions);
-    }
-    let p0 = args[0].canonical;
-    if !(p0 > 0.0 && p0 < 1.0) {
-        return Err(AbacusError::IncompatibleFunctionArguments);
-    }
+    let p0 = probability_arg(&args[0])?;
     let (x, n) = count_and_size(&args[1], &args[2])?;
 
     let phat = x / n;
@@ -149,7 +190,7 @@ fn one_prop_z_test_fn(args: &[Value]) -> Result<EvalResult, AbacusError> {
     let z = (phat - p0) / se;
     let p_value = two_sided_normal_p(z);
 
-    let mut hash = Hash::new();
+    let mut hash = Hash::with_capacity(6);
     hash.insert("z", Value::dimensionless(z));
     hash.insert("p", Value::dimensionless(p_value));
     hash.insert("p_value", Value::dimensionless(p_value));
@@ -166,17 +207,20 @@ fn two_samp_z_test_fn(args: &[Value]) -> Result<EvalResult, AbacusError> {
     if !x2.unit.is_compatible_with(&x1.unit) {
         return Err(AbacusError::IncompatibleDimensions);
     }
+    if !x1.canonical.is_finite() || !x2.canonical.is_finite() {
+        return Err(AbacusError::IncompatibleFunctionArguments);
+    }
     let s1 = positive_spread(&args[0], &x1.unit)?;
     let s2 = positive_spread(&args[1], &x1.unit)?;
     let n1 = sample_size(&args[3], 1)?;
     let n2 = sample_size(&args[5], 1)?;
 
-    let se = (s1 * s1 / n1 + s2 * s2 / n2).sqrt();
+    let se = two_sample_se(s1, n1, s2, n2);
     let diff = x1.canonical - x2.canonical;
     let z = diff / se;
     let p_value = two_sided_normal_p(z);
 
-    let mut hash = Hash::new();
+    let mut hash = Hash::with_capacity(6);
     hash.insert("z", Value::dimensionless(z));
     hash.insert("p", Value::dimensionless(p_value));
     hash.insert("p_value", Value::dimensionless(p_value));
@@ -192,25 +236,21 @@ fn two_samp_t_test_fn(args: &[Value]) -> Result<EvalResult, AbacusError> {
     if !x2.unit.is_compatible_with(&x1.unit) {
         return Err(AbacusError::IncompatibleDimensions);
     }
+    if !x1.canonical.is_finite() || !x2.canonical.is_finite() {
+        return Err(AbacusError::IncompatibleFunctionArguments);
+    }
     let s1 = positive_spread(&args[1], &x1.unit)?;
     let s2 = positive_spread(&args[4], &x1.unit)?;
     let n1 = sample_size(&args[2], 2)?;
     let n2 = sample_size(&args[5], 2)?;
 
-    let v1 = (s1 * s1) / n1;
-    let v2 = (s2 * s2) / n2;
-    let se = (v1 + v2).sqrt();
+    let (se, df) = welch_se_and_df(s1, n1, s2, n2);
     let diff = x1.canonical - x2.canonical;
     let t = diff / se;
 
-    // Welch–Satterthwaite degrees of freedom
-    let num = (v1 + v2) * (v1 + v2);
-    let den = (v1 * v1) / (n1 - 1.0) + (v2 * v2) / (n2 - 1.0);
-    let df = num / den;
+    let p_value = two_sided_t_p(df, t).ok_or_else(|| non_convergent("p-value computation"))?;
 
-    let p_value = two_sided_t_p(df, t).ok_or_else(non_convergent)?;
-
-    let mut hash = Hash::new();
+    let mut hash = Hash::with_capacity(6);
     hash.insert("t", Value::dimensionless(t));
     hash.insert("p", Value::dimensionless(p_value));
     hash.insert("p_value", Value::dimensionless(p_value));
@@ -227,18 +267,24 @@ fn two_prop_z_test_fn(args: &[Value]) -> Result<EvalResult, AbacusError> {
 
     let p1 = x1 / n1;
     let p2 = x2 / n2;
-    let p_pooled = (x1 + x2) / (n1 + n2);
-    if p_pooled == 0.0 || p_pooled == 1.0 {
+    let successes = x1 + x2;
+    // Compute pooled failures directly from exact integer differences (n_i - x_i) so
+    // `x1 + x2` rounding to `n1 + n2` near 2^53 does not collapse `1 - p_pooled` to 0.
+    let failures = (n1 - x1) + (n2 - x2);
+    if successes == 0.0 || failures == 0.0 {
         return Err(AbacusError::EvaluationError(
             "2-PropZTest is undefined when the pooled proportion is 0 or 1".to_string(),
         ));
     }
-    let se = (p_pooled * (1.0 - p_pooled) * (1.0 / n1 + 1.0 / n2)).sqrt();
+    let n_total = n1 + n2;
+    let p_pooled = successes / n_total;
+    let q_pooled = failures / n_total;
+    let se = (p_pooled * q_pooled * (1.0 / n1 + 1.0 / n2)).sqrt();
     let diff = p1 - p2;
     let z = diff / se;
     let p_value = two_sided_normal_p(z);
 
-    let mut hash = Hash::new();
+    let mut hash = Hash::with_capacity(6);
     hash.insert("z", Value::dimensionless(z));
     hash.insert("p", Value::dimensionless(p_value));
     hash.insert("p_value", Value::dimensionless(p_value));
@@ -266,18 +312,20 @@ fn chi2_test_fn(args: &[Value]) -> Result<EvalResult, AbacusError> {
 
     let mut chi2 = 0.0;
     for (o, e) in obs_slice.iter().zip(exp_slice) {
+        let o_val = o.canonical;
         let e_val = e.canonical;
-        if e_val.is_nan() || e_val <= 0.0 || o.canonical.is_nan() || o.canonical < 0.0 {
+        if !e_val.is_finite() || e_val <= 0.0 || !o_val.is_finite() || o_val < 0.0 {
             return Err(AbacusError::IncompatibleFunctionArguments);
         }
-        let diff = o.canonical - e_val;
-        chi2 += (diff * diff) / e_val;
+        let diff = o_val - e_val;
+        chi2 += diff * (diff / e_val);
     }
 
     let df = (k - 1) as f64;
-    let p_value = compute_chisq_sf(df, chi2).ok_or_else(non_convergent)?;
+    let p_value =
+        compute_chisq_sf(df, chi2).ok_or_else(|| non_convergent("p-value computation"))?;
 
-    let mut hash = Hash::new();
+    let mut hash = Hash::with_capacity(6);
     hash.insert("chi2", Value::dimensionless(chi2));
     hash.insert("p", Value::dimensionless(p_value));
     hash.insert("p_value", Value::dimensionless(p_value));
@@ -287,41 +335,71 @@ fn chi2_test_fn(args: &[Value]) -> Result<EvalResult, AbacusError> {
 }
 
 pub fn register_hypothesis() -> Vec<FunctionOp> {
-    let mut ops = Vec::new();
+    let mut ops = Vec::with_capacity(33);
 
-    for name in &["ZTest", "ztest", "Z_Test", "ZTestStats", "ztest_stats"] {
-        ops.push(FunctionOp::eval_result(name, 4, 4, z_test_stats_fn));
-    }
-    for name in &["ZTestData", "ztest_data"] {
-        ops.push(FunctionOp::eval_result(name, 3, usize::MAX, z_test_data_fn));
-    }
-
-    for name in &["TTest", "ttest", "T_Test", "TTestStats", "ttest_stats"] {
-        ops.push(FunctionOp::eval_result(name, 4, 4, t_test_stats_fn));
-    }
-    for name in &["TTestData", "ttest_data"] {
-        ops.push(FunctionOp::eval_result(name, 3, usize::MAX, t_test_data_fn));
-    }
-
-    for name in &["1-PropZTest", "1_PropZTest", "1PropZTest", "propztest"] {
-        ops.push(FunctionOp::eval_result(name, 3, 3, one_prop_z_test_fn));
-    }
-
-    for name in &["2-SampZTest", "2_SampZTest", "2SampZTest", "sampztest2"] {
-        ops.push(FunctionOp::eval_result(name, 6, 6, two_samp_z_test_fn));
-    }
-
-    for name in &["2-SampTTest", "2_SampTTest", "2SampTTest", "sampttest2"] {
-        ops.push(FunctionOp::eval_result(name, 6, 6, two_samp_t_test_fn));
-    }
-
-    for name in &["2-PropZTest", "2_PropZTest", "2PropZTest", "propztest2"] {
-        ops.push(FunctionOp::eval_result(name, 4, 4, two_prop_z_test_fn));
-    }
-
-    for name in &["Chi2Test", "chi2test", "Chi2_Test"] {
-        ops.push(FunctionOp::eval_result(name, 4, usize::MAX, chi2_test_fn));
-    }
+    register_aliases(
+        &mut ops,
+        &["ZTest", "ztest", "Z_Test", "ZTestStats", "ztest_stats"],
+        4,
+        4,
+        FunctionTarget::EvalResult(z_test_stats_fn),
+    );
+    register_aliases(
+        &mut ops,
+        &["ZTestData", "ztest_data"],
+        3,
+        usize::MAX,
+        FunctionTarget::EvalResult(z_test_data_fn),
+    );
+    register_aliases(
+        &mut ops,
+        &["TTest", "ttest", "T_Test", "TTestStats", "ttest_stats"],
+        4,
+        4,
+        FunctionTarget::EvalResult(t_test_stats_fn),
+    );
+    register_aliases(
+        &mut ops,
+        &["TTestData", "ttest_data"],
+        3,
+        usize::MAX,
+        FunctionTarget::EvalResult(t_test_data_fn),
+    );
+    register_aliases(
+        &mut ops,
+        &["1-PropZTest", "1_PropZTest", "1PropZTest", "propztest"],
+        3,
+        3,
+        FunctionTarget::EvalResult(one_prop_z_test_fn),
+    );
+    register_aliases(
+        &mut ops,
+        &["2-SampZTest", "2_SampZTest", "2SampZTest", "sampztest2"],
+        6,
+        6,
+        FunctionTarget::EvalResult(two_samp_z_test_fn),
+    );
+    register_aliases(
+        &mut ops,
+        &["2-SampTTest", "2_SampTTest", "2SampTTest", "sampttest2"],
+        6,
+        6,
+        FunctionTarget::EvalResult(two_samp_t_test_fn),
+    );
+    register_aliases(
+        &mut ops,
+        &["2-PropZTest", "2_PropZTest", "2PropZTest", "propztest2"],
+        4,
+        4,
+        FunctionTarget::EvalResult(two_prop_z_test_fn),
+    );
+    register_aliases(
+        &mut ops,
+        &["Chi2Test", "chi2test", "Chi2_Test"],
+        4,
+        usize::MAX,
+        FunctionTarget::EvalResult(chi2_test_fn),
+    );
 
     ops
 }

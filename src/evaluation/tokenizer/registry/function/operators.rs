@@ -63,6 +63,8 @@ pub enum FunctionTarget {
     Scalar(fn(&[Value]) -> Result<Value, AbacusError>),
     EvalResult(fn(&[Value]) -> Result<EvalResult, AbacusError>),
     General(fn(&[EvalResult]) -> Result<EvalResult, AbacusError>),
+    /// A stateless function pointer that receives the engine settings (no heap allocation).
+    ContextFn(fn(&FunctionContext<'_>, &[EvalResult]) -> Result<EvalResult, AbacusError>),
     /// A function or closure that also receives the engine settings.
     WithContext(Arc<ContextFn>),
 }
@@ -73,6 +75,7 @@ impl std::fmt::Debug for FunctionTarget {
             Self::Scalar(_) => "Scalar",
             Self::EvalResult(_) => "EvalResult",
             Self::General(_) => "General",
+            Self::ContextFn(_) => "ContextFn",
             Self::WithContext(_) => "WithContext",
         };
         f.write_str(kind)
@@ -94,11 +97,87 @@ fn default_units() -> &'static UnitRegistry {
     &UNITS
 }
 
-fn scalar_args(raw_args: &[EvalResult]) -> Result<Vec<Value>, AbacusError> {
-    raw_args
-        .iter()
-        .map(|arg| arg.as_scalar().cloned())
-        .collect()
+/// Invokes `f` with scalar arguments extracted from `raw_args`, using a stack array for up to
+/// 8 arguments to avoid a `Vec<Value>` heap allocation on the common path.
+fn call_with_scalars<R>(
+    raw_args: &[EvalResult],
+    f: fn(&[Value]) -> Result<R, AbacusError>,
+) -> Result<R, AbacusError> {
+    match raw_args {
+        [] => f(&[]),
+        [a] => f(&[a.as_scalar()?.clone()]),
+        [a, b] => f(&[a.as_scalar()?.clone(), b.as_scalar()?.clone()]),
+        [a, b, c] => f(&[
+            a.as_scalar()?.clone(),
+            b.as_scalar()?.clone(),
+            c.as_scalar()?.clone(),
+        ]),
+        [a, b, c, d] => f(&[
+            a.as_scalar()?.clone(),
+            b.as_scalar()?.clone(),
+            c.as_scalar()?.clone(),
+            d.as_scalar()?.clone(),
+        ]),
+        [a, b, c, d, e] => f(&[
+            a.as_scalar()?.clone(),
+            b.as_scalar()?.clone(),
+            c.as_scalar()?.clone(),
+            d.as_scalar()?.clone(),
+            e.as_scalar()?.clone(),
+        ]),
+        [a, b, c, d, e, g] => f(&[
+            a.as_scalar()?.clone(),
+            b.as_scalar()?.clone(),
+            c.as_scalar()?.clone(),
+            d.as_scalar()?.clone(),
+            e.as_scalar()?.clone(),
+            g.as_scalar()?.clone(),
+        ]),
+        [a, b, c, d, e, g, h] => f(&[
+            a.as_scalar()?.clone(),
+            b.as_scalar()?.clone(),
+            c.as_scalar()?.clone(),
+            d.as_scalar()?.clone(),
+            e.as_scalar()?.clone(),
+            g.as_scalar()?.clone(),
+            h.as_scalar()?.clone(),
+        ]),
+        [a, b, c, d, e, g, h, i] => f(&[
+            a.as_scalar()?.clone(),
+            b.as_scalar()?.clone(),
+            c.as_scalar()?.clone(),
+            d.as_scalar()?.clone(),
+            e.as_scalar()?.clone(),
+            g.as_scalar()?.clone(),
+            h.as_scalar()?.clone(),
+            i.as_scalar()?.clone(),
+        ]),
+        _ => {
+            let values = raw_args
+                .iter()
+                .map(|arg| arg.as_scalar().cloned())
+                .collect::<Result<Vec<_>, _>>()?;
+            f(&values)
+        }
+    }
+}
+
+/// Pushes a [`FunctionOp`] with the same arity and target for every alias in `names`.
+pub(crate) fn register_aliases(
+    ops: &mut Vec<FunctionOp>,
+    names: &[&'static str],
+    min_args: usize,
+    max_args: usize,
+    func: FunctionTarget,
+) {
+    for &name in names {
+        ops.push(FunctionOp {
+            name,
+            min_args,
+            max_args,
+            func: func.clone(),
+        });
+    }
 }
 
 impl FunctionOp {
@@ -141,6 +220,21 @@ impl FunctionOp {
             min_args,
             max_args,
             func: FunctionTarget::General(f),
+        }
+    }
+
+    /// A stateless function that receives the engine settings without heap allocation.
+    pub fn with_context_fn(
+        name: &'static str,
+        min_args: usize,
+        max_args: usize,
+        f: fn(&FunctionContext<'_>, &[EvalResult]) -> Result<EvalResult, AbacusError>,
+    ) -> Self {
+        Self {
+            name,
+            min_args,
+            max_args,
+            func: FunctionTarget::ContextFn(f),
         }
     }
 
@@ -190,14 +284,36 @@ impl FunctionOp {
         }
         match &self.func {
             FunctionTarget::General(f) => f(raw_args),
-            FunctionTarget::Scalar(f) => f(&scalar_args(raw_args)?).map(EvalResult::Scalar),
-            FunctionTarget::EvalResult(f) => f(&scalar_args(raw_args)?),
+            FunctionTarget::Scalar(f) => call_with_scalars(raw_args, *f).map(EvalResult::Scalar),
+            FunctionTarget::EvalResult(f) => call_with_scalars(raw_args, *f),
+            FunctionTarget::ContextFn(f) => f(ctx, raw_args),
             FunctionTarget::WithContext(f) => f(ctx, raw_args),
         }
     }
 
+    /// Applies the function directly to an already-extracted slice of scalar arguments.
+    pub(crate) fn apply_scalars(
+        &self,
+        ctx: &FunctionContext<'_>,
+        scalars: &[Value],
+    ) -> Result<EvalResult, AbacusError> {
+        if scalars.len() < self.min_args || scalars.len() > self.max_args {
+            return Err(AbacusError::IncompatibleFunctionArguments);
+        }
+        match &self.func {
+            FunctionTarget::Scalar(f) => f(scalars).map(EvalResult::Scalar),
+            FunctionTarget::EvalResult(f) => f(scalars),
+            FunctionTarget::General(_)
+            | FunctionTarget::ContextFn(_)
+            | FunctionTarget::WithContext(_) => {
+                let eval_args: Vec<EvalResult> =
+                    scalars.iter().cloned().map(EvalResult::Scalar).collect();
+                self.apply_with(ctx, &eval_args)
+            }
+        }
+    }
+
     pub fn apply_scalar(&self, args: &[Value]) -> Result<EvalResult, AbacusError> {
-        let eval_args: Vec<EvalResult> = args.iter().cloned().map(EvalResult::Scalar).collect();
-        self.apply(&eval_args)
+        self.apply_scalars(&FunctionContext::new(default_units()), args)
     }
 }
