@@ -1,7 +1,10 @@
+#[cfg(feature = "date")]
+use crate::evaluation::tokenizer::date_literal::{
+    DateLexOptions, try_parse_date_literal_with_anchor,
+};
 use crate::{
     AbacusError, UnitRegistry,
     evaluation::tokenizer::{
-        date_literal::{DateLexOptions, try_parse_date_literal_with_anchor},
         implicit::resolve_tokens,
         number::parse_number_token,
         registry::token_registry::{MatchedOpKind, TokenRegistry, is_word_char},
@@ -20,35 +23,38 @@ fn match_rel_time_op(remaining: &str) -> Option<(&'static str, usize)> {
         idx == len || !(b[idx].is_ascii_alphanumeric() || b[idx] == b'_')
     };
 
-    if len >= 8 && b[..8].eq_ignore_ascii_case(b"from now") && is_boundary(8) {
-        return Some(("from_now", 8));
-    }
-    if len >= 4 && b[..4].eq_ignore_ascii_case(b"from") {
-        let rest = remaining[4..].trim_start();
-        let ws_len = remaining[4..].len() - rest.len();
-        if ws_len > 0
-            && rest.len() >= 3
-            && rest.as_bytes()[..3].eq_ignore_ascii_case(b"now")
-            && (rest.len() == 3
-                || !(rest.as_bytes()[3].is_ascii_alphanumeric() || rest.as_bytes()[3] == b'_'))
-        {
-            return Some(("from_now", 4 + ws_len + 3));
-        }
-    }
-    if len >= 3 && b[..3].eq_ignore_ascii_case(b"ago") && is_boundary(3) {
-        return Some(("ago", 3));
-    }
-    if len >= 6 && b[..6].eq_ignore_ascii_case(b"before") && is_boundary(6) {
-        return Some(("before", 6));
-    }
     if len >= 5 && b[..5].eq_ignore_ascii_case(b"after") && is_boundary(5) {
         return Some(("after", 5));
     }
-    if len >= 5 && b[..5].eq_ignore_ascii_case(b"until") && is_boundary(5) {
-        return Some(("until", 5));
-    }
-    if len >= 4 && b[..4].eq_ignore_ascii_case(b"till") && is_boundary(4) {
-        return Some(("until", 4));
+    #[cfg(feature = "date")]
+    {
+        if len >= 8 && b[..8].eq_ignore_ascii_case(b"from now") && is_boundary(8) {
+            return Some(("from_now", 8));
+        }
+        if len >= 4 && b[..4].eq_ignore_ascii_case(b"from") {
+            let rest = remaining[4..].trim_start();
+            let ws_len = remaining[4..].len() - rest.len();
+            if ws_len > 0
+                && rest.len() >= 3
+                && rest.as_bytes()[..3].eq_ignore_ascii_case(b"now")
+                && (rest.len() == 3
+                    || !(rest.as_bytes()[3].is_ascii_alphanumeric() || rest.as_bytes()[3] == b'_'))
+            {
+                return Some(("from_now", 4 + ws_len + 3));
+            }
+        }
+        if len >= 3 && b[..3].eq_ignore_ascii_case(b"ago") && is_boundary(3) {
+            return Some(("ago", 3));
+        }
+        if len >= 6 && b[..6].eq_ignore_ascii_case(b"before") && is_boundary(6) {
+            return Some(("before", 6));
+        }
+        if len >= 5 && b[..5].eq_ignore_ascii_case(b"until") && is_boundary(5) {
+            return Some(("until", 5));
+        }
+        if len >= 4 && b[..4].eq_ignore_ascii_case(b"till") && is_boundary(4) {
+            return Some(("until", 4));
+        }
     }
     None
 }
@@ -254,18 +260,19 @@ fn percent_is_modulo_with_idents(
 /// Whether `tok` ends an operand (so a following operator is infix/postfix).
 #[inline]
 fn is_operand_token(tok: Option<&Token<'_>>) -> bool {
-    matches!(
-        tok,
+    match tok {
         Some(
             Token::Float(_)
-                | Token::Val(_)
-                | Token::Unit(_)
-                | Token::Ident(_)
-                | Token::Date(_)
-                | Token::CloseParen
-                | Token::CloseBracket
-        )
-    )
+            | Token::Val(_)
+            | Token::Unit(_)
+            | Token::Ident(_)
+            | Token::CloseParen
+            | Token::CloseBracket,
+        ) => true,
+        #[cfg(feature = "date")]
+        Some(Token::Date(_)) => true,
+        _ => false,
+    }
 }
 
 /// Resolves the English indefinite articles `a` / `an` in conversational input:
@@ -476,6 +483,7 @@ fn matches_multi_word_unit(rest: &str, unit_registry: &UnitRegistry) -> Option<&
 /// (`07-08-2026`, `2026-08-07`, `15:30`, `3pm`, `3 PM`, `16th May`, `16 May 2010`, `4th of july`).
 /// Tightly rejects arithmetic like `1m+1m`, `1e5`, `1-1-1`, and `10/2` in O(1) without touching
 /// the clock or date/time parsers.
+#[cfg(feature = "date")]
 #[inline]
 fn is_numeric_date_candidate(s: &str) -> bool {
     let bytes = s.as_bytes();
@@ -555,12 +563,17 @@ fn is_numeric_date_candidate(s: &str) -> bool {
 pub(crate) struct LexOptions<'o> {
     pub implicit_multiplication: bool,
     pub number_scales: bool,
+    #[cfg(feature = "date")]
     pub anchor_date: Option<&'o crate::Date>,
+    #[cfg(feature = "date")]
     pub lazy_now: Option<(
         &'o std::cell::OnceCell<crate::Date>,
         Option<&'o crate::units::date::TimeZone>,
     )>,
+    #[cfg(feature = "date")]
     pub date_month_first: bool,
+    #[cfg(not(feature = "date"))]
+    pub _marker: std::marker::PhantomData<&'o ()>,
 }
 
 /// Tokens with the byte span of the source each one came from (`spans[i]` is `tokens[i]`'s).
@@ -610,15 +623,31 @@ pub(crate) fn lex<'a>(
         word_lookup: None,
         lookups: variable_lookups,
     };
-    while let Some(c) = lexer.peek_char() {
-        if c.is_whitespace() {
-            lexer.advance(c.len_utf8());
+    let mut needs_resolve = false;
+    while let Some(&first_byte) = lexer.rest.as_bytes().first() {
+        if first_byte.is_ascii_whitespace() {
+            lexer.advance(1);
             continue;
         }
+        let c = if first_byte < 128 {
+            char::from(first_byte)
+        } else {
+            let Some(ch) = lexer.peek_char() else {
+                break;
+            };
+            if ch.is_whitespace() {
+                lexer.advance(ch.len_utf8());
+                continue;
+            }
+            ch
+        };
         let start = lexer.pos;
         match lexer.next_token(c) {
             Ok((token, len)) => {
                 lexer.advance(len);
+                if !needs_resolve && let Some(prev) = lexer.tokens.last() {
+                    needs_resolve = pair_needs_resolve(prev, &token, options.implicit_multiplication);
+                }
                 lexer.tokens.push(token);
                 lexer.spans.push(Span::new(start, lexer.pos));
             }
@@ -635,13 +664,46 @@ pub(crate) fn lex<'a>(
     }
 
     let Lexer { tokens, spans, .. } = lexer;
+    let lexed = Lexed { tokens, spans };
+    if !needs_resolve {
+        return Ok(lexed);
+    }
     resolve_tokens(
-        Lexed { tokens, spans },
+        lexed,
         unit_registry,
         token_registry,
         options.implicit_multiplication,
         options.number_scales,
     )
+}
+
+/// Conservative check for whether an adjacent `(prev, curr)` token pair requires `resolve_tokens`
+/// (unit folding, prefix currency, compound measurement, adjacent-number rejection, or implicit
+/// multiplication). Returns `false` for clean operator-separated expressions (`1+1`, `sin(x)`,
+/// `mean(1, 2, 3)`), letting `lex()` skip both passes of `resolve_tokens` entirely.
+#[inline(always)]
+fn pair_needs_resolve(prev: &Token<'_>, curr: &Token<'_>, implicit_mul: bool) -> bool {
+    let prev_operand = matches!(
+        prev,
+        Token::Val(_)
+            | Token::Float(_)
+            | Token::Unit(_)
+            | Token::Ident(_)
+            | Token::CloseParen
+            | Token::CloseBracket
+    );
+    if !prev_operand {
+        return false;
+    }
+    match curr {
+        Token::Float(_) | Token::Val(_) | Token::Unit(_) => true,
+        Token::Ident(_)
+        | Token::OpenParen
+        | Token::OpenBracket
+        | Token::Function(_)
+        | Token::UnaryOp(_) => implicit_mul,
+        _ => false,
+    }
 }
 
 /// Lexer state: a byte cursor into the input and the tokens produced so far.
@@ -715,10 +777,83 @@ impl<'a> Lexer<'a, '_> {
     ///
     /// Punctuation (`( ) [ ] ,`) is checked first: none of these rules can match it.
     fn next_token(&mut self, c: char) -> Result<Lexeme<'a>, AbacusError> {
-        // Punctuation can't start any earlier rule's match, so skip straight to it.
-        if let Some(lexeme) = self.punctuation(c)? {
-            return Ok(lexeme);
+        let b = c as u32;
+        // Fast-path ASCII jump table for the highest-frequency token starters:
+        // punctuation, standard arithmetic operators, and plain digits.
+        if b < 128 {
+            let byte = b as u8;
+            match byte {
+                b'(' => return Ok((Token::OpenParen, 1)),
+                b'[' => return Ok((Token::OpenBracket, 1)),
+                b')' => {
+                    self.in_conversion_target = false;
+                    return Ok((Token::CloseParen, 1));
+                }
+                b']' => {
+                    self.in_conversion_target = false;
+                    return Ok((Token::CloseBracket, 1));
+                }
+                b',' => {
+                    self.in_conversion_target = false;
+                    return Ok((Token::Comma, 1));
+                }
+                b'*' if self.op_index.is_direct_binop(b'*') => {
+                    return Ok((Token::BinaryOp("*"), 1));
+                }
+                b'/' if self.op_index.is_direct_binop(b'/') => {
+                    return Ok((Token::BinaryOp("/"), 1));
+                }
+                b'^' if self.op_index.is_direct_binop(b'^') => {
+                    return Ok((Token::BinaryOp("^"), 1));
+                }
+                b'+' | b'-' if self.op_index.is_direct_signed_binop(byte) => {
+                    let next = self.rest.as_bytes().get(1).copied();
+                    let may_be_tz = {
+                        #[cfg(feature = "date")]
+                        {
+                            matches!(self.last(), Some(Token::Date(_) | Token::ConversionOp))
+                                && next.is_some_and(|d| d.is_ascii_digit())
+                        }
+                        #[cfg(not(feature = "date"))]
+                        {
+                            false
+                        }
+                    };
+                    if next != Some(byte) && !may_be_tz {
+                        self.in_conversion_target = false;
+                        let op = if byte == b'+' { "+" } else { "-" };
+                        return Ok((Token::BinaryOp(op), 1));
+                    }
+                }
+                b'0'..=b'9' => {
+                    #[cfg(feature = "date")]
+                    if let Some(lexeme) = self.date_literal(c)? {
+                        return Ok(lexeme);
+                    }
+                    // Rare operators starting with a digit (e.g. `1-PropZTest`, `2-SampTTest`).
+                    if self.op_index.may_start_symbolic(c)
+                        && let Some(lexeme) = self.registered_operator(c)?
+                    {
+                        return Ok(lexeme);
+                    }
+                    return self.number();
+                }
+                b'.' => {
+                    if let Some(lexeme) = self.dot(c)? {
+                        return Ok(lexeme);
+                    }
+                    if self.rest.as_bytes().get(1).is_some_and(u8::is_ascii_digit) {
+                        return self.number();
+                    }
+                    if let Some(lexeme) = self.registered_operator(c)? {
+                        return Ok(lexeme);
+                    }
+                    return Err(AbacusError::UnexpectedCharacter('.'));
+                }
+                _ => {}
+            }
         }
+
         macro_rules! try_rule {
             ($rule:ident) => {
                 if let Some(lexeme) = self.$rule(c)? {
@@ -726,7 +861,9 @@ impl<'a> Lexer<'a, '_> {
                 }
             };
         }
+        #[cfg(feature = "date")]
         try_rule!(date_literal);
+        #[cfg(feature = "date")]
         try_rule!(timezone_offset);
         try_rule!(percent_change);
         try_rule!(percent_tag);
@@ -734,13 +871,7 @@ impl<'a> Lexer<'a, '_> {
         try_rule!(conversational_operator);
         try_rule!(relative_time);
         try_rule!(multi_word_unit);
-        try_rule!(dot);
         try_rule!(registered_operator);
-        if c.is_ascii_digit()
-            || (c == '.' && self.rest()[1..].starts_with(|d: char| d.is_ascii_digit()))
-        {
-            return self.number();
-        }
         if crate::evaluation::tokenizer::implicit::is_currency_symbol(c) {
             let sym = &self.rest()[..c.len_utf8()];
             return if self.unit_registry.contains(sym) {
@@ -767,6 +898,7 @@ impl<'a> Lexer<'a, '_> {
     }
 
     /// `today`, `tomorrow`, `@2026-08-07@`, `07-08-2026`, `12:00`, `1:00 PM`, `3 PM`, `16 May`, ...
+    #[cfg(feature = "date")]
     #[inline]
     fn date_literal(&mut self, c: char) -> Result<Option<Lexeme<'a>>, AbacusError> {
         let rest = self.rest();
@@ -788,6 +920,7 @@ impl<'a> Lexer<'a, '_> {
 
     /// `+02:00`, `-04:00`, `+05:30`, only directly after a date/time or as a conversion
     /// target, so `10 -1:30` stays arithmetic.
+    #[cfg(feature = "date")]
     #[inline]
     fn timezone_offset(&mut self, c: char) -> Result<Option<Lexeme<'a>>, AbacusError> {
         if !matches!(c, '+' | '-')
@@ -888,24 +1021,6 @@ impl<'a> Lexer<'a, '_> {
         }
         Ok(matches_multi_word_unit(rest, self.unit_registry)
             .map(|unit_name| (Token::Unit(unit_name), unit_name.len())))
-    }
-
-    /// `(`, `)`, `[`, `]`, `,`. Closing a group or starting the next argument ends a
-    /// conversion target.
-    #[inline]
-    fn punctuation(&mut self, c: char) -> Result<Option<Lexeme<'a>>, AbacusError> {
-        let token = match c {
-            '(' => Token::OpenParen,
-            ')' => Token::CloseParen,
-            '[' => Token::OpenBracket,
-            ']' => Token::CloseBracket,
-            ',' => Token::Comma,
-            _ => return Ok(None),
-        };
-        if matches!(c, ')' | ']' | ',') {
-            self.in_conversion_target = false;
-        }
-        Ok(Some((token, 1)))
     }
 
     /// `..` (range) and `.property` (`.slope`, `.year`).
@@ -1224,9 +1339,14 @@ mod tests {
         let options = LexOptions {
             implicit_multiplication: true,
             number_scales: cfg!(feature = "number-scales"),
+            #[cfg(feature = "date")]
             anchor_date: None,
+            #[cfg(feature = "date")]
             lazy_now: None,
+            #[cfg(feature = "date")]
             date_month_first: false,
+            #[cfg(not(feature = "date"))]
+            _marker: std::marker::PhantomData,
         };
         lex(
             Lexed::default(),

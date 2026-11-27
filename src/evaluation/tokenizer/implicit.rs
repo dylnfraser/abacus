@@ -215,45 +215,8 @@ pub(crate) fn resolve_tokens<'a>(
     let mut resolved = tokens;
 
     // Reject juxtaposed bare numbers (`1 000`, `1.2.3`, `5 m 3`) and stray trailing currency
-    // symbols (`$5 $`), which would otherwise be silently multiplied.
-    for (i, pair) in resolved.windows(2).enumerate() {
-        let at = spans[i + 1];
-        match (&pair[0], &pair[1]) {
-            (Token::Float(_) | Token::Val(_), Token::Float(n)) => {
-                return Err((
-                    AbacusError::UnexpectedToken(format!(
-                        "adjacent numbers without an operator near '{n}'"
-                    )),
-                    at,
-                ));
-            }
-            (Token::Float(_), Token::Val(v)) => {
-                return Err((
-                    AbacusError::UnexpectedToken(format!(
-                        "adjacent numbers without an operator near '{v}'"
-                    )),
-                    at,
-                ));
-            }
-            (Token::Val(v), Token::Unit(sym))
-                if v.unit.dimensions == crate::units::dimensions::Dimensions::CURRENCY
-                    && sym.chars().count() == 1
-                    && sym.chars().all(is_currency_symbol) =>
-            {
-                return Err((AbacusError::UnexpectedToken((*sym).to_string()), at));
-            }
-            _ => {}
-        }
-    }
-
-    if !implicit_multiplication {
-        return Ok(Lexed {
-            tokens: resolved,
-            spans,
-        });
-    }
-
-    // 2. Insert implicit multiplication between adjacent terms (`5(2+3)`, `2 sqrt(9)`, `2x`).
+    // symbols (`$5 $`), while also checking in the same single scan whether implicit
+    // multiplication needs any insertions at all.
     let is_left = |tok: &Token<'a>| {
         matches!(
             tok,
@@ -284,14 +247,50 @@ pub(crate) fn resolve_tokens<'a>(
         _ => false,
     };
 
-    // Also in place: count the insertions, grow the buffer once, then move tokens to their final
-    // positions from the back. While handling token `i`, slots in `i + 1..dst` hold placeholders
-    // and token `i + 1` already sits at `next_dst`. An inserted `*` gets an empty span at the
-    // start of the token it precedes.
+    let mut insertions = 0usize;
+    for (i, pair) in resolved.windows(2).enumerate() {
+        let at = spans[i + 1];
+        match (&pair[0], &pair[1]) {
+            (Token::Float(_) | Token::Val(_), Token::Float(n)) => {
+                return Err((
+                    AbacusError::UnexpectedToken(format!(
+                        "adjacent numbers without an operator near '{n}'"
+                    )),
+                    at,
+                ));
+            }
+            (Token::Float(_), Token::Val(v)) => {
+                return Err((
+                    AbacusError::UnexpectedToken(format!(
+                        "adjacent numbers without an operator near '{v}'"
+                    )),
+                    at,
+                ));
+            }
+            (Token::Val(v), Token::Unit(sym))
+                if v.unit.dimensions == crate::units::dimensions::Dimensions::CURRENCY
+                    && sym.chars().count() == 1
+                    && sym.chars().all(is_currency_symbol) =>
+            {
+                return Err((AbacusError::UnexpectedToken((*sym).to_string()), at));
+            }
+            _ => {}
+        }
+        if implicit_multiplication && is_left(&pair[0]) && is_right(&pair[1]) {
+            insertions += 1;
+        }
+    }
+
+    if insertions == 0 {
+        return Ok(Lexed {
+            tokens: resolved,
+            spans,
+        });
+    }
+
+    // 2. Insert implicit multiplication between adjacent terms (`5(2+3)`, `2 sqrt(9)`, `2x`) in
+    // place, moving tokens to their final positions from the back.
     let len = resolved.len();
-    let insertions = (1..len)
-        .filter(|&i| is_left(&resolved[i - 1]) && is_right(&resolved[i]))
-        .count();
     if insertions > 0 {
         resolved.resize_with(len + insertions, || Token::Comma);
         spans.resize(len + insertions, Span::default());

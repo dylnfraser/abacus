@@ -17,11 +17,14 @@ use crate::evaluation::tokenizer::registry::function::date::register_date_functi
 use crate::evaluation::tokenizer::registry::function::distributions::register_distributions;
 #[cfg(feature = "financial")]
 use crate::evaluation::tokenizer::registry::function::financial::register_financial;
-#[cfg(feature = "stats")]
+#[cfg(feature = "hypothesis-tests")]
 use crate::evaluation::tokenizer::registry::function::{
-    ci::register_ci, hypothesis::register_hypothesis, regression::register_regression,
-    stats::register_stats,
+    ci::register_ci, hypothesis::register_hypothesis,
 };
+#[cfg(feature = "regression")]
+use crate::evaluation::tokenizer::registry::function::regression::register_regression;
+#[cfg(feature = "stats")]
+use crate::evaluation::tokenizer::registry::function::stats::register_stats;
 
 /// Operators and functions known to the lexer and parser. Add entries with the `register_*`
 /// methods, which keep the lexer's operator index up to date.
@@ -81,6 +84,12 @@ pub struct OperatorIndex {
     ascii_starts: u128,
     /// Bit `b` is set when some *symbolic* (non-word) pattern starts with the ASCII byte `b`.
     symbolic_ascii_starts: u128,
+    /// Bit `b` is set when ASCII byte `b` (`*`, `/`, `^`) maps exclusively to its single-byte
+    /// standard binary operator (no multi-char custom operator shares that starting byte).
+    direct_binop_mask: u128,
+    /// Bit `b` is set when ASCII byte `b` (`+`, `-`) maps only to its standard binary op and
+    /// optional double-char unary op (`++`/`--`), enabling a direct fast path in the lexer.
+    direct_signed_binop_mask: u128,
 }
 
 /// Characters that continue an identifier for operator word-boundary purposes.
@@ -128,6 +137,21 @@ impl OperatorIndex {
         !c.is_ascii() || self.symbolic_ascii_starts & (1u128 << (c as u32)) != 0
     }
 
+    /// Whether ASCII byte `b` (`*`, `/`, `^`) can be emitted directly as a 1-byte `BinaryOp`.
+    #[inline(always)]
+    #[must_use]
+    pub(crate) fn is_direct_binop(&self, b: u8) -> bool {
+        b < 128 && (self.direct_binop_mask & (1u128 << u32::from(b))) != 0
+    }
+
+    /// Whether ASCII byte `b` (`+`, `-`) can be emitted directly as a 1-byte `BinaryOp` when
+    /// not doubled (`++`/`--`) and not a timezone offset.
+    #[inline(always)]
+    #[must_use]
+    pub(crate) fn is_direct_signed_binop(&self, b: u8) -> bool {
+        b < 128 && (self.direct_signed_binop_mask & (1u128 << u32::from(b))) != 0
+    }
+
     /// Kinds registered for the plain-word pattern `word`, in tie-break order.
     #[inline]
     #[must_use]
@@ -152,22 +176,44 @@ impl TokenRegistry {
         Self::default()
     }
 
+    fn shared_standard() -> &'static Self {
+        static STANDARD: std::sync::OnceLock<TokenRegistry> = std::sync::OnceLock::new();
+        STANDARD.get_or_init(|| {
+            let registry = Self::build_standard();
+            registry.operator_index();
+            registry
+        })
+    }
+
     /// The built-in operators and functions. Cheap: every standard registry shares one copy
     /// of the tables (and of the lexer's index over them) until it is changed.
     #[must_use]
     pub fn standard() -> Self {
-        static STANDARD: std::sync::OnceLock<TokenRegistry> = std::sync::OnceLock::new();
-        let shared = STANDARD.get_or_init(|| {
-            let registry = Self::build_standard();
-            registry.operator_index();
-            registry
-        });
+        let shared = Self::shared_standard();
         Self {
             binary_operators: Arc::clone(&shared.binary_operators),
             unary_operators: Arc::clone(&shared.unary_operators),
             function_operators: Arc::clone(&shared.function_operators),
             index: shared.index.clone(),
         }
+    }
+
+    /// Whether `op` is the exact unmodified standard unary operator for its alias.
+    #[inline]
+    pub(crate) fn is_standard_unary(op: &Arc<UnaryOp>) -> bool {
+        Self::shared_standard()
+            .unary_operators
+            .get(op.alias)
+            .is_some_and(|std_op| Arc::ptr_eq(std_op, op))
+    }
+
+    /// Whether `op` is the exact unmodified standard function for its name.
+    #[inline]
+    pub(crate) fn is_standard_function(op: &Arc<FunctionOp>) -> bool {
+        Self::shared_standard()
+            .function_operators
+            .get(op.name)
+            .is_some_and(|std_op| Arc::ptr_eq(std_op, op))
     }
 
     #[allow(unused_mut)]
@@ -201,10 +247,14 @@ impl TokenRegistry {
         insert_funcs(register_financial());
 
         #[cfg(feature = "stats")]
+        insert_funcs(register_stats());
+
+        #[cfg(feature = "regression")]
+        insert_funcs(register_regression());
+
+        #[cfg(feature = "hypothesis-tests")]
         {
-            insert_funcs(register_stats());
             insert_funcs(register_ci());
-            insert_funcs(register_regression());
             insert_funcs(register_hypothesis());
         }
 
@@ -367,11 +417,32 @@ impl TokenRegistry {
             });
         }
 
+        let mut direct_binop_mask = 0u128;
+        for (ch, alias) in [('*', "*"), ('/', "/"), ('^', "^")] {
+            if let Some(cands) = symbolic_by_first_char.get(&ch)
+                && cands.as_slice() == [MatchedOpKind::Binary(alias)]
+            {
+                direct_binop_mask |= 1u128 << (ch as u32);
+            }
+        }
+        let mut direct_signed_binop_mask = 0u128;
+        for (ch, alias, double) in [('+', "+", "++"), ('-', "-", "--")] {
+            if let Some(cands) = symbolic_by_first_char.get(&ch)
+                && (cands.as_slice() == [MatchedOpKind::Binary(alias)]
+                    || cands.as_slice()
+                        == [MatchedOpKind::Unary(double), MatchedOpKind::Binary(alias)])
+            {
+                direct_signed_binop_mask |= 1u128 << (ch as u32);
+            }
+        }
+
         OperatorIndex {
             symbolic_by_first_char,
             words,
             ascii_starts,
             symbolic_ascii_starts,
+            direct_binop_mask,
+            direct_signed_binop_mask,
         }
     }
 }
