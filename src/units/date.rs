@@ -1,7 +1,7 @@
 use std::fmt;
 use std::ops::{Add, Sub};
 use std::str::FromStr;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use crate::error::AbacusError;
 use crate::units::dimensions::Dimensions;
@@ -90,6 +90,23 @@ impl WeekendDays {
             Self::SundayOnly => 6,
         }
     }
+
+    /// 7-bit mask of weekend days where bit 0 = Monday .. bit 6 = Sunday.
+    #[inline]
+    const fn weekend_mask(self) -> u8 {
+        match self {
+            Self::SaturdaySunday => (1 << 5) | (1 << 6),
+            Self::FridaySaturday => (1 << 4) | (1 << 5),
+            Self::ThursdayFriday => (1 << 3) | (1 << 4),
+            Self::SundayOnly => 1 << 6,
+        }
+    }
+
+    /// 7-bit mask of business days where bit 0 = Monday .. bit 6 = Sunday.
+    #[inline]
+    const fn business_mask(self) -> u8 {
+        (!self.weekend_mask()) & 0x7F
+    }
 }
 
 /// A named timezone with a fixed offset from UTC, in minutes.
@@ -113,63 +130,63 @@ impl TimeZone {
         Self::new("UTC", 0)
     }
 
-    /// Supported fixed-offset timezone abbreviations.
+    /// Supported fixed-offset timezone abbreviations (sorted alphabetically for binary search).
     ///
     /// Abbreviations are fixed offsets: `EST` is always UTC-05:00 regardless of the time of year, so
     /// use the daylight variant (`EDT`, `CEST`, …) explicitly when needed. Ambiguous abbreviations
     /// resolve as follows: `IST` = India (+05:30), `CST` = US Central (-06:00), `BST` = British
     /// Summer Time (+01:00), `AST` = Atlantic (-04:00).
-    pub const SUPPORTED_TIMEZONES: &'static [(&'static str, i32)] = &[
-        ("UTC", 0),
-        ("GMT", 0),
-        ("Z", 0),
-        ("WET", 0),
-        ("WEST", 60),
-        ("NST", -210),
-        ("NDT", -150),
-        ("AST", -240),
+    pub const SUPPORTED_TIMEZONES: &'static [(&'static str, i16)] = &[
+        ("ACDT", 630),
+        ("ACST", 570),
         ("ADT", -180),
-        ("EST", -300),
-        ("EDT", -240),
-        ("CST", -360),
-        ("CDT", -300),
-        ("MST", -420),
-        ("MDT", -360),
-        ("PST", -480),
-        ("PDT", -420),
-        ("AKST", -540),
+        ("AEDT", 660),
+        ("AEST", 600), // +10:00
         ("AKDT", -480),
-        ("HST", -600),
-        ("BRT", -180),
+        ("AKST", -540),
         ("ART", -180),
-        ("CET", 60),
-        ("BST", 60),
-        ("WAT", 60),
-        ("CEST", 120),
-        ("EET", 120),
-        ("CAT", 120),
-        ("SAST", 120),
-        ("EEST", 180),
-        ("MSK", 180),
-        ("EAT", 180),
-        ("GST", 240),
-        ("PKT", 300),
-        ("IST", 330), // +05:30 (India)
-        ("NPT", 345),
-        ("ICT", 420),
-        ("WIB", 420),
-        ("SGT", 480),
-        ("HKT", 480),
-        ("PHT", 480),
+        ("AST", -240),
         ("AWST", 480),
+        ("BRT", -180),
+        ("BST", 60),
+        ("CAT", 120),
+        ("CDT", -300),
+        ("CEST", 120),
+        ("CET", 60),
+        ("CST", -360),
+        ("EAT", 180),
+        ("EDT", -240),
+        ("EEST", 180),
+        ("EET", 120),
+        ("EST", -300),
+        ("GMT", 0),
+        ("GST", 240),
+        ("HKT", 480),
+        ("HST", -600),
+        ("ICT", 420),
+        ("IST", 330), // +05:30 (India)
         ("JST", 540), // +09:00
         ("KST", 540),
-        ("ACST", 570),
-        ("ACDT", 630),
-        ("AEST", 600), // +10:00
-        ("AEDT", 660),
-        ("NZST", 720), // +12:00
+        ("MDT", -360),
+        ("MSK", 180),
+        ("MST", -420),
+        ("NDT", -150),
+        ("NPT", 345),
+        ("NST", -210),
         ("NZDT", 780),
+        ("NZST", 720), // +12:00
+        ("PDT", -420),
+        ("PHT", 480),
+        ("PKT", 300),
+        ("PST", -480),
+        ("SAST", 120),
+        ("SGT", 480),
+        ("UTC", 0),
+        ("WAT", 60),
+        ("WEST", 60),
+        ("WET", 0),
+        ("WIB", 420),
+        ("Z", 0),
     ];
 
     /// Largest accepted absolute UTC offset in minutes (UTC-14:00 ..= UTC+14:00).
@@ -180,25 +197,33 @@ impl TimeZone {
     pub fn parse(s: &str) -> Result<Self, AbacusError> {
         let s = s.trim();
         let invalid = || AbacusError::InvalidDate(format!("invalid timezone offset: '{s}'"));
-        let upper = s.to_ascii_uppercase();
 
-        let offset = Self::SUPPORTED_TIMEZONES
-            .iter()
-            .find(|(name, _)| *name == upper.as_str())
-            .map(|(_, off)| *off);
-
-        if let Some(off) = offset {
-            return Ok(Self::new(upper, off));
+        if !s.is_empty() && s.len() <= 8 && s.is_ascii() {
+            let mut buf = [0u8; 8];
+            for (dst, &src) in buf.iter_mut().zip(s.as_bytes()) {
+                *dst = src.to_ascii_uppercase();
+            }
+            let table: &[(&str, i16)] = Self::SUPPORTED_TIMEZONES;
+            if let Ok(upper) = std::str::from_utf8(&buf[..s.len()])
+                && let Ok(idx) = table.binary_search_by_key(&upper, |&(name, _)| name)
+            {
+                let (name, off) = Self::SUPPORTED_TIMEZONES[idx];
+                return Ok(Self::new(name, i32::from(off)));
+            }
         }
 
-        let clean = upper
-            .strip_prefix("UTC")
-            .or_else(|| upper.strip_prefix("GMT"))
-            .unwrap_or(&upper);
-        if let Some(sign_char) = clean.chars().next()
-            && (sign_char == '+' || sign_char == '-')
+        let clean = if s.len() >= 3
+            && (s.as_bytes()[..3].eq_ignore_ascii_case(b"utc")
+                || s.as_bytes()[..3].eq_ignore_ascii_case(b"gmt"))
         {
-            let sign = if sign_char == '-' { -1 } else { 1 };
+            &s[3..]
+        } else {
+            s
+        };
+        if let Some(sign_byte) = clean.as_bytes().first().copied()
+            && (sign_byte == b'+' || sign_byte == b'-')
+        {
+            let sign = if sign_byte == b'-' { -1 } else { 1 };
             let body = &clean[1..];
             let all_digits = |p: &str| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit());
             let (hours, mins) = if let Some((h, m)) = body.split_once(':') {
@@ -236,12 +261,10 @@ impl TimeZone {
     /// `UTC±H`), as accepted directly after a time literal.
     #[must_use]
     pub(crate) fn is_literal_offset(s: &str) -> bool {
-        let upper = s.to_ascii_uppercase();
-        let explicit_prefix = upper.starts_with("UTC") || upper.starts_with("GMT");
-        let body = upper
-            .strip_prefix("UTC")
-            .or_else(|| upper.strip_prefix("GMT"))
-            .unwrap_or(&upper);
+        let explicit_prefix = s.len() >= 3
+            && (s.as_bytes()[..3].eq_ignore_ascii_case(b"utc")
+                || s.as_bytes()[..3].eq_ignore_ascii_case(b"gmt"));
+        let body = if explicit_prefix { &s[3..] } else { s };
         let Some(digits) = body.strip_prefix(['+', '-']) else {
             return false;
         };
@@ -369,50 +392,31 @@ impl Time {
     /// Like [`Time::parse_time_spec`], additionally reporting whether AM/PM was given explicitly.
     #[must_use]
     pub(crate) fn parse_time_spec_ext(s: &str, has_at: bool) -> Option<(Time, usize, bool)> {
-        if s.is_empty() {
-            return None;
-        }
-
-        let mut char_indices = s.char_indices().peekable();
-        let &(start_idx, first_c) = char_indices.peek()?;
-        if !first_c.is_ascii_digit() {
-            return None;
-        }
-
-        let mut end_num1 = start_idx;
-        while let Some(&(idx, c)) = char_indices.peek() {
-            if c.is_ascii_digit() {
-                end_num1 = idx + 1;
-                char_indices.next();
-            } else {
-                break;
+        #[inline]
+        fn scan_digits(bytes: &[u8], start: usize) -> usize {
+            let mut end = start;
+            while end < bytes.len() && bytes[end].is_ascii_digit() {
+                end += 1;
             }
+            end
         }
 
-        let hour_str = &s[start_idx..end_num1];
-        let mut hour = hour_str.parse::<u32>().ok()?;
+        let bytes = s.as_bytes();
+        let end_num1 = scan_digits(bytes, 0);
+        if end_num1 == 0 {
+            return None;
+        }
 
+        let mut hour = s[..end_num1].parse::<u32>().ok()?;
         let mut minute = 0u32;
         let mut second = 0u32;
         let mut millisecond = 0u32;
         let mut current_end = end_num1;
 
-        let has_colon = char_indices.peek().is_some_and(|&(_, c)| c == ':');
-
+        let has_colon = bytes.get(current_end) == Some(&b':');
         if has_colon {
-            char_indices.next(); // consume ':'
             let start_num2 = current_end + 1;
-            let mut end_num2 = start_num2;
-
-            while let Some(&(idx, c)) = char_indices.peek() {
-                if c.is_ascii_digit() {
-                    end_num2 = idx + 1;
-                    char_indices.next();
-                } else {
-                    break;
-                }
-            }
-
+            let end_num2 = scan_digits(bytes, start_num2);
             if end_num2 == start_num2 {
                 return None;
             }
@@ -420,42 +424,17 @@ impl Time {
             minute = s[start_num2..end_num2].parse::<u32>().ok()?;
             current_end = end_num2;
 
-            if char_indices.peek().is_some_and(|&(_, c)| c == ':') {
-                char_indices.next(); // consume ':'
+            if bytes.get(current_end) == Some(&b':') {
                 let start_num3 = current_end + 1;
-                let mut end_num3 = start_num3;
-
-                while let Some(&(idx, c)) = char_indices.peek() {
-                    if c.is_ascii_digit() {
-                        end_num3 = idx + 1;
-                        char_indices.next();
-                    } else {
-                        break;
-                    }
-                }
-
+                let end_num3 = scan_digits(bytes, start_num3);
                 if end_num3 > start_num3 {
                     second = s[start_num3..end_num3].parse::<u32>().ok()?;
                     current_end = end_num3;
 
-                    if char_indices.peek().is_some_and(|&(_, c)| c == '.') {
-                        let mut dot_lookahead = char_indices.clone();
-                        dot_lookahead.next();
-                        if dot_lookahead
-                            .peek()
-                            .is_some_and(|&(_, c)| c.is_ascii_digit())
-                        {
-                            char_indices.next(); // consume '.'
-                            let start_ms = current_end + 1;
-                            let mut end_ms = start_ms;
-                            while let Some(&(idx, c)) = char_indices.peek() {
-                                if c.is_ascii_digit() {
-                                    end_ms = idx + 1;
-                                    char_indices.next();
-                                } else {
-                                    break;
-                                }
-                            }
+                    if bytes.get(current_end) == Some(&b'.') {
+                        let start_ms = current_end + 1;
+                        let end_ms = scan_digits(bytes, start_ms);
+                        if end_ms > start_ms {
                             let ms_str = &s[start_ms..end_ms];
                             millisecond = match ms_str.len() {
                                 1 => ms_str.parse::<u32>().unwrap_or(0) * 100,
@@ -473,23 +452,21 @@ impl Time {
         let after_time = &s[current_end..];
         let trimmed = after_time.trim_start();
         let ws_len = after_time.len() - trimmed.len();
-        let upper_trimmed = trimmed.to_ascii_uppercase();
+        let tbytes = trimmed.as_bytes();
 
         let mut is_am_pm = false;
         let mut is_pm = false;
 
-        if upper_trimmed.starts_with("AM") {
-            if trimmed.len() == 2 || !trimmed.as_bytes()[2].is_ascii_alphanumeric() {
+        if tbytes.len() >= 2 && (tbytes.len() == 2 || !tbytes[2].is_ascii_alphanumeric()) {
+            if tbytes[..2].eq_ignore_ascii_case(b"am") {
                 is_am_pm = true;
                 is_pm = false;
                 current_end += ws_len + 2;
+            } else if tbytes[..2].eq_ignore_ascii_case(b"pm") {
+                is_am_pm = true;
+                is_pm = true;
+                current_end += ws_len + 2;
             }
-        } else if upper_trimmed.starts_with("PM")
-            && (trimmed.len() == 2 || !trimmed.as_bytes()[2].is_ascii_alphanumeric())
-        {
-            is_am_pm = true;
-            is_pm = true;
-            current_end += ws_len + 2;
         }
 
         if is_am_pm {
@@ -506,10 +483,9 @@ impl Time {
         }
 
         // A trailing digit/colon run ("10:00:00:00", "25:61") must not be silently truncated.
-        if s[current_end..]
-            .chars()
-            .next()
-            .is_some_and(|c| c.is_ascii_digit() || c == ':')
+        if bytes
+            .get(current_end)
+            .is_some_and(|&b| b.is_ascii_digit() || b == b':')
         {
             return None;
         }
@@ -524,14 +500,7 @@ impl Time {
 
     #[must_use]
     pub fn format(&self) -> String {
-        if self.millisecond == 0 {
-            format!("{:02}:{:02}:{:02}", self.hour, self.minute, self.second)
-        } else {
-            format!(
-                "{:02}:{:02}:{:02}.{:03}",
-                self.hour, self.minute, self.second, self.millisecond
-            )
-        }
+        self.to_string()
     }
 
     #[must_use]
@@ -562,7 +531,15 @@ impl Default for Time {
 
 impl fmt::Display for Time {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}", self.format())
+        if self.millisecond == 0 {
+            write!(f, "{:02}:{:02}:{:02}", self.hour, self.minute, self.second)
+        } else {
+            write!(
+                f,
+                "{:02}:{:02}:{:02}.{:03}",
+                self.hour, self.minute, self.second, self.millisecond
+            )
+        }
     }
 }
 
@@ -570,7 +547,9 @@ impl FromStr for Time {
     type Err = AbacusError;
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        Time::parse_time_spec(s.trim(), false)
+        let trimmed = s.trim();
+        Time::parse_time_spec(trimmed, false)
+            .filter(|&(_, len)| len == trimmed.len())
             .map(|(t, _)| t)
             .ok_or_else(|| AbacusError::InvalidDate(format!("invalid time format: '{s}'")))
     }
@@ -652,12 +631,8 @@ pub fn date_to_epoch_days(year: i32, month: u32, day: u32) -> i64 {
 #[must_use]
 pub fn epoch_days_to_date(epoch_days: i64) -> (i32, u32, u32) {
     let z = epoch_days.saturating_add(719468);
-    let era = if z >= 0 {
-        z / 146097
-    } else {
-        (z.saturating_sub(146096)) / 146097
-    };
-    let doe = z - era * 146097;
+    let era = z.div_euclid(146097);
+    let doe = z.rem_euclid(146097);
     let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
     let y = yoe + era * 400;
     let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
@@ -665,6 +640,12 @@ pub fn epoch_days_to_date(epoch_days: i64) -> (i32, u32, u32) {
     let d = doy - (153 * mp + 2) / 5 + 1;
     let m = if mp < 10 { mp + 3 } else { mp - 9 };
     let year = if m <= 2 { y + 1 } else { y };
+    if year > i64::from(i32::MAX) {
+        return (i32::MAX, 12, 31);
+    }
+    if year < i64::from(i32::MIN) {
+        return (i32::MIN, 1, 1);
+    }
     (year as i32, m as u32, d as u32)
 }
 
@@ -984,6 +965,12 @@ impl Date {
 
         let whole = |count: f64, what: &str| -> Result<i64, AbacusError> {
             let rounded = count.round();
+            if !rounded.is_finite()
+                || rounded < i64::MIN as f64
+                || rounded >= -(i64::MIN as f64)
+            {
+                return Err(out_of_range());
+            }
             if (count - rounded).abs() > 1e-9 * count.abs().max(1.0) {
                 return Err(AbacusError::InvalidDate(format!(
                     "cannot shift a date by a fractional number of {what} ({count})"
@@ -994,15 +981,20 @@ impl Date {
 
         let result = if rhs.unit.is_business_day_unit() {
             let count = whole(rhs.canonical / 86_400.0, "business days")?;
-            self.add_business_days_with(sign * count, weekend)
+            let shift = sign.checked_mul(count).ok_or_else(out_of_range)?;
+            self.add_business_days_with(shift, weekend)
         } else if let Some(months_per_unit) = calendar_months_per_unit(&rhs.unit) {
             let count = whole(rhs.canonical / rhs.unit.scalar, "calendar months/years")?;
-            let months =
-                i32::try_from(sign * count * months_per_unit).map_err(|_| out_of_range())?;
+            let months = sign
+                .checked_mul(count)
+                .and_then(|v| v.checked_mul(months_per_unit))
+                .and_then(|v| i32::try_from(v).ok())
+                .ok_or_else(out_of_range)?;
             self.add_months(months)
         } else {
             let ms = (rhs.canonical * 1000.0).round() as i64;
-            self.add_milliseconds(sign * ms)
+            let shift = sign.checked_mul(ms).ok_or_else(out_of_range)?;
+            self.add_milliseconds(shift)
         };
         if !(-MAX_YEAR..=MAX_YEAR).contains(&result.year) {
             return Err(out_of_range());
@@ -1097,15 +1089,17 @@ impl Date {
 
     #[must_use]
     pub fn day_of_week(&self) -> DayOfWeek {
-        let epoch_days = self.to_epoch_days();
-        let dow = (epoch_days + 3).rem_euclid(7) + 1;
+        let dow = (self.to_epoch_days().rem_euclid(7) + 3) % 7 + 1;
         DayOfWeek::from_iso_number(dow as u32).unwrap_or(DayOfWeek::Thursday)
     }
 
     #[must_use]
     pub fn day_of_year(&self) -> u32 {
-        let start_of_year = date_to_epoch_days(self.year, 1, 1);
-        (self.to_epoch_days() - start_of_year + 1) as u32
+        const DAYS_BEFORE_MONTH: [u32; 12] =
+            [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
+        let idx = (self.month.saturating_sub(1) as usize).min(11);
+        let leap_bonus = u32::from(self.month > 2 && is_leap_year(self.year));
+        (DAYS_BEFORE_MONTH[idx] + leap_bonus).saturating_add(self.day)
     }
 
     #[must_use]
@@ -1159,7 +1153,11 @@ impl Date {
     /// Converts to UTC. Floating dates are interpreted in the system's local zone.
     #[must_use]
     pub fn to_utc(&self) -> Date {
-        self.to_timezone(&TimeZone::utc())
+        let mut d = Self::from_epoch_milliseconds(self.instant_ms());
+        d.timezone = Some(TimeZone::utc());
+        d.format = self.format;
+        d.flags = self.flags & FLAG_EXPLICIT_FORMAT;
+        d
     }
 
     /// Converts this instant to wall-clock time in `target_tz`. Floating dates are interpreted in
@@ -1208,7 +1206,16 @@ impl Date {
 
     #[must_use]
     pub fn add_days(&self, days: i64) -> Self {
-        self.add_milliseconds(days.saturating_mul(86_400_000))
+        let (year, month, day) = epoch_days_to_date(self.to_epoch_days().saturating_add(days));
+        Self {
+            year,
+            month,
+            day,
+            time: self.time,
+            timezone: self.timezone.clone(),
+            format: self.format,
+            flags: self.flags & FLAG_EXPLICIT_FORMAT,
+        }
     }
 
     #[must_use]
@@ -1222,8 +1229,14 @@ impl Date {
             .saturating_mul(12)
             .saturating_add(i64::from(self.month) - 1)
             .saturating_add(i64::from(months));
-        let new_year = total_months.div_euclid(12) as i32;
-        let new_month = (total_months.rem_euclid(12) + 1) as u32;
+        let raw_year = total_months.div_euclid(12);
+        let (new_year, new_month) = if raw_year > i64::from(i32::MAX) {
+            (i32::MAX, 12)
+        } else if raw_year < i64::from(i32::MIN) {
+            (i32::MIN, 1)
+        } else {
+            (raw_year as i32, (total_months.rem_euclid(12) + 1) as u32)
+        };
 
         let max_days = days_in_month(new_year, new_month);
         let new_day = self.day.min(max_days);
@@ -1268,36 +1281,53 @@ impl Date {
     }
 
     // Formatting methods
+    fn write_year<W: fmt::Write>(out: &mut W, year: i32) -> fmt::Result {
+        if year < 0 {
+            write!(out, "-{:04}", year.unsigned_abs())
+        } else {
+            write!(out, "{year:04}")
+        }
+    }
+
+    fn fmt_with_style<W: fmt::Write>(&self, out: &mut W, style: DateFormat) -> fmt::Result {
+        match style {
+            DateFormat::MonthDayYear => {
+                write!(out, "{} {}, ", month_name(self.month), self.day)?;
+                Self::write_year(out, self.year)?;
+            }
+            DateFormat::DDMMYYYY => {
+                write!(out, "{:02}-{:02}-", self.day, self.month)?;
+                Self::write_year(out, self.year)?;
+            }
+            DateFormat::YYYYMMDD => {
+                Self::write_year(out, self.year)?;
+                write!(out, "-{:02}-{:02}", self.month, self.day)?;
+            }
+            DateFormat::MMDDYYYY => {
+                write!(out, "{:02}-{:02}-", self.month, self.day)?;
+                Self::write_year(out, self.year)?;
+            }
+        }
+
+        if self.time.hour != 0
+            || self.time.minute != 0
+            || self.time.second != 0
+            || self.time.millisecond != 0
+        {
+            write!(out, " {}", self.time)?;
+        }
+
+        if let Some(ref tz) = self.timezone {
+            write!(out, " {}", tz.name)?;
+        }
+        Ok(())
+    }
+
     #[must_use]
     pub fn format_with_style(&self, style: DateFormat) -> String {
-        let tz_suffix = if let Some(ref tz) = self.timezone {
-            format!(" {}", tz.name)
-        } else {
-            String::new()
-        };
-        let year = if self.year < 0 {
-            format!("-{:04}", self.year.unsigned_abs())
-        } else {
-            format!("{:04}", self.year)
-        };
-        let date_part = match style {
-            DateFormat::MonthDayYear => {
-                format!("{} {}, {year}", month_name(self.month), self.day)
-            }
-            DateFormat::DDMMYYYY => format!("{:02}-{:02}-{year}", self.day, self.month),
-            DateFormat::YYYYMMDD => format!("{year}-{:02}-{:02}", self.month, self.day),
-            DateFormat::MMDDYYYY => format!("{:02}-{:02}-{year}", self.month, self.day),
-        };
-
-        if self.time.hour == 0
-            && self.time.minute == 0
-            && self.time.second == 0
-            && self.time.millisecond == 0
-        {
-            format!("{date_part}{tz_suffix}")
-        } else {
-            format!("{date_part} {}{tz_suffix}", self.time.format())
-        }
+        let mut out = String::with_capacity(32);
+        let _ = self.fmt_with_style(&mut out, style);
+        out
     }
 
     #[must_use]
@@ -1334,36 +1364,46 @@ impl Date {
         if n == 0 {
             return self.clone();
         }
-        let step = if n > 0 { 1 } else { -1 };
-        let mut cur = self.clone();
-        let mut remaining = n.abs();
+        let epoch_days = self.to_epoch_days();
+        let dow = ((epoch_days.rem_euclid(7) + 3) % 7) as u32;
+        let bmask = u16::from(weekend.business_mask());
+        let doubled = bmask | (bmask << 7);
+        let bdays_per_week = weekend.business_days_per_week() as u64;
 
-        // Starting on a weekend, first move to a business day in the direction of travel.
-        while !cur.is_business_day_with(weekend) {
-            cur = cur.add_days(step);
-            if cur.is_business_day_with(weekend) {
-                remaining -= 1;
-                break;
-            }
+        let n_abs = n.unsigned_abs();
+        let full_weeks = (n_abs - 1) / bdays_per_week;
+        let rem = ((n_abs - 1) % bdays_per_week) + 1;
+
+        // 7-bit mask of the next 7 calendar days in the direction of travel (bit k = day ±(k+1)).
+        let dir7 = if n > 0 {
+            ((doubled >> (dow + 1)) & 0x7F) as u8
+        } else {
+            let w = ((doubled >> dow) & 0x7F) as u8;
+            w.reverse_bits() >> 1
+        };
+
+        let mut m = dir7;
+        for _ in 1..rem {
+            m &= m.wrapping_sub(1);
         }
+        let rem_days = u64::from(m.trailing_zeros()) + 1;
+        let total_days = full_weeks.saturating_mul(7).saturating_add(rem_days);
 
-        let bdays_per_week = weekend.business_days_per_week();
-        if bdays_per_week > 0 {
-            let weeks = remaining / bdays_per_week;
-            remaining %= bdays_per_week;
-
-            if weeks > 0 {
-                cur = cur.add_days(weeks * 7 * step);
-            }
+        let new_epoch_days = if n > 0 {
+            epoch_days.saturating_add_unsigned(total_days)
+        } else {
+            epoch_days.saturating_sub_unsigned(total_days)
+        };
+        let (year, month, day) = epoch_days_to_date(new_epoch_days);
+        Self {
+            year,
+            month,
+            day,
+            time: self.time,
+            timezone: self.timezone.clone(),
+            format: self.format,
+            flags: self.flags & FLAG_EXPLICIT_FORMAT,
         }
-
-        for _ in 0..remaining {
-            cur = cur.add_days(step);
-            while !cur.is_business_day_with(weekend) {
-                cur = cur.add_days(step);
-            }
-        }
-        cur
     }
 
     #[must_use]
@@ -1371,10 +1411,11 @@ impl Date {
         self.add_business_days_with(n, WeekendDays::SaturdaySunday)
     }
 
-    /// Counts business days in the half-open range `(self, other]`: the start date is excluded and
-    /// the end date included, mirroring business-day addition (`start + n business days` lands on
-    /// the date where this count reaches `n`). For Mon → Fri of the same week this is 4 (Excel's
-    /// `NETWORKDAYS`, which counts both ends, gives 5). Reversed arguments give a negative count.
+    /// Counts business days in the half-open range `(self, other]` when `self < other`, or
+    /// negated `[other, self)` when `self > other`: the start date is always excluded and the end
+    /// date included, mirroring business-day addition (`start + n business days` lands on the date
+    /// where this count reaches `n`). For Mon → Fri of the same week this is 4 (Excel's
+    /// `NETWORKDAYS`, which counts both ends, gives 5).
     #[must_use]
     pub fn business_days_between_with(&self, other: &Self, weekend: WeekendDays) -> i64 {
         let self_days = self.to_epoch_days();
@@ -1384,29 +1425,33 @@ impl Date {
             return 0;
         }
 
-        let (start, end, sign) = if self_days < other_days {
-            (self_days, other_days, 1i64)
+        let (first_included, diff, positive) = if self_days < other_days {
+            (self_days + 1, other_days.abs_diff(self_days), true)
         } else {
-            (other_days, self_days, -1i64)
+            (other_days, self_days.abs_diff(other_days), false)
         };
 
-        let diff = end - start;
         let weeks = diff / 7;
-        let rem = diff % 7;
+        let rem = (diff % 7) as u32;
+        let start_dow = ((first_included.rem_euclid(7) + 3) % 7) as u32;
 
-        let bdays_per_week = weekend.business_days_per_week();
-        let mut count = weeks * bdays_per_week;
-        for i in 1..=rem {
-            let day = start + weeks * 7 + i;
-            let dow_num = (day + 3).rem_euclid(7) + 1;
-            if let Some(dow) = DayOfWeek::from_iso_number(dow_num as u32)
-                && weekend.is_business_day(dow)
-            {
-                count += 1;
-            }
+        let bmask = u16::from(weekend.business_mask());
+        let doubled = bmask | (bmask << 7);
+        let rem_mask = (doubled >> start_dow) & ((1u16 << rem) - 1);
+        let rem_bdays = u64::from(rem_mask.count_ones());
+
+        let bdays_per_week = weekend.business_days_per_week() as u64;
+        let total = weeks
+            .saturating_mul(bdays_per_week)
+            .saturating_add(rem_bdays);
+
+        if positive {
+            i64::try_from(total).unwrap_or(i64::MAX)
+        } else if total >= (i64::MAX as u64) + 1 {
+            i64::MIN
+        } else {
+            -(total as i64)
         }
-
-        count * sign
     }
 
     #[must_use]
@@ -1439,7 +1484,7 @@ impl Default for Date {
 
 impl fmt::Display for Date {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}", self.format())
+        self.fmt_with_style(f, self.format)
     }
 }
 
@@ -1448,39 +1493,61 @@ impl FromStr for Date {
     type Err = AbacusError;
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
+        // Leap-year sentinel outside 4-digit years (0000..=9999) so textual dates with an
+        // explicit year avoid querying `Date::today()`, while year-less dates (`"May 16"`,
+        // `"Feb 29"`) still resolve against today's year.
+        const SENTINEL_YEAR: i32 = -400_000;
+
         let s = s.trim();
         if s.is_empty() {
             return Err(AbacusError::InvalidDate("empty string".to_string()));
         }
 
-        // Accept the ISO `T` separator ("2026-08-07T10:00:00Z").
-        let normalized = if !s.contains(' ') && s.contains('T') {
-            s.replace('T', " ")
-        } else {
-            s.to_string()
-        };
-
         let (year, month, day, consumed) =
-            if let Some(res) = Date::parse_ymd_components_with(&normalized, false)? {
+            if let Some(res) = Date::parse_ymd_components_with(s, false)? {
                 res
-            } else if let Some((date, consumed)) =
-                crate::evaluation::tokenizer::date_literal::try_parse_textual_date(
-                    &normalized,
-                    &Date::today(),
-                )?
-            {
-                (date.year, date.month, date.day, consumed)
             } else {
-                return Err(AbacusError::InvalidDate(format!(
-                    "invalid date format: '{s}'"
-                )));
+                let sentinel = Date::new(SENTINEL_YEAR, 1, 1);
+                match crate::evaluation::tokenizer::date_literal::try_parse_textual_date(
+                    s, &sentinel,
+                ) {
+                    Ok(Some((date, consumed))) => {
+                        let year = if date.year == SENTINEL_YEAR {
+                            Date::today().year
+                        } else {
+                            date.year
+                        };
+                        (year, date.month, date.day, consumed)
+                    }
+                    Ok(None) => {
+                        return Err(AbacusError::InvalidDate(format!(
+                            "invalid date format: '{s}'"
+                        )));
+                    }
+                    Err(AbacusError::InvalidDate(msg)) if msg.contains("-400000") => {
+                        crate::evaluation::tokenizer::date_literal::try_parse_textual_date(
+                            s,
+                            &Date::today(),
+                        )?;
+                        return Err(AbacusError::InvalidDate(format!(
+                            "invalid date format: '{s}'"
+                        )));
+                    }
+                    Err(err) => return Err(err),
+                }
             };
 
         let mut time = Time::new(0, 0, 0, 0);
         let mut timezone = None;
 
-        // Everything after the date must be an optional time followed by an optional timezone.
-        let rem = normalized[consumed..].trim_start();
+        // Everything after the date must be an optional time (separated by whitespace or a
+        // single ISO `T`/`t` before a time digit) followed by an optional timezone.
+        let after_date = &s[consumed..];
+        let rem = if matches!(after_date.as_bytes(), [b'T' | b't', b, ..] if b.is_ascii_digit()) {
+            &after_date[1..]
+        } else {
+            after_date.trim_start()
+        };
         let tz_part = if let Some((parsed_time, time_len)) = Time::parse_time_spec(rem, false) {
             time = parsed_time;
             rem[time_len..].trim()
@@ -1525,28 +1592,42 @@ pub(crate) fn calendar_months_per_unit(unit: &Unit) -> Option<i64> {
     }
 }
 
+fn cached_duration_unit(
+    slot: &'static OnceLock<Arc<Unit>>,
+    symbol: &'static str,
+    scalar: f64,
+) -> Arc<Unit> {
+    Arc::clone(slot.get_or_init(|| {
+        Arc::new(Unit {
+            scalar,
+            offset: 0.0,
+            dimensions: Dimensions::TIME,
+            display: crate::units::unit::UnitExpr::single(symbol),
+        })
+    }))
+}
+
 /// The duration from `from` to `to`: whole non-zero days are expressed in `d`, otherwise the
 /// largest of `h`, `min` or `s` that keeps the magnitude at least 1.
 pub(crate) fn duration_between(from: &Date, to: &Date) -> Value {
+    static DAY_UNIT: OnceLock<Arc<Unit>> = OnceLock::new();
+    static HOUR_UNIT: OnceLock<Arc<Unit>> = OnceLock::new();
+    static MIN_UNIT: OnceLock<Arc<Unit>> = OnceLock::new();
+    static SEC_UNIT: OnceLock<Arc<Unit>> = OnceLock::new();
+
     let diff_ms = from.milliseconds_between(to);
     let seconds = diff_ms as f64 / 1000.0;
     let abs_ms = diff_ms.unsigned_abs();
-    let (symbol, scalar) = if abs_ms != 0 && abs_ms.is_multiple_of(86_400_000) {
-        ("d", 86_400.0)
+    let unit = if abs_ms != 0 && abs_ms.is_multiple_of(86_400_000) {
+        cached_duration_unit(&DAY_UNIT, "d", 86_400.0)
     } else if abs_ms >= 3_600_000 {
-        ("h", 3_600.0)
+        cached_duration_unit(&HOUR_UNIT, "h", 3_600.0)
     } else if abs_ms >= 60_000 {
-        ("min", 60.0)
+        cached_duration_unit(&MIN_UNIT, "min", 60.0)
     } else {
-        ("s", 1.0)
+        cached_duration_unit(&SEC_UNIT, "s", 1.0)
     };
-    let unit = Unit {
-        scalar,
-        offset: 0.0,
-        dimensions: Dimensions::TIME,
-        display: crate::units::unit::UnitExpr::single(symbol),
-    };
-    Value::new(seconds / scalar, Arc::new(unit))
+    Value::from_canonical(seconds, unit)
 }
 
 // Operators for Date arithmetic
@@ -1594,5 +1675,99 @@ impl Sub<Value> for Date {
     type Output = Result<Date, AbacusError>;
     fn sub(self, rhs: Value) -> Self::Output {
         &self - &rhs
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn supported_timezones_are_sorted_and_parseable() {
+        assert!(
+            TimeZone::SUPPORTED_TIMEZONES
+                .windows(2)
+                .all(|w| w[0].0 < w[1].0)
+        );
+        for &(name, off) in TimeZone::SUPPORTED_TIMEZONES {
+            let parsed = TimeZone::parse(&name.to_ascii_lowercase()).unwrap();
+            assert_eq!(parsed.name, name);
+            assert_eq!(parsed.offset_minutes, i32::from(off));
+        }
+    }
+
+    #[test]
+    fn time_from_str_rejects_trailing_garbage() {
+        assert!(Time::from_str("10:00 garbage").is_err());
+        assert!(Time::from_str("3pm foo").is_err());
+        assert_eq!(Time::from_str(" 10:30:45 ").unwrap(), Time::from_hms(10, 30, 45));
+    }
+
+    #[test]
+    fn date_from_str_handles_iso_t_and_timezones() {
+        let d_utc = Date::from_str("2026-08-07T10:00:00UTC").unwrap();
+        assert_eq!(d_utc.time, Time::from_hms(10, 0, 0));
+        assert_eq!(d_utc.timezone.as_ref().unwrap().name, "UTC");
+
+        let d_est = Date::from_str("2026-08-07T10:00:00EST").unwrap();
+        assert_eq!(d_est.time, Time::from_hms(10, 0, 0));
+        assert_eq!(d_est.timezone.as_ref().unwrap().name, "EST");
+
+        let d_lower_t = Date::from_str("2026-08-07t10:00:00Z").unwrap();
+        assert_eq!(d_lower_t.time, Time::from_hms(10, 0, 0));
+        assert_eq!(d_lower_t.timezone.as_ref().unwrap().name, "Z");
+
+        let d_text = Date::from_str("May 16, 2010").unwrap();
+        assert_eq!((d_text.year, d_text.month, d_text.day), (2010, 5, 16));
+    }
+
+    #[test]
+    fn business_days_consistency_and_extremes() {
+        let weekends = [
+            WeekendDays::SaturdaySunday,
+            WeekendDays::FridaySaturday,
+            WeekendDays::ThursdayFriday,
+            WeekendDays::SundayOnly,
+        ];
+        // 2026-08-03 is Monday through 2026-08-09 Sunday.
+        for day in 3..=9 {
+            let start = Date::new(2026, 8, day);
+            for weekend in weekends {
+                for n in -15..=15 {
+                    let target = start.add_business_days_with(n, weekend);
+                    assert_eq!(
+                        start.business_days_between_with(&target, weekend),
+                        n,
+                        "start={start}, n={n}, weekend={weekend:?}, target={target}"
+                    );
+                }
+            }
+        }
+        // Extreme shifts saturate without panicking.
+        let d = Date::new(2026, 8, 7);
+        assert_eq!(d.add_business_days(i64::MIN).year, i32::MIN);
+        assert_eq!(d.add_business_days(i64::MAX).year, i32::MAX);
+    }
+
+    #[test]
+    fn date_arithmetic_clamps_without_wrapping_or_panicking() {
+        assert_eq!(epoch_days_to_date(i64::MAX), (i32::MAX, 12, 31));
+        assert_eq!(epoch_days_to_date(i64::MIN), (i32::MIN, 1, 1));
+        assert_eq!(Date::new(i32::MAX, 12, 15).add_months(12).year, i32::MAX);
+        assert_eq!(Date::new(i32::MIN, 1, 15).add_months(-12).year, i32::MIN);
+
+        let sec = Value::from_canonical(
+            10.0,
+            Arc::new(Unit {
+                scalar: 1.0,
+                offset: 0.0,
+                dimensions: Dimensions::TIME,
+                display: crate::units::unit::UnitExpr::single("s"),
+            }),
+        );
+        assert!(matches!(
+            Date::new(2026, 1, 1).apply_time_value(&sec, i64::MAX),
+            Err(AbacusError::InvalidDate(_))
+        ));
     }
 }

@@ -83,7 +83,7 @@ pub fn end_of_quarter(ref_date: &Date) -> Date {
 pub fn end_of_next_quarter(ref_date: &Date) -> Date {
     let q = quarter_of(ref_date);
     if q == 4 {
-        quarter_end_date(1, ref_date.year + 1)
+        quarter_end_date(1, ref_date.year.saturating_add(1))
     } else {
         quarter_end_date(q + 1, ref_date.year)
     }
@@ -94,7 +94,7 @@ pub fn end_of_next_quarter(ref_date: &Date) -> Date {
 pub fn start_of_next_quarter(ref_date: &Date) -> Date {
     let q = quarter_of(ref_date);
     if q == 4 {
-        quarter_start_date(1, ref_date.year + 1)
+        quarter_start_date(1, ref_date.year.saturating_add(1))
     } else {
         quarter_start_date(q + 1, ref_date.year)
     }
@@ -120,9 +120,9 @@ pub fn start_of_month(ref_date: &Date) -> Date {
 #[must_use]
 pub fn end_of_next_month(ref_date: &Date) -> Date {
     let (year, month) = if ref_date.month == 12 {
-        (ref_date.year + 1, 1)
+        (ref_date.year.saturating_add(1), 1)
     } else {
-        (ref_date.year, ref_date.month + 1)
+        (ref_date.year, ref_date.month.saturating_add(1))
     };
     Date::new(year, month, days_in_month(year, month))
 }
@@ -142,7 +142,7 @@ pub fn start_of_year(ref_date: &Date) -> Date {
 /// January 1 of the year after `ref_date`'s.
 #[must_use]
 pub fn start_of_next_year(ref_date: &Date) -> Date {
-    Date::new(ref_date.year + 1, 1, 1)
+    Date::new(ref_date.year.saturating_add(1), 1, 1)
 }
 
 // Named holidays and annual events
@@ -240,19 +240,50 @@ pub fn veterans_day(year: i32) -> Date {
 /// Easter Sunday, by the anonymous Gregorian computus.
 #[must_use]
 pub fn easter(year: i32) -> Date {
-    let a = year % 19;
-    let b = year / 100;
-    let c = year % 100;
-    let d = b / 4;
-    let e = b % 4;
-    let f = (b + 8) / 25;
-    let g = (b - f + 1) / 3;
-    let h = (19 * a + b - d - g + 15) % 30;
-    let i = c / 4;
-    let k = c % 4;
-    let l = (32 + 2 * e + 2 * i - h - k) % 7;
-    let m = (a + 11 * h + 22 * l) / 451;
-    let month = (h + l - 7 * m + 114) / 31;
-    let day = ((h + l - 7 * m + 114) % 31) + 1;
+    let y = i64::from(year);
+    let a = y.rem_euclid(19);
+    let b = y.div_euclid(100);
+    let c = y.rem_euclid(100);
+    let d = b.div_euclid(4);
+    let e = b.rem_euclid(4);
+    let f = (b + 8).div_euclid(25);
+    let g = (b - f + 1).div_euclid(3);
+    let h = (19 * a + b - d - g + 15).rem_euclid(30);
+    let i = c.div_euclid(4);
+    let k = c.rem_euclid(4);
+    let l = (32 + 2 * e + 2 * i - h - k).rem_euclid(7);
+    let m = (a + 11 * h + 22 * l).div_euclid(451);
+    let n = h + l - 7 * m + 114;
+    let month = n.div_euclid(31);
+    let day = n.rem_euclid(31) + 1;
     Date::new(year, month as u32, day as u32)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn easter_handles_negative_and_positive_years() {
+        assert_eq!(easter(1583), Date::new(1583, 4, 10));
+        assert_eq!(easter(2026), Date::new(2026, 4, 5));
+        for y in [i32::MIN, -400, -100, -44, -1, 0, 1583, 2026, i32::MAX] {
+            let d = easter(y);
+            assert!(d.is_valid(), "invalid easter for year {y}: {d}");
+            assert_eq!(
+                d.day_of_week(),
+                DayOfWeek::Sunday,
+                "easter not Sunday for year {y}: {d}"
+            );
+        }
+    }
+
+    #[test]
+    fn event_helpers_saturate_at_max_year() {
+        let dec = Date::new(i32::MAX, 12, 31);
+        assert_eq!(end_of_next_quarter(&dec).year, i32::MAX);
+        assert_eq!(start_of_next_quarter(&dec).year, i32::MAX);
+        assert_eq!(end_of_next_month(&dec).year, i32::MAX);
+        assert_eq!(start_of_next_year(&dec).year, i32::MAX);
+    }
 }
