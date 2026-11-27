@@ -20,6 +20,26 @@ pub fn pop_title() {
     emit("\x1b[23;0t");
 }
 
+/// RAII guard that pushes a window title on construction and always restores it on drop.
+pub struct TitleGuard(bool);
+
+impl TitleGuard {
+    pub fn push_if(interactive: bool, title: &str) -> Self {
+        if interactive {
+            push_title(title);
+        }
+        Self(interactive)
+    }
+}
+
+impl Drop for TitleGuard {
+    fn drop(&mut self) {
+        if self.0 {
+            pop_title();
+        }
+    }
+}
+
 // Shell-integration marks (OSC 133), which let terminals such as iTerm2, WezTerm, Ghostty and
 // kitty jump between prompts and select a result.
 
@@ -35,7 +55,11 @@ pub fn mark_output() {
 
 /// The output is complete; `ok` is false after an error.
 pub fn mark_done(ok: bool) {
-    emit(&format!("\x1b]133;D;{}\x07", u8::from(!ok)));
+    emit(if ok {
+        "\x1b]133;D;0\x07"
+    } else {
+        "\x1b]133;D;1\x07"
+    });
 }
 
 /// Puts `text` on the clipboard: with `pbcopy` on a local Mac, otherwise by asking the
@@ -53,7 +77,10 @@ pub fn copy(text: &str) -> Result<(), String> {
                 .write_all(text.as_bytes())
                 .map_err(|e| format!("could not write to pbcopy: {e}"))?;
         }
-        child.wait().map_err(|e| format!("pbcopy failed: {e}"))?;
+        let status = child.wait().map_err(|e| format!("pbcopy failed: {e}"))?;
+        if !status.success() {
+            return Err(format!("pbcopy exited with {status}"));
+        }
         return Ok(());
     }
     emit(&format!("\x1b]52;c;{}\x07", base64(text.as_bytes())));
@@ -79,13 +106,30 @@ fn base64(bytes: &[u8]) -> String {
     out
 }
 
+/// Interprets the background colour index from `COLORFGBG` (both 16-colour and 256-colour).
+fn ansi_bg_is_light(bg: u8) -> bool {
+    match bg {
+        // Standard 16-colour palette: 7 (light gray) and 9..=15 (bright colours) are light.
+        0..=15 => bg == 7 || bg >= 9,
+        // 6x6x6 RGB colour cube (indices 16..=231): compute perceptual luminance.
+        16..=231 => {
+            let idx = bg - 16;
+            let r = f64::from(idx / 36) / 5.0;
+            let g = f64::from((idx / 6) % 6) / 5.0;
+            let b = f64::from(idx % 6) / 5.0;
+            0.2126 * r + 0.7152 * g + 0.0722 * b > 0.5
+        }
+        // 24-step grayscale ramp (232 = dark charcoal .. 255 = near white).
+        232..=255 => bg >= 244,
+    }
+}
+
 /// Whether the terminal background is light: from `COLORFGBG` if the terminal sets it,
 /// otherwise by asking the terminal (OSC 11). `None` if it cannot be told.
 pub fn background_is_light() -> Option<bool> {
     if let Ok(value) = std::env::var("COLORFGBG") {
-        // `fg;bg` (or `fg;default;bg`) as ANSI colour numbers: 7 and 9–15 are light.
         let bg: u8 = value.rsplit(';').next()?.parse().ok()?;
-        return Some(bg == 7 || bg >= 9);
+        return Some(ansi_bg_is_light(bg));
     }
     let (r, g, b) = query_background()?;
     Some(0.2126 * r + 0.7152 * g + 0.0722 * b > 0.5)
@@ -189,5 +233,17 @@ mod tests {
         assert!((r - 30.0 / 255.0).abs() < 1e-9);
         assert_eq!(parse_background("\x1b[?62c"), None);
         assert!(!answered_attributes(b"\x1b]11;rgb:0/0/0\x07"));
+    }
+
+    #[test]
+    fn ansi_256_colour_backgrounds_are_classified_correctly() {
+        assert!(!ansi_bg_is_light(0));
+        assert!(ansi_bg_is_light(7));
+        assert!(ansi_bg_is_light(15));
+        assert!(!ansi_bg_is_light(16)); // black in 6x6x6 cube
+        assert!(ansi_bg_is_light(231)); // white in 6x6x6 cube
+        assert!(!ansi_bg_is_light(232)); // dark gray
+        assert!(!ansi_bg_is_light(236)); // dark gray
+        assert!(ansi_bg_is_light(255)); // near white
     }
 }

@@ -1,8 +1,10 @@
 //! Tab completion: names the engine knows, each with what it is; option names and values after
-//! `:set`; and after `to` or `in`, only the units the left-hand side converts to.
+//! `:set`; variable names after `:unset`; and after `to` or `in`, only the units the left-hand
+//! side converts to.
 
 use abacus::{Abacus, Dimensions, EvalResult, Token};
 
+use crate::assigned_name;
 use crate::theme::{Style, paint};
 use crate::{COMMANDS, OPTIONS, quietly};
 
@@ -37,14 +39,22 @@ impl Candidate {
 
 /// Candidates for the word before byte `pos`, and where that word starts.
 pub fn completions(calc: &Abacus, line: &str, pos: usize) -> (usize, Vec<Candidate>) {
-    let before = &line[..pos];
-    if let Some(rest) = before.trim_start().strip_prefix(":set ") {
+    let before = line.get(..pos).unwrap_or(line);
+    let trimmed = before.trim_start();
+    if let Some(rest) = trimmed.strip_prefix(":set ") {
         return set_completions(rest, pos);
+    }
+    if let Some(rest) = trimmed.strip_prefix(":unset ") {
+        return unset_completions(calc, rest, pos);
     }
     let start = before
         .char_indices()
         .rev()
-        .take_while(|&(_, c)| c.is_alphanumeric() || c == '_' || c == ':')
+        .take_while(|&(i, c)| {
+            c.is_alphanumeric()
+                || c == '_'
+                || (c == ':' && before[..i].trim().is_empty())
+        })
         .last()
         .map_or(pos, |(i, _)| i);
     let prefix = &before[start..];
@@ -100,9 +110,16 @@ pub fn completions(calc: &Abacus, line: &str, pos: usize) -> (usize, Vec<Candida
     names.dedup_by(|a, b| a.name == b.name);
     // Units only once two characters are typed, as there are hundreds.
     if prefix.chars().count() >= 2 {
-        let units = units(calc, prefix, None);
-        let known: Vec<String> = names.iter().map(|c| c.name.clone()).collect();
-        names.extend(units.into_iter().filter(|u| !known.contains(&u.name)));
+        let existing_len = names.len();
+        let found_units = units(calc, prefix, None);
+        for u in found_units {
+            if names[..existing_len]
+                .binary_search_by(|c| c.name.as_str().cmp(u.name.as_str()))
+                .is_err()
+            {
+                names.push(u);
+            }
+        }
     }
     names.truncate(100);
     (start, names)
@@ -141,6 +158,32 @@ fn set_completions(rest: &str, pos: usize) -> (usize, Vec<Candidate>) {
     (start, candidates)
 }
 
+/// `:unset` completes defined variable names.
+fn unset_completions(calc: &Abacus, rest: &str, pos: usize) -> (usize, Vec<Candidate>) {
+    let starting_word = rest.is_empty() || rest.ends_with(char::is_whitespace);
+    let prefix = if starting_word {
+        ""
+    } else {
+        rest.split_whitespace().last().unwrap_or("")
+    };
+    let start = pos - prefix.len();
+    let mut vars: Vec<Candidate> = calc
+        .variables()
+        .iter()
+        .filter(|(name, _)| name.starts_with(prefix))
+        .map(|(name, value)| {
+            let mut value = calc.format_result(value);
+            if value.chars().count() > 24 {
+                value = value.chars().take(23).collect::<String>() + "…";
+            }
+            Candidate::new(name, Kind::Variable, format!("variable · {value}"))
+        })
+        .collect();
+    vars.sort_by(|a, b| a.name.cmp(&b.name));
+    vars.truncate(100);
+    (start, vars)
+}
+
 /// `1 arg`, `2–3 args`, `1+ args`.
 fn arity(min: usize, max: usize) -> String {
     let count = if max == min {
@@ -158,10 +201,10 @@ fn arity(min: usize, max: usize) -> String {
 fn units(calc: &Abacus, prefix: &str, dimensions: Option<Dimensions>) -> Vec<Candidate> {
     let registry = calc.units();
     let mut found: Vec<(&str, Dimensions)> = registry
-        .symbols()
-        .filter(|s| s.starts_with(prefix))
-        .filter_map(|s| Some((s, registry.get(s)?.dimensions)))
-        .filter(|(_, d)| dimensions.is_none_or(|want| *d == want))
+        .entries()
+        .filter(|(s, _)| s.starts_with(prefix))
+        .filter(|(_, u)| dimensions.is_none_or(|want| u.dimensions == want))
+        .map(|(s, u)| (s, u.dimensions))
         .collect();
     found.sort_unstable_by_key(|(s, _)| (s.len(), *s));
     found.dedup_by_key(|(s, _)| *s);
@@ -175,11 +218,20 @@ fn units(calc: &Abacus, prefix: &str, dimensions: Option<Dimensions>) -> Vec<Can
         .collect()
 }
 
-/// When `head` ends in a conversion (`5 km to `, `3 h in `), the dimensions of what is being
-/// converted.
+/// When `head` ends in a conversion (`5 km to `, `3 h in `, `x = [1 km, 2 km] to `), the
+/// dimensions of what is being converted.
 fn conversion_target(calc: &Abacus, head: &str) -> Option<Dimensions> {
+    // Quick check before lexing: only proceed if the last word is a conversion keyword.
+    let last_word = head.split_whitespace().next_back()?;
+    if !matches!(last_word, "to" | "in" | "as" | "into") {
+        return None;
+    }
     let head = head.replace('\n', " ");
-    let tokens = calc.tokenize_spanned(&head).ok()?;
+    let expr = match assigned_name(&head) {
+        Some(_) => head.split_once('=')?.1.trim(),
+        None => head.as_str(),
+    };
+    let tokens = calc.tokenize_spanned(expr).ok()?;
     let (token, span) = tokens.last()?;
     // A trailing `in` with nothing after it reads as inches until the target is typed.
     let converts = matches!(token, Token::ConversionOp)
@@ -187,10 +239,13 @@ fn conversion_target(calc: &Abacus, head: &str) -> Option<Dimensions> {
     if !converts {
         return None;
     }
-    let left = &head[..span.start];
+    let left = &expr[..span.start];
     match quietly(|| calc.eval_unformatted(left).ok())?? {
         EvalResult::Scalar(value) if !value.unit.dimensions.is_dimensionless() => {
             Some(value.unit.dimensions)
+        }
+        EvalResult::Interval(interval) if !interval.lo.unit.dimensions.is_dimensionless() => {
+            Some(interval.lo.unit.dimensions)
         }
         _ => None,
     }
@@ -325,13 +380,21 @@ mod tests {
         assert_eq!(kg.detail, "unit · mass");
         let (start, found) = completions(&calc, ":se", 3);
         assert_eq!((start, names(&found)), (0, vec![":set"]));
+        let (start, found) = completions(&calc, ":unset sp", 9);
+        assert_eq!((start, names(&found)), (7, vec!["speed"]));
         assert!(completions(&calc, "1 + ", 4).1.is_empty());
     }
 
     #[test]
     fn conversions_offer_units_that_fit() {
         let calc = Abacus::standard();
-        for line in ["5 km to ", "5 km in ", "5 km as m"] {
+        for line in [
+            "5 km to ",
+            "5 km in ",
+            "5 km as m",
+            "x = 5 km to ",
+            "[1 km, 2 km] to ",
+        ] {
             let (_, found) = completions(&calc, line, line.len());
             assert!(!found.is_empty(), "{line}");
             assert!(
@@ -380,7 +443,7 @@ mod tests {
             (lines, shared),
             (vec!["kg".to_string(), "g".to_string()], Some(Style::Unit))
         );
-        assert!(paint_display("kg", shared).starts_with(&Style::Unit.ansi()));
+        assert!(paint_display("kg", shared).starts_with(Style::Unit.ansi()));
     }
 
     #[test]

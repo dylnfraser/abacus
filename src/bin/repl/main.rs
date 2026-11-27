@@ -14,12 +14,12 @@ mod terminal;
 mod theme;
 
 use std::borrow::Cow;
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::fmt::Write as _;
 use std::io::{IsTerminal, Write};
 use std::path::PathBuf;
 
-use abacus::{Abacus, AbacusError, AngleMode, Diagnostic, EvalResult, Token};
+use abacus::{Abacus, AbacusError, AngleMode, Diagnostic, EvalResult, Notation, Span, Token};
 use rustyline::completion::{Completer, Pair};
 use rustyline::error::ReadlineError;
 use rustyline::highlight::{CmdKind, Highlighter};
@@ -30,11 +30,15 @@ use rustyline::{ColorMode, CompletionType, Config, Context, Editor, Helper};
 use highlight::{group_digits, highlight, paint_result};
 use theme::{Style, Theme, paint};
 
-/// Like `println!`, but exits quietly when stdout is closed instead of panicking.
+/// Like `println!`, but exits quietly on a broken pipe while surfacing real I/O errors.
 macro_rules! out {
     ($($arg:tt)*) => {{
-        if writeln!(std::io::stdout(), $($arg)*).is_err() {
-            std::process::exit(0);
+        if let Err(err) = writeln!(std::io::stdout(), $($arg)*) {
+            if err.kind() == std::io::ErrorKind::BrokenPipe {
+                std::process::exit(0);
+            }
+            let _ = writeln!(std::io::stderr(), "error: failed to write stdout: {err}");
+            std::process::exit(1);
         }
     }};
 }
@@ -42,6 +46,8 @@ macro_rules! out {
 const PROMPT: &str = "› ";
 /// Display width of [`PROMPT`], for lining carets up under the input.
 const PROMPT_WIDTH: usize = 2;
+/// Maximum number of `_N` numbered result variables retained in a session (rolling window).
+const MAX_NUMBERED_VARS: usize = 200;
 
 const HELP: &str = "\
 Type an expression to evaluate it (`14 m to ft`, `sin(30 deg)`, `today + 3 weeks`).
@@ -118,12 +124,14 @@ struct Session {
     calc: Abacus,
     /// The number of the next result (stored as `_1`, `_2`, ...).
     next: usize,
+    /// Monotonic counter bumped whenever engine state or display options change.
+    revision: u64,
     /// Show thousands separators (for display only; values and `:copy` are unaffected).
     grouping: bool,
     theme: ThemeChoice,
     /// The terminal's own background, for `theme auto`.
     detected: Theme,
-    /// The last result as shown, without grouping, for `:copy`.
+    /// The last result in machine-readable form (without grouping), for `:copy`.
     last: Option<String>,
 }
 
@@ -132,6 +140,7 @@ impl Session {
         Self {
             calc,
             next: 1,
+            revision: 0,
             grouping: false,
             theme: ThemeChoice::Auto,
             detected: Theme::Dark,
@@ -150,8 +159,8 @@ impl Session {
 
     /// `text` (a result shown for `result`) as displayed: grouped if that is on and the
     /// result is a number.
-    fn display(&self, result: &EvalResult, text: String) -> String {
-        if self.grouping && groupable(result) {
+    fn display(&self, result: &EvalResult, text: String, human_duration: bool) -> String {
+        if self.grouping && groupable(result, human_duration) {
             group_digits(&text)
         } else {
             text
@@ -159,10 +168,11 @@ impl Session {
     }
 }
 
-/// Whether thousands separators belong in `result`: numbers do, dates and hashes do not.
-fn groupable(result: &EvalResult) -> bool {
+/// Whether thousands separators belong in `result`: numbers do, dates, hashes and human
+/// durations do not.
+fn groupable(result: &EvalResult, human_duration: bool) -> bool {
     match result {
-        EvalResult::Scalar(v) => !v.unit.is_standard_duration_unit(),
+        EvalResult::Scalar(_) => !human_duration,
         EvalResult::Interval(_) => true,
         EvalResult::Hash(_) | EvalResult::Date(_) => false,
     }
@@ -218,7 +228,10 @@ fn command(session: &mut Session, line: &str, color: bool) -> Option<Action> {
             [] => Action::Print(settings(session, color)),
             [key] => Action::Error(format!(":set {key} needs a value (see :help)")),
             [key, value @ ..] => match set(session, key, &value.join(" ")) {
-                Ok(()) => Action::Print(String::new()),
+                Ok(()) => {
+                    session.revision = session.revision.wrapping_add(1);
+                    Action::Print(String::new())
+                }
                 Err(message) => Action::Error(message),
             },
         },
@@ -230,6 +243,7 @@ fn command(session: &mut Session, line: &str, color: bool) -> Option<Action> {
                 .copied()
                 .filter(|name| calc.remove_variable(name).is_none())
                 .collect();
+            session.revision = session.revision.wrapping_add(1);
             if missing.is_empty() {
                 Action::Print(String::new())
             } else {
@@ -239,6 +253,8 @@ fn command(session: &mut Session, line: &str, color: bool) -> Option<Action> {
         ":reset" => {
             calc.reset_standard_variables();
             session.next = 1;
+            session.last = None;
+            session.revision = session.revision.wrapping_add(1);
             Action::Print(String::new())
         }
         ":copy" if args.is_empty() => match &session.last {
@@ -247,15 +263,13 @@ fn command(session: &mut Session, line: &str, color: bool) -> Option<Action> {
         },
         ":copy" => {
             let expr = line[":copy".len()..].trim();
-            match calc.eval_unformatted(expr) {
+            match calc.eval_unformatted_detailed(expr) {
                 Ok(raw) => {
-                    Action::Copy(format_result(calc, &calc.apply_output_settings(raw, expr)))
+                    let shown = calc.apply_output_settings(raw, expr);
+                    // Copy machine-readable output so it can be pasted back into Abacus.
+                    Action::Copy(calc.format_result(&shown))
                 }
-                Err(_) => Action::Error(render_error(
-                    &calc.eval_detailed(expr).expect_err("failed once"),
-                    color,
-                    true,
-                )),
+                Err(diagnostic) => Action::Error(render_error(&diagnostic, color, true)),
             }
         }
         other => Action::Error(format!("unknown command `{other}` (see :help)")),
@@ -402,12 +416,12 @@ fn variables(session: &Session, all: bool, color: bool) -> String {
         .map(|(name, value)| {
             let text = calc.format_result(value);
             if color {
-                let group = session.grouping && groupable(value);
+                let group = session.grouping && groupable(value, false);
                 let eq = paint(true, Style::Muted, "=");
                 let name = paint(true, Style::Variable, name);
                 format!("  {name} {eq} {}", paint_result(calc, &text, group))
             } else {
-                format!("  {name} = {}", session.display(value, text))
+                format!("  {name} = {}", session.display(value, text, false))
             }
         })
         .collect::<Vec<_>>()
@@ -415,7 +429,7 @@ fn variables(session: &Session, all: bool, color: bool) -> String {
 }
 
 /// `name` if `line` is an assignment `name = expr` (as [`Abacus::eval_mut`] reads it).
-fn assigned_name(line: &str) -> Option<&str> {
+pub(crate) fn assigned_name(line: &str) -> Option<&str> {
     let (name, rhs) = line.split_once('=')?;
     let name = name.trim();
     let is_ident = name.starts_with(|c: char| c.is_alphabetic() || c == '_')
@@ -428,43 +442,46 @@ fn assigned_name(line: &str) -> Option<&str> {
 struct Shown {
     /// Its number (it is stored as `_number`).
     number: usize,
-    /// As the engine formats it.
+    /// As the REPL displays it.
     text: String,
     /// Whether thousands separators belong in it.
     groupable: bool,
 }
 
 /// Evaluates `line` (continuation lines joined), keeping the full-precision result in `ans` and
-/// in the next numbered variable.
-fn evaluate(session: &mut Session, line: &str) -> Result<Shown, Diagnostic> {
+/// in the next numbered variable (within a rolling window of [`MAX_NUMBERED_VARS`]).
+fn evaluate(session: &mut Session, line: &str, store_numbered: bool) -> Result<Shown, Diagnostic> {
     let line = line.replace('\n', " ");
     let calc = &mut session.calc;
     let raw = if let Some(name) = assigned_name(&line) {
         calc.eval_mut_detailed(&line)?;
         calc.get_variable(name).cloned().expect("just assigned")
     } else {
-        match calc.eval_unformatted(&line) {
-            Ok(raw) => raw,
-            // Evaluate again for the error's location (only on the error path).
-            Err(_) => return Err(calc.eval_detailed(&line).expect_err("failed once")),
-        }
+        calc.eval_unformatted_detailed(&line)?
     };
     let shown = calc.apply_output_settings(raw.clone(), &line);
     let number = session.next;
     session.next += 1;
     calc.set_variable("ans", raw.clone());
-    calc.set_variable(format!("_{number}"), raw);
-    let text = format_result(calc, &shown);
-    session.last = Some(text.clone());
+    if store_numbered {
+        calc.set_variable(format!("_{number}"), raw);
+        if number > MAX_NUMBERED_VARS {
+            calc.remove_variable(&format!("_{}", number - MAX_NUMBERED_VARS));
+        }
+    }
+    session.revision = session.revision.wrapping_add(1);
+    let (text, human_duration) = format_result_for_line(calc, &shown, &line);
+    // `:copy` keeps machine-readable output so results can be pasted directly back into Abacus.
+    session.last = Some(calc.format_result(&shown));
     Ok(Shown {
         number,
         text,
-        groupable: groupable(&shown),
+        groupable: groupable(&shown, human_duration),
     })
 }
 
 /// What the live preview says about a line.
-#[derive(Debug, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 enum Outcome {
     Value(String),
     Problem(String),
@@ -489,21 +506,24 @@ fn preview(session: &Session, line: &str) -> Option<Outcome> {
         Some(_) => line.split_once('=')?.1.trim(),
         None => line,
     };
-    let lone_unit = matches!(
-        calc.tokenize_spanned(expr).as_deref(),
-        Ok([(Token::Unit(_), _)])
-    );
-    if lone_unit || expr.is_empty() {
+    if expr.is_empty() {
         return None;
     }
-    match quietly(|| calc.eval_unformatted(expr))? {
+    let tokens = calc.tokenize_spanned(expr).ok();
+    if matches!(tokens.as_deref(), Some([(Token::Unit(_), _)])) {
+        return None;
+    }
+    let has_conversion = tokens
+        .as_deref()
+        .is_some_and(|toks| toks.iter().any(|(t, _)| matches!(t, Token::ConversionOp)));
+    match quietly(|| calc.eval_unformatted_detailed(expr))? {
         Ok(raw) => {
             let shown = calc.apply_output_settings(raw, expr);
-            let text = session.display(&shown, format_result(calc, &shown));
+            let (formatted, human_duration) = format_result_with_conv(calc, &shown, has_conversion);
+            let text = session.display(&shown, formatted, human_duration);
             (text != expr && !text.is_empty()).then_some(Outcome::Value(text))
         }
-        Err(_) => {
-            let diagnostic = quietly(|| calc.eval_detailed(expr).err())??;
+        Err(diagnostic) => {
             let unfinished = matches!(
                 diagnostic.error(),
                 AbacusError::UnexpectedEnd
@@ -517,28 +537,71 @@ fn preview(session: &Session, line: &str) -> Option<Outcome> {
     }
 }
 
+#[cfg(panic = "unwind")]
 thread_local! {
     /// Set while a preview is evaluated, so that a panic there is not printed mid-line.
     static QUIET: Cell<bool> = const { Cell::new(false) };
 }
 
-/// Runs `f`, returning `None` (silently) if it panics.
-fn quietly<T>(f: impl FnOnce() -> T) -> Option<T> {
+/// Runs `f`, returning `None` (silently) if it panics (under unwinding builds).
+#[cfg(panic = "unwind")]
+pub(crate) fn quietly<T>(f: impl FnOnce() -> T) -> Option<T> {
     QUIET.set(true);
     let out = std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).ok();
     QUIET.set(false);
     out
 }
 
-/// Results are shown as by the `abacus` command, except that plain durations read naturally
-/// (`90 min` → `1 hour, 30 minutes`).
-fn format_result(calc: &Abacus, result: &EvalResult) -> String {
-    match result {
-        EvalResult::Scalar(v) if v.unit.is_standard_duration_unit() => {
-            abacus::format_human_duration(v.canonical)
-        }
-        other => calc.format_result(other),
+#[cfg(not(panic = "unwind"))]
+pub(crate) fn quietly<T>(f: impl FnOnce() -> T) -> Option<T> {
+    Some(f())
+}
+
+/// Whether `result` should be rendered as a natural-language duration (`1 hour, 30 minutes`):
+/// only for standard-notation, non-converted, finite, exact whole-second durations `>= 1s`
+/// within safe `i64` range.
+fn should_format_human_duration(
+    calc: &Abacus,
+    result: &EvalResult,
+    has_conversion: bool,
+) -> Option<f64> {
+    if has_conversion || calc.notation() != Notation::Standard {
+        return None;
     }
+    let EvalResult::Scalar(v) = result else {
+        return None;
+    };
+    if !v.unit.is_standard_duration_unit() {
+        return None;
+    }
+    let secs = v.canonical;
+    if !secs.is_finite() || secs.abs() < 1.0 || secs.abs() > 1e15 || secs.fract() != 0.0 {
+        return None;
+    }
+    Some(secs)
+}
+
+fn format_result_with_conv(
+    calc: &Abacus,
+    result: &EvalResult,
+    has_conversion: bool,
+) -> (String, bool) {
+    if let Some(secs) = should_format_human_duration(calc, result, has_conversion) {
+        (abacus::format_human_duration(secs), true)
+    } else {
+        (calc.format_result(result), false)
+    }
+}
+
+fn format_result_for_line(calc: &Abacus, result: &EvalResult, line: &str) -> (String, bool) {
+    let expr = match assigned_name(line) {
+        Some(_) => line.split_once('=').map_or(line, |(_, r)| r.trim()),
+        None => line,
+    };
+    let has_conversion = calc
+        .tokenize_spanned(expr)
+        .is_ok_and(|toks| toks.iter().any(|(t, _)| matches!(t, Token::ConversionOp)));
+    format_result_with_conv(calc, result, has_conversion)
 }
 
 /// Lines showing `diagnostic` under input typed after [`PROMPT`]: carets under the problem,
@@ -595,11 +658,11 @@ fn styled_help(calc: &Abacus) -> String {
     let prose = |text: &str| {
         let mut out = String::new();
         for (i, part) in text.split('`').enumerate() {
-            out.push_str(&if i % 2 == 1 {
-                code(part)
+            if i % 2 == 1 {
+                out.push_str(&code(part));
             } else {
-                part.to_string()
-            });
+                out.push_str(part);
+            }
         }
         out
     };
@@ -626,6 +689,18 @@ fn styled_help(calc: &Abacus) -> String {
 
 // The line editor
 
+/// Cached per-line highlight spans and live preview so rustyline's multiple render callbacks
+/// per keystroke don't repeatedly re-lex and re-evaluate the same buffer.
+#[derive(Default)]
+struct LineCache {
+    revision: u64,
+    line: String,
+    spans: Vec<(Span, Style)>,
+    preview_computed: bool,
+    preview: Option<Outcome>,
+    last_cursor_on_bracket: bool,
+}
+
 struct ReplHelper {
     session: Session,
     color: bool,
@@ -636,6 +711,35 @@ struct ReplHelper {
     width: Cell<usize>,
     /// The colour shared by the candidates being listed, when they are all alike.
     list_style: Cell<Option<Style>>,
+    /// Per-line highlight/preview cache.
+    cache: RefCell<LineCache>,
+}
+
+impl ReplHelper {
+    fn cursor_on_bracket(line: &str, pos: usize) -> bool {
+        let bytes = line.as_bytes();
+        pos.checked_sub(1)
+            .and_then(|p| bytes.get(p))
+            .is_some_and(|&b| highlight::is_bracket_byte(b))
+            || bytes.get(pos).is_some_and(|&b| highlight::is_bracket_byte(b))
+    }
+
+    fn ensure_line_cached(&self, line: &str) {
+        let mut cache = self.cache.borrow_mut();
+        if cache.revision == self.session.revision && cache.line == line {
+            return;
+        }
+        cache.revision = self.session.revision;
+        cache.line.clear();
+        cache.line.push_str(line);
+        cache.spans = if self.color {
+            highlight::styles(&self.session.calc, line)
+        } else {
+            Vec::new()
+        };
+        cache.preview_computed = false;
+        cache.preview = None;
+    }
 }
 
 impl Completer for ReplHelper {
@@ -685,7 +789,16 @@ impl Hinter for ReplHelper {
         if !self.interactive || pos < line.len() {
             return None;
         }
-        let (marker, mut text) = match preview(&self.session, line)? {
+        self.ensure_line_cached(line);
+        let outcome = {
+            let mut cache = self.cache.borrow_mut();
+            if !cache.preview_computed {
+                cache.preview = preview(&self.session, line);
+                cache.preview_computed = true;
+            }
+            cache.preview.clone()?
+        };
+        let (marker, mut text) = match outcome {
             Outcome::Value(text) => ("=", text),
             Outcome::Problem(text) => (PROBLEM, text),
         };
@@ -732,11 +845,12 @@ impl Helper for ReplHelper {}
 
 impl Highlighter for ReplHelper {
     fn highlight<'l>(&self, line: &'l str, pos: usize) -> Cow<'l, str> {
-        if self.color {
-            Cow::Owned(highlight(&self.session.calc, line, Some(pos)))
-        } else {
-            Cow::Borrowed(line)
+        if !self.color {
+            return Cow::Borrowed(line);
         }
+        self.ensure_line_cached(line);
+        let cache = self.cache.borrow();
+        Cow::Owned(highlight::render_highlighted(line, &cache.spans, Some(pos)))
     }
 
     fn highlight_hint<'h>(&self, hint: &'h str) -> Cow<'h, str> {
@@ -763,9 +877,19 @@ impl Highlighter for ReplHelper {
         }
     }
 
-    // Redraw on every key, cursor movement included, for bracket matching.
-    fn highlight_char(&self, _line: &str, _pos: usize, _kind: CmdKind) -> bool {
-        self.color
+    // Only redraw on cursor movement when entering or leaving a bracket.
+    fn highlight_char(&self, line: &str, pos: usize, kind: CmdKind) -> bool {
+        if !self.color {
+            return false;
+        }
+        let on_bracket = Self::cursor_on_bracket(line, pos);
+        let mut cache = self.cache.borrow_mut();
+        let was_on_bracket = cache.last_cursor_on_bracket;
+        cache.last_cursor_on_bracket = on_bracket;
+        match kind {
+            CmdKind::MoveCursor => on_bracket || was_on_bracket,
+            _ => true,
+        }
     }
 }
 
@@ -777,8 +901,7 @@ fn history_path() -> Option<PathBuf> {
 }
 
 fn main() -> std::process::ExitCode {
-    let mut calc = Abacus::standard();
-    match cli_options::parse_args(&mut calc, std::env::args().skip(1)) {
+    let args = match cli_options::parse_cli(std::env::args().skip(1)) {
         Ok(args) if args.help => {
             out!(
                 "Usage: repl [OPTIONS]\n\nOptions:\n{}\n  -h, --help             Print this help\n  -V, --version          Print version\n\nThe colours follow the terminal's background; set ABACUS_THEME=dark or light to choose.\n\n{HELP}",
@@ -794,12 +917,15 @@ fn main() -> std::process::ExitCode {
             eprintln!("error: the repl takes options only (use `abacus` to evaluate arguments)");
             return std::process::ExitCode::from(2);
         }
-        Ok(_) => {}
+        Ok(args) => args,
         Err(message) => {
             eprintln!("error: {message} (see repl --help)");
             return std::process::ExitCode::from(2);
         }
-    }
+    };
+
+    let mut calc = Abacus::standard();
+    args.options.apply(&mut calc);
 
     // Decorations (numbered results, the live preview, terminal marks) only for a person at a
     // terminal; piped output stays plain for scripts.
@@ -819,6 +945,7 @@ fn main() -> std::process::ExitCode {
         session.detected = Theme::Light;
     }
     session.apply_theme();
+    #[cfg(panic = "unwind")]
     if interactive {
         let default_hook = std::panic::take_hook();
         std::panic::set_hook(Box::new(move |info| {
@@ -851,14 +978,15 @@ fn main() -> std::process::ExitCode {
         interactive,
         width: Cell::new(80),
         list_style: Cell::new(None),
+        cache: RefCell::new(LineCache::default()),
     }));
-    let history = history_path();
+    let history = interactive.then(history_path).flatten();
     if let Some(path) = &history {
         let _ = rl.load_history(path);
     }
 
+    let _title_guard = terminal::TitleGuard::push_if(interactive, "abacus");
     if interactive {
-        terminal::push_title("abacus");
         out!(
             "{} {}\n{}\n",
             paint(color, Style::Strong, "abacus"),
@@ -867,6 +995,7 @@ fn main() -> std::process::ExitCode {
         );
     }
 
+    let mut had_error = false;
     loop {
         let width = rl.dimensions().map(|(columns, _)| columns);
         let helper = rl.helper_mut().expect("helper is set");
@@ -892,16 +1021,16 @@ fn main() -> std::process::ExitCode {
             continue;
         }
         let continued = line.contains('\n');
-        let _ = rl.add_history_entry(line.replace('\n', " "));
-        if let Some(path) = &history {
-            let _ = rl.append_history(path);
-        }
         if interactive {
+            let _ = rl.add_history_entry(line.replace('\n', " "));
+            if let Some(path) = &history {
+                let _ = rl.append_history(path);
+            }
             terminal::mark_output();
         }
         let session = &mut rl.helper_mut().expect("helper is set").session;
-        let action =
-            command(session, line, color).unwrap_or_else(|| match evaluate(session, line) {
+        let action = command(session, line, color).unwrap_or_else(|| {
+            match evaluate(session, line, interactive) {
                 Ok(shown) if interactive => {
                     let text = if color {
                         paint_result(
@@ -922,18 +1051,29 @@ fn main() -> std::process::ExitCode {
                 }
                 Ok(shown) => Action::Print(shown.text),
                 Err(diagnostic) => Action::Error(render_error(&diagnostic, color, continued)),
-            });
+            }
+        });
         let ok = !matches!(action, Action::Error(_));
+        if !ok {
+            had_error = true;
+        }
         match action {
             Action::Print(text) if text.is_empty() => {}
-            Action::Print(text) | Action::Error(text) => out!("{text}"),
+            Action::Print(text) => out!("{text}"),
+            Action::Error(text) => {
+                if interactive {
+                    out!("{text}");
+                } else {
+                    eprintln!("{text}");
+                }
+            }
             Action::Copy(text) if interactive => match terminal::copy(&text) {
                 Ok(()) => out!("{}", paint(color, Style::Muted, &format!("copied {text}"))),
                 Err(message) => out!("{} {message}", paint(color, Style::ErrorMark, "error:")),
             },
-            Action::Copy(_) => out!("error: :copy needs a terminal"),
+            Action::Copy(_) => eprintln!("error: :copy needs a terminal"),
             Action::Clear => {
-                if color {
+                if interactive {
                     print!("\x1b[2J\x1b[1;1H");
                     let _ = std::io::stdout().flush();
                 }
@@ -944,10 +1084,11 @@ fn main() -> std::process::ExitCode {
             terminal::mark_done(ok);
         }
     }
-    if interactive {
-        terminal::pop_title();
+    if !interactive && had_error {
+        std::process::ExitCode::FAILURE
+    } else {
+        std::process::ExitCode::SUCCESS
     }
-    std::process::ExitCode::SUCCESS
 }
 
 #[cfg(test)]
@@ -966,7 +1107,7 @@ mod tests {
     }
 
     fn eval(session: &mut Session, line: &str) -> String {
-        evaluate(session, line).expect("evaluates").text
+        evaluate(session, line, true).expect("evaluates").text
     }
 
     #[test]
@@ -1046,8 +1187,12 @@ mod tests {
         // `ans` keeps full precision, like the variable itself.
         assert_eq!(eval(&mut s, "ans * 3"), "10.00");
         assert_eq!(eval(&mut s, "90 min"), "1 hour, 30 minutes");
+        // Explicit conversion keeps requested unit rather than human duration.
+        assert_eq!(eval(&mut s, "90 min to s"), "5400.00 s");
+        // Fractional durations preserve precision rather than truncating.
+        assert_eq!(eval(&mut s, "1.5 s"), "1.50 s");
         let vars = print(command(&mut s, ":vars", false));
-        assert_eq!(vars, "  ans = 90.00 min\n  x = 3.33");
+        assert_eq!(vars, "  ans = 1.50 s\n  x = 3.33");
         assert!(print(command(&mut s, ":vars all", false)).contains("pi = 3.14"));
         command(&mut s, ":unset x ans", false);
         assert!(s.calc.get_variable("x").is_none());
@@ -1059,8 +1204,8 @@ mod tests {
     #[test]
     fn results_are_numbered() {
         let mut s = session();
-        assert_eq!(evaluate(&mut s, "2 + 3").unwrap().number, 1);
-        assert_eq!(evaluate(&mut s, "x = 10").unwrap().number, 2);
+        assert_eq!(evaluate(&mut s, "2 + 3", true).unwrap().number, 1);
+        assert_eq!(evaluate(&mut s, "x = 10", true).unwrap().number, 2);
         assert_eq!(eval(&mut s, "_1 * _2"), "50");
         assert_eq!(eval(&mut s, "_3 + 1"), "51");
         // Hidden from `:vars` unless asked for, in numeric order.
@@ -1070,10 +1215,14 @@ mod tests {
             all.contains("  _1 = 5\n  _2 = 10\n  _3 = 50\n  _4 = 51"),
             "{all}"
         );
-        // A reset starts the numbering again.
+        // A reset starts the numbering again and clears `:copy` target.
         command(&mut s, ":reset", false);
         assert!(s.calc.get_variable("_1").is_none());
-        assert_eq!(evaluate(&mut s, "7").unwrap().number, 1);
+        assert!(matches!(
+            command(&mut s, ":copy", false),
+            Some(Action::Error(_))
+        ));
+        assert_eq!(evaluate(&mut s, "7", true).unwrap().number, 1);
         assert!(is_numbered("_12") && !is_numbered("_") && !is_numbered("_x"));
     }
 
@@ -1101,10 +1250,10 @@ mod tests {
     fn grouping_is_for_numbers_only() {
         let mut s = session();
         s.grouping = true;
-        let shown = evaluate(&mut s, "1234567 m").unwrap();
+        let shown = evaluate(&mut s, "1234567 m", true).unwrap();
         assert!(shown.groupable);
-        assert!(!evaluate(&mut s, "date(2026, 1, 1)").unwrap().groupable);
-        assert!(!evaluate(&mut s, "100000 s").unwrap().groupable);
+        assert!(!evaluate(&mut s, "date(2026, 1, 1)", true).unwrap().groupable);
+        assert!(!evaluate(&mut s, "100000 s", true).unwrap().groupable);
         assert_eq!(
             preview(&s, "1234567 m"),
             Some(Outcome::Value("1,234,567 m".into()))
@@ -1115,7 +1264,7 @@ mod tests {
     fn continued_lines_evaluate_as_one() {
         let mut s = session();
         assert_eq!(eval(&mut s, "max(1,\n2)"), "2");
-        let err = evaluate(&mut s, "max(1,\nfoo)").unwrap_err();
+        let err = evaluate(&mut s, "max(1,\nfoo)", true).unwrap_err();
         // The joined input is repeated so the carets have something to point at.
         assert_eq!(
             render_error(&err, false, true)
@@ -1129,19 +1278,19 @@ mod tests {
     #[test]
     fn errors_point_under_the_input() {
         let mut s = session();
-        let err = evaluate(&mut s, "5 m + 3 s").unwrap_err();
+        let err = evaluate(&mut s, "5 m + 3 s", true).unwrap_err();
         assert_eq!(
             render_error(&err, false, false),
             "      ^\nerror: cannot perform operation on incompatible dimensions\nnote: m + s"
         );
         // Spans in an assignment's right-hand side are relative to the whole line.
-        let err = evaluate(&mut s, "y = 2 * foo(1)").unwrap_err();
+        let err = evaluate(&mut s, "y = 2 * foo(1)", true).unwrap_err();
         assert_eq!(
             render_error(&err, false, false).lines().next(),
             Some("          ^^^")
         );
         // Multi-byte characters before the problem count as one column each.
-        let err = evaluate(&mut s, "€5 + # 2").unwrap_err();
+        let err = evaluate(&mut s, "€5 + # 2", true).unwrap_err();
         assert_eq!(
             render_error(&err, false, false).lines().next(),
             Some("       ^")

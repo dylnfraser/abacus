@@ -12,13 +12,17 @@ use std::process::ExitCode;
 
 use abacus::Abacus;
 
-/// Like `println!`, but exits quietly when stdout is closed (`abacus --demo | head`)
-/// instead of panicking on a broken pipe.
+/// Like `println!`, but exits quietly on a broken pipe (`abacus --demo | head`)
+/// while surfacing real I/O write errors.
 macro_rules! out {
     ($($arg:tt)*) => {{
         use std::io::Write as _;
-        if writeln!(std::io::stdout(), $($arg)*).is_err() {
-            std::process::exit(0);
+        if let Err(err) = writeln!(std::io::stdout(), $($arg)*) {
+            if err.kind() == std::io::ErrorKind::BrokenPipe {
+                std::process::exit(0);
+            }
+            let _ = writeln!(std::io::stderr(), "error: failed to write stdout: {err}");
+            std::process::exit(1);
         }
     }};
 }
@@ -46,10 +50,14 @@ fn usage() -> String {
 }
 
 const DEMO: &[(&str, &[&str])] = &[
+    #[cfg(not(feature = "units"))]
+    ("Arithmetic & Math", &["2 + 3 * 4", "sqrt(144)", "sin(pi / 6)"]),
+    #[cfg(feature = "units")]
     (
         "Physical Unit Arithmetic",
         &["10 N * 5 m", "100 km / 2 h to m/s", "500 J / 10 s"],
     ),
+    #[cfg(feature = "units")]
     (
         "Interval Arithmetic",
         &[
@@ -59,6 +67,7 @@ const DEMO: &[(&str, &[&str])] = &[
             "[10 N, 20 N] * [2 m, 5 m]",
         ],
     ),
+    #[cfg(all(feature = "units", feature = "stats", feature = "distributions"))]
     (
         "Inferential Statistics & Confidence Intervals",
         &[
@@ -68,6 +77,7 @@ const DEMO: &[(&str, &[&str])] = &[
             "2-SampTInt(100 m, 15 m, 25, 90 m, 10 m, 30)",
         ],
     ),
+    #[cfg(all(feature = "units", feature = "stats", feature = "distributions"))]
     (
         "Hypothesis Testing",
         &[
@@ -78,6 +88,7 @@ const DEMO: &[(&str, &[&str])] = &[
             "Chi2Test(15, 25, 10, 30).p_value",
         ],
     ),
+    #[cfg(all(feature = "units", feature = "stats"))]
     (
         "Dimension-Aware Linear Regression & Dot Property Access",
         &[
@@ -86,6 +97,7 @@ const DEMO: &[(&str, &[&str])] = &[
             "linreg(1 s, 2 s, 3 s, 4 s, 10 m, 20 m, 30 m, 40 m).slope * 5 s",
         ],
     ),
+    #[cfg(all(feature = "units", feature = "date"))]
     (
         "Dates, Times & Time Zones",
         &[
@@ -102,6 +114,7 @@ const DEMO: &[(&str, &[&str])] = &[
             "date(2026, 8, 7, 10, 54, 49)",
         ],
     ),
+    #[cfg(all(feature = "units", feature = "date"))]
     (
         "Business Days",
         &[
@@ -110,6 +123,7 @@ const DEMO: &[(&str, &[&str])] = &[
             "is_weekend(07-08-2026)",
         ],
     ),
+    #[cfg(all(feature = "units", feature = "currencies"))]
     (
         "Customary Units & Currencies",
         &[
@@ -157,8 +171,7 @@ fn eval_one(calc: &mut Abacus, expr: &str) -> bool {
 }
 
 fn main() -> ExitCode {
-    let mut calc = Abacus::standard();
-    let args = match cli_options::parse_args(&mut calc, std::env::args().skip(1)) {
+    let args = match cli_options::parse_cli(std::env::args().skip(1)) {
         Ok(args) => args,
         Err(message) => {
             eprintln!("error: {message}\n\n{}", usage());
@@ -173,9 +186,15 @@ fn main() -> ExitCode {
         out!("abacus {}", env!("CARGO_PKG_VERSION"));
         return ExitCode::SUCCESS;
     }
-    let (demo, exprs) = (args.demo, args.exprs);
+    if !args.demo && args.exprs.is_empty() && std::io::stdin().is_terminal() {
+        eprintln!("{}", usage());
+        return ExitCode::from(2);
+    }
 
-    if demo {
+    let mut calc = Abacus::standard();
+    args.options.apply(&mut calc);
+
+    if args.demo {
         return if run_demo(&calc) {
             ExitCode::SUCCESS
         } else {
@@ -184,25 +203,29 @@ fn main() -> ExitCode {
     }
 
     let mut ok = true;
-    if exprs.is_empty() {
+    if args.exprs.is_empty() {
         let stdin = std::io::stdin();
-        if stdin.is_terminal() {
-            eprintln!("{}", usage());
-            return ExitCode::from(2);
-        }
-        for line in stdin.lock().lines() {
-            let Ok(line) = line else {
-                eprintln!("error: failed to read stdin");
-                return ExitCode::FAILURE;
-            };
-            let expr = line.trim();
-            if expr.is_empty() || expr.starts_with('#') {
-                continue;
+        let mut reader = stdin.lock();
+        let mut line = String::new();
+        loop {
+            line.clear();
+            match reader.read_line(&mut line) {
+                Ok(0) => break,
+                Ok(_) => {
+                    let expr = line.trim();
+                    if expr.is_empty() || expr.starts_with('#') {
+                        continue;
+                    }
+                    ok &= eval_one(&mut calc, expr);
+                }
+                Err(_) => {
+                    eprintln!("error: failed to read stdin");
+                    return ExitCode::FAILURE;
+                }
             }
-            ok &= eval_one(&mut calc, expr);
         }
     } else {
-        for expr in &exprs {
+        for expr in &args.exprs {
             ok &= eval_one(&mut calc, expr);
         }
     }
