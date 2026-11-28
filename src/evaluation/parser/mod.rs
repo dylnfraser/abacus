@@ -1,6 +1,7 @@
 pub(crate) mod ast;
 pub(crate) mod config;
 pub(crate) mod eval;
+mod fast_eval;
 pub mod pratt;
 pub mod range;
 pub(crate) mod vm;
@@ -74,18 +75,18 @@ pub(crate) fn compile(
     })
 }
 
-/// [`compile`] using (and returning scratch space to) `buffers`.
+/// Lexes `input` using scratch buffers from `buffers`.
 #[allow(clippy::too_many_arguments)]
-fn compile_with(
+fn lex_with<'a>(
     buffers: &mut Buffers,
     token_registry: &TokenRegistry,
     unit_registry: &UnitRegistry,
     variables: Option<&HashMap<String, EvalResult>>,
-    input: &str,
+    input: &'a str,
     config: EvalSettings<'_>,
     #[cfg(feature = "date")] lazy_now: &std::cell::OnceCell<crate::Date>,
-    record_lookups: bool,
-) -> Result<Compiled, Located> {
+    lookups: Option<&mut Vec<(&'a str, bool)>>,
+) -> Result<crate::evaluation::tokenizer::lexer::Lexed<'a>, Located> {
     #[cfg(feature = "date")]
     let adjusted_anchor = match (config.anchor_date, config.default_timezone) {
         (Some(anchor), Some(tz)) if anchor.timezone.as_ref() != Some(tz) => {
@@ -93,8 +94,7 @@ fn compile_with(
         }
         _ => None,
     };
-    let mut lookups = Vec::new();
-    let mut lexed = lex(
+    lex(
         buffers.lexed(),
         token_registry,
         unit_registry,
@@ -112,9 +112,23 @@ fn compile_with(
             #[cfg(not(feature = "date"))]
             _marker: std::marker::PhantomData,
         },
-        record_lookups.then_some(&mut lookups),
+        lookups,
     )
-    .map_err(|(error, span)| Located::from_error_at(error, span))?;
+    .map_err(|(error, span)| Located::from_error_at(error, span))
+}
+
+/// Parses an already-lexed token stream into a [`Compiled`] expression, returning the lexed
+/// buffers to `buffers`.
+#[allow(clippy::too_many_arguments)]
+fn parse_lexed<'a>(
+    buffers: &mut Buffers,
+    mut lexed: crate::evaluation::tokenizer::lexer::Lexed<'a>,
+    token_registry: &TokenRegistry,
+    unit_registry: &UnitRegistry,
+    config: EvalSettings<'_>,
+    #[cfg(feature = "date")] lazy_now: &std::cell::OnceCell<crate::Date>,
+    mut lookups: Vec<(&'a str, bool)>,
+) -> Result<Compiled, Located> {
     let mut parser = Parser::new(
         &mut lexed.tokens,
         &lexed.spans,
@@ -156,6 +170,42 @@ fn compile_with(
         depends_on_clock,
         variable_lookups,
     })
+}
+
+/// [`compile`] using (and returning scratch space to) `buffers`.
+#[allow(clippy::too_many_arguments)]
+fn compile_with(
+    buffers: &mut Buffers,
+    token_registry: &TokenRegistry,
+    unit_registry: &UnitRegistry,
+    variables: Option<&HashMap<String, EvalResult>>,
+    input: &str,
+    config: EvalSettings<'_>,
+    #[cfg(feature = "date")] lazy_now: &std::cell::OnceCell<crate::Date>,
+    record_lookups: bool,
+) -> Result<Compiled, Located> {
+    let mut lookups = Vec::new();
+    let lexed = lex_with(
+        buffers,
+        token_registry,
+        unit_registry,
+        variables,
+        input,
+        config,
+        #[cfg(feature = "date")]
+        lazy_now,
+        record_lookups.then_some(&mut lookups),
+    )?;
+    parse_lexed(
+        buffers,
+        lexed,
+        token_registry,
+        unit_registry,
+        config,
+        #[cfg(feature = "date")]
+        lazy_now,
+        lookups,
+    )
 }
 
 /// Evaluates a compiled expression and tidies the result's unit.
@@ -217,7 +267,7 @@ pub(crate) fn evaluate_located(
     #[cfg(feature = "date")]
     let lazy_now = std::cell::OnceCell::new();
     let mut buffers = Buffers::take();
-    let compiled = match compile_with(
+    let lexed = match lex_with(
         &mut buffers,
         token_registry,
         unit_registry,
@@ -226,7 +276,38 @@ pub(crate) fn evaluate_located(
         config,
         #[cfg(feature = "date")]
         &lazy_now,
-        false,
+        None,
+    ) {
+        Ok(lexed) => lexed,
+        Err(located) => {
+            buffers.recycle();
+            return Err(located);
+        }
+    };
+    if let Some((mut result, explicit_conversion)) =
+        fast_eval::try_fast_eval(&lexed.tokens, token_registry, unit_registry, variables, config)
+    {
+        buffers.keep_lexed(lexed);
+        buffers.recycle();
+        if explicit_conversion {
+            result.simplify_unit_display_with_options(unit_registry, false);
+        } else if config.auto_derived {
+            result.to_derived_in_place(unit_registry);
+            result.simplify_unit_display(unit_registry);
+        } else {
+            result.simplify_unit_display(unit_registry);
+        }
+        return Ok(result);
+    }
+    let compiled = match parse_lexed(
+        &mut buffers,
+        lexed,
+        token_registry,
+        unit_registry,
+        config,
+        #[cfg(feature = "date")]
+        &lazy_now,
+        Vec::new(),
     ) {
         Ok(compiled) => compiled,
         Err(located) => {
