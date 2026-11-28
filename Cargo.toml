@@ -27,10 +27,17 @@ overflow-checks = false
 
 # Size-optimised build: `cargo build --profile release-small`. Roughly half the speed of
 # `release`; aborts on panic (no unwinding tables) since nothing in the binaries catches panics.
+# To also strip Rust std's panic/backtrace machinery (~260 KB smaller on macOS/Linux), build on
+# nightly with:
+#   cargo +nightly build --profile release-small --no-default-features --features launcher \
+#     -Z build-std=std,panic_abort -Z build-std-features=panic_immediate_abort
 [profile.release-small]
 inherits = "release"
 opt-level = "z"
 panic = "abort"
+strip = true
+debug-assertions = false
+overflow-checks = false
 
 [profile.dev]
 opt-level = 0
@@ -53,9 +60,11 @@ default = [
     "hypothesis-tests",
     "distributions",
     "date",
+    "events",
     "financial",
     "number-scales",
     "currencies",
+    "sig-figs",
     "intervals",
     "hash-results",
     "compiled-vm",
@@ -69,16 +78,19 @@ regression = ["stats", "hash-results"]
 hypothesis-tests = ["stats", "distributions", "hash-results", "intervals"]
 distributions = []
 date = []
+events = ["date"]
 financial = []
 number-scales = []
 currencies = []
+sig-figs = []
 intervals = []
 hash-results = []
 compiled-vm = []
 # Theme-agnostic syntax highlighting and dimension-aware tab completion for launcher/GUI frontends.
 editor = []
-# Lightweight preset for Raycast/launcher-style calculators (drops stats, distributions, intervals, hash results, compiled VM, and niche/humorous units).
-launcher = ["units", "currencies", "date", "number-scales", "financial", "editor"]
+# Lightweight preset for Raycast/launcher-style calculators (drops financial, sig-figs, holiday
+# events, stats, distributions, intervals, hash results, compiled VM, and niche/scientific units).
+launcher = ["units", "currencies", "date", "number-scales", "editor"]
 # Lets `Abacus::with_live_rates`/`update_daily_rates`/`fetch_live_rates` download rates by
 # running the system `curl` binary against api.frankfurter.dev. Off by default: without it
 # those methods only read a cached rates file, and a library never spawns processes unasked.

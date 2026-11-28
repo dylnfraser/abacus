@@ -8,11 +8,13 @@ pub mod computing_niche_units;
 #[cfg(feature = "currencies")]
 pub mod currency_units;
 pub mod derived_units;
+#[cfg(feature = "scientific-units")]
 pub mod engineering_units;
 #[cfg(feature = "humorous-units")]
 pub mod humorous_units;
 pub mod imperial_units;
 pub mod metric_units;
+#[cfg(feature = "scientific-units")]
 pub mod nautical_units;
 #[cfg(feature = "number-scales")]
 pub mod number_scale_units;
@@ -21,6 +23,7 @@ pub mod storage_units;
 pub mod temporal_units;
 #[cfg(feature = "scientific-units")]
 pub mod trade_historical_units;
+#[cfg(feature = "scientific-units")]
 pub mod typography_units;
 pub mod volume_units;
 

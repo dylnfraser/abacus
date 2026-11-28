@@ -15,13 +15,10 @@ use crate::{
         units::{
             angle_units::register_angle_units,
             derived_units::register_derived_units,
-            engineering_units::{WATT_HOUR_SCALAR, register_engineering_units},
             imperial_units::register_imperial_units,
-            nautical_units::register_nautical_units,
             speed_units::register_speed_units,
             storage_units::register_storage_units,
             temporal_units::register_temporal_units,
-            typography_units::register_typography_units,
             volume_units::register_volume_and_area_units,
         },
     },
@@ -43,7 +40,10 @@ use crate::registry::units::{
     astronomical_units::{PARSEC_SCALAR, register_astronomical_units},
     cgs_physics_units::register_cgs_physics_units,
     computing_niche_units::register_computing_niche_units,
+    engineering_units::{WATT_HOUR_SCALAR, register_engineering_units},
+    nautical_units::register_nautical_units,
     trade_historical_units::register_trade_historical_units,
+    typography_units::register_typography_units,
 };
 
 pub static METRIC_PREFIXES: &[ScalarPrefix] = gen_prefixes! {
@@ -169,13 +169,14 @@ const PREFIXABLE_UNITS: &[PrefixableUnit] = &[
     PrefixableUnit { alias: "Gy", names: "gray", dims: DOSE, scalar: 1.0, add_plural: true, is_storage: false },
     PrefixableUnit { alias: "Sv", names: "sievert", dims: DOSE, scalar: 1.0, add_plural: true, is_storage: false },
     PrefixableUnit { alias: "kat", names: "katal", dims: CATALYTIC, scalar: 1.0, add_plural: true, is_storage: false },
-    // Liter, Watt-hour
+    // Liter
     PrefixableUnit { alias: "L", names: "liter|litre", dims: VOLUME, scalar: 1e-3, add_plural: true, is_storage: false },
-    PrefixableUnit { alias: "Wh", names: "watthour", dims: ENERGY, scalar: WATT_HOUR_SCALAR, add_plural: true, is_storage: false },
     // 2 storage units (decimal exp10 >= 3 + IEC binary prefixes)
     PrefixableUnit { alias: "b", names: "bit", dims: INFO, scalar: 1.0, add_plural: true, is_storage: true },
     PrefixableUnit { alias: "B", names: "byte", dims: INFO, scalar: 8.0, add_plural: true, is_storage: true },
-    // Parsec + 8 CGS/physics symbol-prefixed units
+    // Watt-hour, Parsec + 8 CGS/physics symbol-prefixed units
+    #[cfg(feature = "scientific-units")]
+    PrefixableUnit { alias: "Wh", names: "watthour", dims: ENERGY, scalar: WATT_HOUR_SCALAR, add_plural: true, is_storage: false },
     #[cfg(feature = "scientific-units")]
     PrefixableUnit { alias: "pc", names: "parsec", dims: LENGTH, scalar: PARSEC_SCALAR, add_plural: true, is_storage: false },
     #[cfg(feature = "scientific-units")]
@@ -283,9 +284,10 @@ fn find_prefixable_by_alias(alias: &str) -> Option<&'static PrefixableUnit> {
         "Sv" => 24,
         "kat" => 25,
         "L" => 26,
-        "Wh" => 27,
-        "b" => 28,
-        "B" => 29,
+        "b" => 27,
+        "B" => 28,
+        #[cfg(feature = "scientific-units")]
+        "Wh" => 29,
         #[cfg(feature = "scientific-units")]
         "pc" => 30,
         #[cfg(feature = "scientific-units")]
@@ -436,7 +438,7 @@ const FAHRENHEIT_ALIASES: &[&str] = &["fahrenheit", "degF", "°F"];
 // are built lazily via `register_niche_units`).
 #[must_use]
 pub(crate) fn register_core_units() -> UnitMap {
-    let mut map: UnitMap = FxHashMap::with_capacity_and_hasher(768, FxBuildHasher::default());
+    let mut map: UnitMap = FxHashMap::with_capacity_and_hasher(704, FxBuildHasher::default());
 
     let celsius = Arc::new(Unit {
         scalar: 1.0,
@@ -483,12 +485,9 @@ pub(crate) fn register_core_units() -> UnitMap {
     register_storage_units(&mut map);
     register_imperial_units(&mut map);
     register_derived_units(&mut map);
-    register_engineering_units(&mut map);
     register_speed_units(&mut map);
     register_volume_and_area_units(&mut map);
     register_angle_units(&mut map);
-    register_nautical_units(&mut map);
-    register_typography_units(&mut map);
     #[cfg(feature = "number-scales")]
     register_number_scale_units(&mut map);
     #[cfg(feature = "currencies")]
@@ -499,19 +498,23 @@ pub(crate) fn register_core_units() -> UnitMap {
     map
 }
 
-// Builds the niche unit families (astronomical, CGS/physics, computing-niche, trade/historical,
-// humorous) into a compact pre-sized `FxHashMap`, initialized lazily on first miss or iteration.
+// Builds the niche unit families (astronomical, CGS/physics, computing-niche, engineering,
+// nautical, trade/historical, typography, humorous) into a compact pre-sized `FxHashMap`,
+// initialized lazily on first miss or iteration.
 #[cfg(any(feature = "scientific-units", feature = "humorous-units"))]
 #[must_use]
 pub(crate) fn register_niche_units() -> UnitMap {
-    let mut map: UnitMap = FxHashMap::with_capacity_and_hasher(112, FxBuildHasher::default());
+    let mut map: UnitMap = FxHashMap::with_capacity_and_hasher(192, FxBuildHasher::default());
 
     #[cfg(feature = "scientific-units")]
     {
         register_astronomical_units(&mut map);
         register_cgs_physics_units(&mut map);
         register_computing_niche_units(&mut map);
+        register_engineering_units(&mut map);
+        register_nautical_units(&mut map);
         register_trade_historical_units(&mut map);
+        register_typography_units(&mut map);
     }
     #[cfg(feature = "humorous-units")]
     register_humorous_units(&mut map);
@@ -600,6 +603,7 @@ mod tests {
     fn lazy_prefix_resolution_covers_rare_si_and_iec_units() {
         assert!(match_prefixed_unit("as").is_none());
         assert_eq!(resolve_standard_prefixed_unit("attosecond").unwrap().scalar, 1e-18);
+        #[cfg(feature = "scientific-units")]
         assert_eq!(resolve_standard_prefixed_unit("μWh").unwrap().scalar, 3.6);
         #[cfg(feature = "scientific-units")]
         assert_eq!(
