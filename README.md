@@ -8,7 +8,9 @@ Abacus is a calculator engine for Rust that keeps track of units. It evaluates e
 - Units: SI, US customary, imperial, astronomical, nautical, CGS, engineering, storage, typographic and historical units. Dimension exponents are stored as fixed-point integers (`[i32; 9]`, scaled by 27720, so any fraction with a denominator up to 12 is exact). The arithmetic is checked, so an overflow gives an error instead of a wrong answer.
 - Derived units: composite results reduce to named SI units (`10 N * 5 m` gives `50 J`). A unit you typed yourself, such as `1 atm`, is kept as written.
 - Intervals: `[1, 10]` or `1..10`, with or without units. Bounds are rounded outward, so each result contains the exact result of the operation. Dividing by an interval that contains zero gives `[-inf, inf]`.
-- Dates and times: dates, times, timezones, calendar months and years, and relative phrases such as `last thursday at 3pm + 2 weeks`. `now` and `today` use the local timezone, read from `TZ` or the system zoneinfo.
+- Dates and times: dates, times, timezones (including major city & IANA aliases such as `Tokyo`, `London`, `New York`, `Europe/London`), calendar months and years, and relative phrases such as `last thursday at 3pm + 2 weeks`. `now` and `today` default to UTC; host applications pass their local zone via `Abacus::with_default_timezone`.
+- Number bases: `0xFF`, `0b1010_0101`, `0o755` literals and `255 in hex` / `bin` / `oct` / `dec` conversions.
+- Live launcher UX: lenient as-you-type evaluation (`eval_lenient`), zero-allocation display formatting (`eval_into`, `format_result_into`), thousands separators (`with_thousands_separator`), compound unit breakdown (`eval_compound`), and optional theme-agnostic highlighting & dimension-aware autocomplete (`abacus::editor`).
 - Business days: `07-08-2026 + 5 business days`, `workdays(start, end)`, configurable weekends, and workday/weekend predicates.
 - Statistics: descriptive statistics, covariance, correlation, skewness, kurtosis, z-scores and quantiles, plus the Normal, Student's t, chi-squared, F, binomial, Poisson, geometric, hypergeometric, exponential and uniform distributions, computed to near full double precision.
 - Hypothesis tests and confidence intervals in the style of the TI-84, with separate functions for raw data and summary statistics.
@@ -398,7 +400,8 @@ next friday                        -> September 4, 2026
 
 How dates are read:
 
-- `now` is the current instant and `today` is local midnight. The local UTC offset, including DST, comes from the `TZ` environment variable or `/etc/localtime`, and falls back to UTC.
+- `now` is the current instant and `today` is midnight in the engine's configured timezone (`Abacus::with_default_timezone`), defaulting to UTC when none is set.
+- Major world city names (`Tokyo`, `London`, `New York`, `Singapore`, `Sydney`, …) and IANA names (`America/New_York`, `Europe/London`, `Asia/Tokyo`, …) are accepted as timezone targets (`3pm EST in Tokyo`, `14:00 UTC in Europe/London`).
 - `YYYY-MM-DD` is always year-month-day. `NN-NN-YYYY` is day-month-year by default, or month-day-year when the engine uses `DateFormat::MMDDYYYY`, so output can be read back in. Invalid dates such as `2026-02-30` are errors.
 - Adding `month(s)`/`mo` or `year(s)`/`yr` to a date moves by calendar months, clamped to the end of the month. Converted to fixed units, they use Gregorian averages (year = 365.2425 d, month = year / 12). Subtracting two dates gives whole days in `d` when exact, otherwise `h`, `min` or `s`.
 - `workdays(a, b)` counts business days after `a` up to and including `b`, matching `a + n business days`. It is negative when `b` is before `a`.
@@ -606,36 +609,95 @@ Commands: `:set` (show options) and `:set NAME VALUE` (`angle`, `decimals`, `sig
 
 ---
 
+### Number Bases, Compound Units & Live-Typing Helpers
+
+```rust
+use abacus::Abacus;
+
+let calc = Abacus::standard().with_thousands_separator(true);
+
+// Number bases & radix conversions
+assert_eq!(calc.eval_to_string("0xFF + 1").unwrap(), "256");
+assert_eq!(calc.eval_to_string("255 in hex").unwrap(), "0xff");
+assert_eq!(calc.eval_to_string("255 in bin").unwrap(), "0b11111111");
+assert_eq!(calc.eval_to_string("255 in oct").unwrap(), "0o377");
+
+// Lenient as-you-type evaluation (conversational filler, thousands commas, incomplete typing)
+assert_eq!(calc.eval_lenient("what is 15% of $84?").unwrap().to_display(), "$12.60");
+assert_eq!(calc.eval_lenient("1,250,000 * 1.08").unwrap().to_display(), "1350000");
+assert_eq!(calc.eval_lenient("50 + 20 +").unwrap().to_display(), "70");
+assert_eq!(calc.eval_lenient("sqrt(144").unwrap().to_display(), "12");
+
+// Zero-allocation formatting into a reused buffer (with thousands separators)
+let mut buf = String::with_capacity(64);
+calc.eval_into("1234567.89", &mut buf).unwrap();
+assert_eq!(buf, "1,234,567.89");
+
+// Compound unit breakdown
+assert_eq!(calc.eval_compound("5000 s", &["h", "min", "s"]).unwrap(), "1 h 23 min 20 s");
+```
+
+With the `editor` feature enabled, `abacus::editor::highlight(&calc, expr)` (single-pass lossy lexing) and `abacus::editor::completions(&calc, line, cursor_byte)` (dimension-aware unit completion after `in`/`to`/`as`) provide theme-agnostic UI helpers for launchers and editors.
+
+---
+
 ## Cargo Features
 
 ```toml
 [dependencies]
-abacus = { git = "https://github.com/dylnfraser/abacus", default-features = false, features = ["units"] }
+# Full engine (all default features):
+abacus = { git = "https://github.com/dylnfraser/abacus", branch = "main" }
+
+# Lightweight Raycast/launcher preset (units, currencies, dates/cities, number scales):
+abacus = { git = "https://github.com/dylnfraser/abacus", default-features = false, features = ["launcher"] }
 ```
 
-|     Feature     | Description                                                                         | Default |
-| :-------------: | :---------------------------------------------------------------------------------- | :------ |
-|     `units`     | Physical unit registry and conversions (needed for currency and scale-word units)   | **Yes** |
-|  `currencies`   | 30 world currencies, prefix formatting, bundled fallback rates, and conversions     | **Yes** |
-|  `live-rates`   | Live exchange rates downloaded via the system `curl`, with daily disk caching       | No      |
-| `number-scales` | Scale words (`million`, `billion`) and indefinite-article evaluation                | **Yes** |
-|     `stats`     | Descriptive statistics, hypothesis tests, confidence intervals, linear regression   | **Yes** |
-| `distributions` | Continuous & discrete probability distributions                                     | **Yes** |
-|     `date`      | Date functions (`year()`, `workdays()`, `date()`, …)                                | **Yes** |
-|   `financial`   | Financial functions (`pmt`, `npv`, `irr`, `fv`, `pv`, `compound`)                   | **Yes** |
-|     `repl`      | Interactive CLI REPL with history and syntax highlighting (`rustyline`)             | No      |
-|     `serde`     | `Serialize`/`Deserialize` on core types (`Value`, `Interval`, `Date`, `Hash`)       | No      |
+|       Feature        | Description                                                                                  | Default |
+| :------------------: | :------------------------------------------------------------------------------------------- | :------ |
+|       `units`        | Core physical unit registry and conversions (SI, imperial, volume, speed, storage, angle, time) | **Yes** |
+|  `scientific-units`  | Astronomical, CGS/physics, engineering, nautical, typography, trade/historical, and niche computing units | **Yes** |
+|   `humorous-units`   | Novelty units (`smoot`, `barn-megaparsec`, `beard-second`, …)                                | **Yes** |
+|     `currencies`     | 30 world currencies, prefix formatting, bundled fallback rates, and conversions              | **Yes** |
+|     `live-rates`     | Live exchange rates downloaded via the system `curl`, with daily disk caching                | No      |
+|   `number-scales`    | Scale words (`million`, `billion`) and indefinite-article evaluation                         | **Yes** |
+|        `date`        | Dates, times, city/IANA timezones, business days, and period boundaries                      | **Yes** |
+|       `events`       | Named annual holidays (`christmas`, `easter`, `thanksgiving`, …) and nth-weekday phrases     | **Yes** |
+|      `sig-figs`      | Significant-figure counting, rounding, and `--sig-figs` formatting                           | **Yes** |
+|     `intervals`      | Outward-rounded interval arithmetic (`[a, b]`, `a..b`)                                       | **Yes** |
+|    `hash-results`    | Key-value `Hash` results (implied by `regression` and `hypothesis-tests`)                    | **Yes** |
+|       `stats`        | Descriptive statistics (`mean`, `median`, `std`, `iqr`, `skew`, `kurt`, …)                   | **Yes** |
+|     `regression`     | Dimension-aware linear regression (`linreg`, `predict`)                                      | **Yes** |
+|  `hypothesis-tests`  | TI-84 hypothesis tests and confidence intervals (`ZTest`, `TTest`, `TInterval`, …)           | **Yes** |
+|   `distributions`    | Continuous & discrete probability distributions                                              | **Yes** |
+|     `financial`      | Financial functions (`pmt`, `npv`, `irr`, `fv`, `pv`, `compound`)                            | **Yes** |
+|   `advanced-math`    | Hyperbolic trig (`sinh`, `cosh`, `tanh`, `asinh`, `acosh`, `atanh`) and combinatorics (`nCr`, `nPr`, `gcd`, `lcm`) | **Yes** |
+|    `compiled-vm`     | Flat bytecode VM for repeated `Abacus::compile` / `eval_compiled` loops                      | **Yes** |
+|       `editor`       | Theme-agnostic syntax highlighting and dimension-aware tab completion (`abacus::editor`)     | **Yes** |
+|      `launcher`      | Lightweight preset: `units` + `currencies` + `date` + `number-scales`                        | No      |
+|        `repl`        | Interactive CLI REPL with history and syntax highlighting (`rustyline`)                      | No      |
+|       `serde`        | `Serialize`/`Deserialize` on core types (`Value`, `Interval`, `Date`, `Hash`)                | No      |
 
 ---
 
-## Benchmarks
+## Benchmarks & Size-Optimised Builds
 
 ```sh
 cargo bench --bench eval_bench            # full Criterion run
 cargo bench --bench eval_bench -- --test  # smoke test
 ```
 
-The `release` profile uses `opt-level = 3`; a size-optimised `release-small` profile is also provided (`cargo build --profile release-small`).
+The `release` profile uses `opt-level = 3` and fat LTO. A size-optimised `release-small` profile (`opt-level = "z"`, `panic = "abort"`, `strip = true`) is also provided:
+
+```sh
+# Stable size-optimised launcher build (~558 KB stripped on macOS ARM64):
+cargo build --profile release-small --bin abacus --no-default-features --features launcher
+
+# Nightly build stripping Rust std's panic/backtrace machinery (~260–320 KB):
+cargo +nightly build --profile release-small --bin abacus \
+  --no-default-features --features launcher \
+  -Z build-std=std,panic_abort \
+  -Z build-std-features=panic_immediate_abort
+```
 
 ---
 
