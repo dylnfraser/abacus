@@ -5,11 +5,14 @@ use crate::registry::helpers::fx_hash::{FxBuildHasher, FxHashMap};
 use crate::evaluation::tokenizer::registry::{
     binary::{arithmetic::standard_binary_ops, operators::BinaryOp},
     function::{
-        combinatorics::register_combinatorics, math::register_math,
-        math_helpers::register_math_helpers, operators::FunctionOp, trig::register_trig,
+        math::register_math, math_helpers::register_math_helpers, operators::FunctionOp,
+        trig::register_trig,
     },
     unary::{general::register_general, operators::UnaryOp},
 };
+
+#[cfg(feature = "advanced-math")]
+use crate::evaluation::tokenizer::registry::function::combinatorics::register_combinatorics;
 
 #[cfg(feature = "date")]
 use crate::evaluation::tokenizer::registry::function::date::register_date_functions;
@@ -266,6 +269,7 @@ impl TokenRegistry {
         };
         insert_funcs(register_trig());
         insert_funcs(register_math());
+        #[cfg(feature = "advanced-math")]
         insert_funcs(register_combinatorics());
         insert_funcs(register_math_helpers());
 

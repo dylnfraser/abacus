@@ -20,6 +20,7 @@
         feature = "intervals",
         feature = "hash-results",
         feature = "compiled-vm",
+        feature = "advanced-math",
         feature = "editor"
     )),
     allow(dead_code, unused_imports)

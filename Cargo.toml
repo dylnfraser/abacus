@@ -68,6 +68,7 @@ default = [
     "intervals",
     "hash-results",
     "compiled-vm",
+    "advanced-math",
     "editor",
 ]
 units = []
@@ -86,11 +87,13 @@ sig-figs = []
 intervals = []
 hash-results = []
 compiled-vm = []
+# Hyperbolic trig (`sinh`, `cosh`, `tanh`, `asinh`, `acosh`, `atanh`) and combinatorics (`nCr`, `nPr`, `gcd`, `lcm`).
+advanced-math = []
 # Theme-agnostic syntax highlighting and dimension-aware tab completion for launcher/GUI frontends.
 editor = []
-# Lightweight preset for Raycast/launcher-style calculators (drops financial, sig-figs, holiday
-# events, stats, distributions, intervals, hash results, compiled VM, and niche/scientific units).
-launcher = ["units", "currencies", "date", "number-scales", "editor"]
+# Lightweight preset for Raycast/launcher-style calculators (drops editor, advanced-math, financial,
+# sig-figs, holiday events, stats, distributions, intervals, hash results, compiled VM, and niche/scientific units).
+launcher = ["units", "currencies", "date", "number-scales"]
 # Lets `Abacus::with_live_rates`/`update_daily_rates`/`fetch_live_rates` download rates by
 # running the system `curl` binary against api.frankfurter.dev. Off by default: without it
 # those methods only read a cached rates file, and a library never spawns processes unasked.

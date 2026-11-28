@@ -131,6 +131,7 @@ const DEMO: &[(&str, &[&str])] = &[
             "1 gal in L",
             "1 imp_gal in L",
             "2 tonnes in ton",
+            #[cfg(feature = "scientific-units")]
             "1 kWh in BTU",
             "$50 + €20 in USD",
         ],

@@ -1,5 +1,6 @@
 #[cfg(feature = "hypothesis-tests")]
 pub mod ci;
+#[cfg(feature = "advanced-math")]
 pub mod combinatorics;
 #[cfg(feature = "date")]
 pub mod date;

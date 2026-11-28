@@ -11,6 +11,7 @@ use std::{
 const DEG_TO_RAD: f64 = PI / 180.0;
 const GRAD_TO_RAD: f64 = PI / 200.0;
 
+#[cfg(feature = "advanced-math")]
 fn parse_angle_radians(val: &Value) -> Result<f64, AbacusError> {
     if val.unit.is_dimensionless() {
         Ok(val.canonical)
@@ -326,32 +327,38 @@ fn atan2_ctx(ctx: &FunctionContext<'_>, args: &[EvalResult]) -> Result<EvalResul
     angle_from_radians(ctx, y.canonical.atan2(x.canonical))
 }
 
+#[cfg(feature = "advanced-math")]
 fn sinh_fn(args: &[Value]) -> Result<Value, AbacusError> {
     let rad = parse_angle_radians(&args[0])?;
     Ok(Value::dimensionless(rad.sinh()))
 }
 
+#[cfg(feature = "advanced-math")]
 fn cosh_fn(args: &[Value]) -> Result<Value, AbacusError> {
     let rad = parse_angle_radians(&args[0])?;
     Ok(Value::dimensionless(rad.cosh()))
 }
 
+#[cfg(feature = "advanced-math")]
 fn tanh_fn(args: &[Value]) -> Result<Value, AbacusError> {
     let rad = parse_angle_radians(&args[0])?;
     Ok(Value::dimensionless(rad.tanh()))
 }
 
 // Inverse hyperbolic functions return plain numbers: their results are not angles.
+#[cfg(feature = "advanced-math")]
 fn asinh_fn(args: &[Value]) -> Result<Value, AbacusError> {
     let x = ranged_arg(&args[0], |x| !x.is_nan())?;
     Ok(Value::dimensionless(x.asinh()))
 }
 
+#[cfg(feature = "advanced-math")]
 fn acosh_fn(args: &[Value]) -> Result<Value, AbacusError> {
     let x = ranged_arg(&args[0], |x| x >= 1.0)?;
     Ok(Value::dimensionless(x.acosh()))
 }
 
+#[cfg(feature = "advanced-math")]
 fn atanh_fn(args: &[Value]) -> Result<Value, AbacusError> {
     let x = ranged_arg(&args[0], |x| x > -1.0 && x < 1.0)?;
     Ok(Value::dimensionless(x.atanh()))
@@ -366,11 +373,17 @@ pub fn register_trig() -> Vec<FunctionOp> {
         FunctionOp::with_context_fn("acos", 1, 1, acos_ctx),
         FunctionOp::with_context_fn("atan", 1, 1, atan_ctx),
         FunctionOp::with_context_fn("atan2", 2, 2, atan2_ctx),
+        #[cfg(feature = "advanced-math")]
         FunctionOp::scalar("sinh", 1, 1, sinh_fn),
+        #[cfg(feature = "advanced-math")]
         FunctionOp::scalar("cosh", 1, 1, cosh_fn),
+        #[cfg(feature = "advanced-math")]
         FunctionOp::scalar("tanh", 1, 1, tanh_fn),
+        #[cfg(feature = "advanced-math")]
         FunctionOp::scalar("asinh", 1, 1, asinh_fn),
+        #[cfg(feature = "advanced-math")]
         FunctionOp::scalar("acosh", 1, 1, acosh_fn),
+        #[cfg(feature = "advanced-math")]
         FunctionOp::scalar("atanh", 1, 1, atanh_fn),
     ]
 }
