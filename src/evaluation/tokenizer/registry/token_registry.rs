@@ -232,7 +232,33 @@ impl TokenRegistry {
             unary_map.insert(op.alias, Arc::new(op));
         }
 
-        let mut func_map = FxHashMap::with_capacity_and_hasher(256, FxBuildHasher::default());
+        #[allow(unused_mut)]
+        let mut func_cap: usize = 64;
+        #[cfg(feature = "financial")]
+        {
+            func_cap += 16;
+        }
+        #[cfg(feature = "stats")]
+        {
+            func_cap += 40;
+        }
+        #[cfg(feature = "regression")]
+        {
+            func_cap += 12;
+        }
+        #[cfg(feature = "hypothesis-tests")]
+        {
+            func_cap += 20;
+        }
+        #[cfg(feature = "distributions")]
+        {
+            func_cap += 48;
+        }
+        #[cfg(feature = "date")]
+        {
+            func_cap += 24;
+        }
+        let mut func_map = FxHashMap::with_capacity_and_hasher(func_cap, FxBuildHasher::default());
         let mut insert_funcs = |list: Vec<FunctionOp>| {
             for op in list {
                 func_map.insert(op.name, Arc::new(op));

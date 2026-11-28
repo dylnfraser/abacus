@@ -5,7 +5,7 @@ use std::sync::{Arc, PoisonError, RwLock};
 
 #[cfg(feature = "units")]
 use crate::registry::units::metric_units::{
-    match_prefixed_unit, register_metric_units, resolve_standard_prefixed_unit,
+    match_prefixed_unit, register_core_units, register_niche_units, resolve_standard_prefixed_unit,
 };
 use crate::{
     error::AbacusError,
@@ -33,17 +33,26 @@ const MAX_CACHED_EXPONENT_UNITS: usize = 4_096;
 /// [`PRIORITY_DERIVED_SYMBOLS`] that are registered, with their dimensions.
 type PriorityUnits = Vec<(Dimensions, Arc<Unit>)>;
 
-/// The standard unit table is immutable once built, so every [`UnitRegistry::standard`]
+/// The standard core unit table is immutable once built, so every [`UnitRegistry::standard`]
 /// shares one copy; mutations go through [`Arc::make_mut`] (copy-on-write).
-fn standard_unit_map() -> &'static Arc<UnitMap> {
+fn standard_core_unit_map() -> &'static Arc<UnitMap> {
     static STANDARD: std::sync::OnceLock<Arc<UnitMap>> = std::sync::OnceLock::new();
     STANDARD.get_or_init(|| {
         #[cfg(feature = "units")]
-        let units = register_metric_units();
+        let units = register_core_units();
         #[cfg(not(feature = "units"))]
         let units = UnitMap::default();
         Arc::new(units)
     })
+}
+
+/// Niche unit families (astronomical, CGS/physics, computing-niche, trade/historical,
+/// humorous) are built lazily on first lookup miss or full-table iteration so cold start
+/// only pays for core units.
+#[cfg(feature = "units")]
+fn standard_niche_unit_map() -> &'static UnitMap {
+    static NICHE: std::sync::OnceLock<UnitMap> = std::sync::OnceLock::new();
+    NICHE.get_or_init(register_niche_units)
 }
 
 #[derive(Debug)]
@@ -56,6 +65,9 @@ pub struct UnitRegistry {
     /// When `true` (set by [`UnitRegistry::standard`]), standard SI/IEC prefixed units not in
     /// the hot `units` map are resolved lazily on demand.
     allow_standard_prefixes: bool,
+    /// When `true` (set by [`UnitRegistry::standard`]), niche unit families not in the hot
+    /// `units` map are resolved lazily from [`standard_niche_unit_map`] on demand.
+    allow_niche_units: bool,
 }
 
 impl Default for UnitRegistry {
@@ -73,13 +85,14 @@ impl UnitRegistry {
             priority_derived_units: Arc::default(),
             max_exponent: 1_000.0,
             allow_standard_prefixes: false,
+            allow_niche_units: false,
         }
     }
 
     #[must_use]
     pub fn standard() -> Self {
         static PRIORITY: std::sync::OnceLock<Arc<PriorityUnits>> = std::sync::OnceLock::new();
-        let units = Arc::clone(standard_unit_map());
+        let units = Arc::clone(standard_core_unit_map());
         let priority_derived_units = Arc::clone(PRIORITY.get_or_init(|| {
             Arc::new(
                 PRIORITY_DERIVED_SYMBOLS
@@ -94,6 +107,7 @@ impl UnitRegistry {
             priority_derived_units,
             max_exponent: 1_000.0,
             allow_standard_prefixes: cfg!(feature = "units"),
+            allow_niche_units: cfg!(feature = "units"),
         }
     }
 
@@ -124,7 +138,7 @@ impl UnitRegistry {
     }
 
     pub fn is_empty(&self) -> bool {
-        self.units.is_empty()
+        self.units.is_empty() && !self.allow_niche_units
     }
 
     #[inline]
@@ -133,8 +147,17 @@ impl UnitRegistry {
             return Some(Arc::clone(unit));
         }
         #[cfg(feature = "units")]
-        if self.allow_standard_prefixes {
-            return resolve_standard_prefixed_unit(symbol);
+        {
+            if self.allow_standard_prefixes
+                && let Some(unit) = resolve_standard_prefixed_unit(symbol)
+            {
+                return Some(unit);
+            }
+            if self.allow_niche_units
+                && let Some(unit) = standard_niche_unit_map().get(symbol)
+            {
+                return Some(Arc::clone(unit));
+            }
         }
         None
     }
@@ -152,12 +175,37 @@ impl UnitRegistry {
     /// The registered unit symbols and names (`m`, `meter`, `km`, …), in no particular order.
     /// Powers like `m^2` and rare SI/IEC prefixes are understood without being eagerly listed.
     pub fn symbols(&self) -> impl Iterator<Item = &str> {
-        self.units.keys().map(Cow::as_ref)
+        #[cfg(feature = "units")]
+        let niche = self.allow_niche_units.then(standard_niche_unit_map);
+        #[cfg(not(feature = "units"))]
+        let niche: Option<&UnitMap> = None;
+
+        self.units.keys().map(Cow::as_ref).chain(
+            niche
+                .into_iter()
+                .flat_map(|map| map.keys())
+                .filter(|k| !self.units.contains_key(k.as_ref()))
+                .map(Cow::as_ref),
+        )
     }
 
     /// Registered `(symbol, unit)` pairs, avoiding repeated lookups during completion scans.
     pub fn entries(&self) -> impl Iterator<Item = (&str, &Unit)> {
-        self.units.iter().map(|(k, u)| (k.as_ref(), u.as_ref()))
+        #[cfg(feature = "units")]
+        let niche = self.allow_niche_units.then(standard_niche_unit_map);
+        #[cfg(not(feature = "units"))]
+        let niche: Option<&UnitMap> = None;
+
+        self.units
+            .iter()
+            .map(|(k, u)| (k.as_ref(), u.as_ref()))
+            .chain(
+                niche
+                    .into_iter()
+                    .flat_map(|map| map.iter())
+                    .filter(|(k, _)| !self.units.contains_key(k.as_ref()))
+                    .map(|(k, u)| (k.as_ref(), u.as_ref())),
+            )
     }
 
     /// Zero-allocation, lock-free membership check.
@@ -167,8 +215,13 @@ impl UnitRegistry {
             return true;
         }
         #[cfg(feature = "units")]
-        if self.allow_standard_prefixes && match_prefixed_unit(symbol).is_some() {
-            return true;
+        {
+            if self.allow_standard_prefixes && match_prefixed_unit(symbol).is_some() {
+                return true;
+            }
+            if self.allow_niche_units && standard_niche_unit_map().contains_key(symbol) {
+                return true;
+            }
         }
         if symbol.contains('^') {
             return self.can_parse_exponent_unit(symbol);
@@ -191,17 +244,21 @@ impl UnitRegistry {
         } else {
             #[cfg(feature = "units")]
             {
-                if !self.allow_standard_prefixes {
+                if self.allow_standard_prefixes
+                    && let Some((pref, base)) = match_prefixed_unit(base_sym)
+                {
+                    (
+                        pref.scale(base.scalar),
+                        false,
+                        Dimensions::from_i8_9(base.dims),
+                    )
+                } else if self.allow_niche_units
+                    && let Some(u) = standard_niche_unit_map().get(base_sym)
+                {
+                    (u.scalar, u.is_affine(), u.dimensions)
+                } else {
                     return false;
                 }
-                let Some((pref, base)) = match_prefixed_unit(base_sym) else {
-                    return false;
-                };
-                (
-                    pref.scale(base.scalar),
-                    false,
-                    Dimensions::from_i8_9(base.dims),
-                )
             }
             #[cfg(not(feature = "units"))]
             {

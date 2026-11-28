@@ -406,11 +406,12 @@ pub(crate) fn resolve_standard_prefixed_unit(symbol: &str) -> Option<Arc<Unit>> 
 const CELSIUS_ALIASES: &[&str] = &["celsius", "degC", "°C"];
 const FAHRENHEIT_ALIASES: &[&str] = &["fahrenheit", "degF", "°F"];
 
-// Builds the standard unit table directly into a pre-sized `FxHashMap` with `'static` borrowed
-// keys: all base/non-prefixable units plus hot prefixed units (all remaining SI/IEC prefixed
-// units are resolved lazily on miss in `UnitRegistry`).
+// Builds the core standard unit table directly into a pre-sized `FxHashMap` with `'static`
+// borrowed keys: all core base/non-prefixable units plus hot prefixed units (all remaining
+// SI/IEC prefixed units are resolved lazily on miss in `UnitRegistry`, and niche unit families
+// are built lazily via `register_niche_units`).
 #[must_use]
-pub(crate) fn register_metric_units() -> UnitMap {
+pub(crate) fn register_core_units() -> UnitMap {
     let mut map: UnitMap = FxHashMap::with_capacity_and_hasher(768, FxBuildHasher::default());
 
     let celsius = Arc::new(Unit {
@@ -462,14 +463,8 @@ pub(crate) fn register_metric_units() -> UnitMap {
     register_speed_units(&mut map);
     register_volume_and_area_units(&mut map);
     register_angle_units(&mut map);
-    register_astronomical_units(&mut map);
     register_nautical_units(&mut map);
-    register_cgs_physics_units(&mut map);
     register_typography_units(&mut map);
-    register_computing_niche_units(&mut map);
-    register_trade_historical_units(&mut map);
-    #[cfg(feature = "humorous-units")]
-    register_humorous_units(&mut map);
     #[cfg(feature = "number-scales")]
     register_number_scale_units(&mut map);
     #[cfg(feature = "currencies")]
@@ -477,6 +472,31 @@ pub(crate) fn register_metric_units() -> UnitMap {
 
     register_unit_definitions(&mut map, SI_BASE_AND_HOT_UNITS);
 
+    map
+}
+
+// Builds the niche unit families (astronomical, CGS/physics, computing-niche, trade/historical,
+// humorous) into a compact pre-sized `FxHashMap`, initialized lazily on first miss or iteration.
+#[must_use]
+pub(crate) fn register_niche_units() -> UnitMap {
+    let mut map: UnitMap = FxHashMap::with_capacity_and_hasher(112, FxBuildHasher::default());
+
+    register_astronomical_units(&mut map);
+    register_cgs_physics_units(&mut map);
+    register_computing_niche_units(&mut map);
+    register_trade_historical_units(&mut map);
+    #[cfg(feature = "humorous-units")]
+    register_humorous_units(&mut map);
+
+    map
+}
+
+/// Builds the full standard unit table (core + niche units).
+#[must_use]
+#[allow(dead_code)]
+pub(crate) fn register_metric_units() -> UnitMap {
+    let mut map = register_core_units();
+    map.extend(register_niche_units());
     map
 }
 
