@@ -487,13 +487,12 @@ impl TimeZone {
         (explicit_prefix || digits.contains(':') || digits.len() == 4) && Self::parse(s).is_ok()
     }
 
-    /// The system's local timezone at the current instant (abbreviation and offset,
-    /// including DST), resolved from `TZ` / `/etc/localtime`; UTC when unavailable.
+    /// Returns UTC; Abacus does not probe `/etc/localtime` or OS timezone databases.
+    /// Host applications should pass their local timezone via `Abacus::with_default_timezone`
+    /// or [`Date::now_in`].
     #[must_use]
     pub fn local() -> Self {
-        let (offset, abbr) =
-            crate::units::local_tz::local_offset_at_utc_ms(Date::now_utc().to_epoch_milliseconds());
-        Self::new(abbr, offset)
+        Self::utc()
     }
 
     #[must_use]
@@ -959,12 +958,11 @@ impl Date {
         Self::from_epoch_milliseconds(Self::system_epoch_ms()).with_timezone(TimeZone::utc())
     }
 
-    /// The current local wall-clock time (floating, no timezone label), using the system zone.
+    /// The current wall-clock time in UTC (floating, no timezone label). For a specific
+    /// local timezone, configure `Abacus::with_default_timezone` or call [`Date::now_in`].
     #[must_use]
     pub fn now() -> Self {
-        let utc_ms = Self::system_epoch_ms();
-        let offset = crate::units::local_tz::local_offset_minutes_at_utc_ms(utc_ms);
-        Self::from_epoch_milliseconds(utc_ms.saturating_add(i64::from(offset) * 60_000))
+        Self::from_epoch_milliseconds(Self::system_epoch_ms())
     }
 
     /// The current instant expressed as wall-clock time in `tz` (labelled with `tz`).
@@ -1033,15 +1031,10 @@ impl Date {
         }
     }
 
-    /// The UTC instant (ms since the epoch) this date denotes. Floating dates are interpreted in the
-    /// system's local zone.
+    /// The UTC instant (ms since the epoch) this date denotes (floating dates are treated as UTC).
     #[must_use]
     pub fn instant_ms(&self) -> i64 {
-        if self.timezone.is_some() {
-            self.to_epoch_milliseconds()
-        } else {
-            crate::units::local_tz::local_wall_ms_to_utc_ms(self.to_epoch_milliseconds())
-        }
+        self.to_epoch_milliseconds()
     }
 
     /// Whether the display format was chosen explicitly (by `format_date`).

@@ -8,8 +8,6 @@ pub mod events;
 pub mod hash;
 #[cfg(feature = "intervals")]
 pub mod interval;
-#[cfg(feature = "date")]
-pub(crate) mod local_tz;
 pub mod speed_overrides;
 pub mod unit;
 pub mod value;
