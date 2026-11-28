@@ -742,7 +742,7 @@ impl Abacus {
     /// implicit `*` has an empty span). Useful for syntax highlighting:
     ///
     /// ```rust
-    /// # #[cfg(feature = "units")] {
+    /// # #[cfg(all(feature = "units", feature = "stats"))] {
     /// use abacus::{Abacus, Token};
     ///
     /// let calc = Abacus::standard();
