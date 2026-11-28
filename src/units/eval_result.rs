@@ -240,6 +240,7 @@ impl EvalResult {
     }
 
     /// Rounds numbers in the result to `sig_figs` significant figures. Dates are unchanged.
+    #[cfg(feature = "sig-figs")]
     #[must_use]
     pub fn round_to_sig_figs(self, sig_figs: usize) -> Self {
         match self {
@@ -254,11 +255,13 @@ impl EvalResult {
     }
 
     /// Formats the result with `sig_figs` significant figures.
+    #[cfg(feature = "sig-figs")]
     #[must_use]
     pub fn to_display_with_sig_figs(&self, sig_figs: usize) -> String {
         self.to_display_with_sig_figs_styled(sig_figs, UnitStyle::default())
     }
 
+    #[cfg(feature = "sig-figs")]
     pub(crate) fn to_display_with_sig_figs_styled(
         &self,
         sig_figs: usize,
@@ -275,6 +278,7 @@ impl EvalResult {
         }
     }
 
+    #[cfg(feature = "sig-figs")]
     pub(crate) fn write_display_with_sig_figs_styled(
         &self,
         out: &mut impl fmt::Write,

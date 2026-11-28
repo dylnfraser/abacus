@@ -319,6 +319,7 @@ impl Value {
     }
 
     /// Rounds the displayed amount to `sig_figs` significant figures.
+    #[cfg(feature = "sig-figs")]
     #[must_use]
     pub fn round_to_sig_figs(&self, sig_figs: usize) -> Self {
         let amt = self.amount();
@@ -331,11 +332,13 @@ impl Value {
     }
 
     /// Formats the value with `sig_figs` significant figures.
+    #[cfg(feature = "sig-figs")]
     #[must_use]
     pub fn to_display_with_sig_figs(&self, sig_figs: usize) -> String {
         self.to_display_with_sig_figs_styled(sig_figs, UnitStyle::default())
     }
 
+    #[cfg(feature = "sig-figs")]
     pub(crate) fn to_display_with_sig_figs_styled(
         &self,
         sig_figs: usize,
@@ -346,6 +349,7 @@ impl Value {
         s
     }
 
+    #[cfg(feature = "sig-figs")]
     pub(crate) fn write_display_with_sig_figs_styled(
         &self,
         out: &mut impl fmt::Write,
@@ -843,7 +847,7 @@ fn denoised(v: f64) -> f64 {
 const NOISE_MAX_DIGITS: usize = 12;
 
 /// Screening tolerance for [`denoised`]; generous compared to the few ulps of error in
-/// [`round_f64_sig_figs`], so it never rejects a candidate the exact check would accept.
+/// [`round_to_decimal_exponent`], so it never rejects a candidate the exact check would accept.
 const NOISE_SCREEN_ULPS: u64 = 64;
 
 /// A small stack buffer implementing [`fmt::Write`], for formatting numbers and unit symbols
@@ -924,7 +928,15 @@ fn write_engineering<W: fmt::Write>(out: &mut W, val: f64) -> fmt::Result {
 /// (`ft/in` = `12.000000000000002`) to that value. Genuine long fractions such as
 /// `1/12` differ from their 12-figure rounding by far more than the tolerance and are kept.
 pub(crate) fn snap_float_noise(value: f64) -> f64 {
-    let snapped = round_f64_sig_figs(value, 12);
+    if !value.is_finite() || value == 0.0 {
+        return value;
+    }
+    #[allow(clippy::cast_possible_truncation)]
+    let magnitude = value.abs().log10().floor() as i32;
+    let Some(k) = 11i32.checked_sub(magnitude) else {
+        return value;
+    };
+    let snapped = round_to_decimal_exponent(value, k);
     if (snapped - value).abs() <= 1e-14 * value.abs() {
         snapped
     } else {
@@ -991,6 +1003,7 @@ fn round_to_decimal_exponent(val: f64, k: i32) -> f64 {
 }
 
 /// Rounds `val` to `sig_figs` significant figures.
+#[cfg(feature = "sig-figs")]
 #[must_use]
 pub fn round_f64_sig_figs(val: f64, sig_figs: usize) -> f64 {
     if sig_figs == 0 || !val.is_finite() || val == 0.0 {
@@ -1007,6 +1020,7 @@ pub fn round_f64_sig_figs(val: f64, sig_figs: usize) -> f64 {
     round_to_decimal_exponent(val, k)
 }
 
+#[cfg(feature = "sig-figs")]
 fn write_f64_sig_figs<W: fmt::Write>(out: &mut W, val: f64, sig_figs: usize) -> fmt::Result {
     let sig_figs = sig_figs.min(MAX_FORMAT_PRECISION);
     if sig_figs == 0 || !val.is_finite() {

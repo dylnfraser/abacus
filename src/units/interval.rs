@@ -839,6 +839,7 @@ impl Interval {
     }
 
     /// Rounds both endpoints to `sig_figs` significant figures.
+    #[cfg(feature = "sig-figs")]
     #[must_use]
     pub fn round_to_sig_figs(&self, sig_figs: usize) -> Self {
         Self {
@@ -849,11 +850,13 @@ impl Interval {
     }
 
     /// Formats the interval with `sig_figs` significant figures on each endpoint.
+    #[cfg(feature = "sig-figs")]
     #[must_use]
     pub fn to_display_with_sig_figs(&self, sig_figs: usize) -> String {
         self.to_display_with_sig_figs_styled(sig_figs, UnitStyle::default())
     }
 
+    #[cfg(feature = "sig-figs")]
     pub(crate) fn to_display_with_sig_figs_styled(
         &self,
         sig_figs: usize,
@@ -864,6 +867,7 @@ impl Interval {
         out
     }
 
+    #[cfg(feature = "sig-figs")]
     pub(crate) fn write_display_with_sig_figs_styled(
         &self,
         out: &mut impl fmt::Write,

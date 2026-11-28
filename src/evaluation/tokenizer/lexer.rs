@@ -1410,6 +1410,7 @@ impl<'a> Lexer<'a, '_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(feature = "sig-figs")]
     use crate::evaluation::tokenizer::sig_figs::{
         count_significant_figures, min_significant_figures_in_expr,
     };
@@ -1567,6 +1568,7 @@ mod tests {
         assert_eq!(span, Span::new(8, 11));
     }
 
+    #[cfg(feature = "sig-figs")]
     #[test]
     fn test_significant_figures_counting() {
         assert_eq!(count_significant_figures("12.30"), Some(4));
@@ -1579,6 +1581,7 @@ mod tests {
         assert_eq!(count_significant_figures("5"), Some(1));
     }
 
+    #[cfg(feature = "sig-figs")]
     #[test]
     fn test_min_significant_figures_scan() {
         assert_eq!(min_significant_figures_in_expr("12.3 * 4.567"), Some(3));

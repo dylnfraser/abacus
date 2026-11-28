@@ -39,112 +39,6 @@ pub fn nth_weekday_of_month(
     }
 }
 
-/// The calendar quarter (1 to 4) containing `date`.
-#[must_use]
-pub fn quarter_of(date: &Date) -> u32 {
-    match date.month {
-        1..=3 => 1,
-        4..=6 => 2,
-        7..=9 => 3,
-        _ => 4,
-    }
-}
-
-/// The first day of `quarter` in `year`.
-#[must_use]
-pub fn quarter_start_date(quarter: u32, year: i32) -> Date {
-    match quarter {
-        1 => Date::new(year, 1, 1),
-        2 => Date::new(year, 4, 1),
-        3 => Date::new(year, 7, 1),
-        _ => Date::new(year, 10, 1),
-    }
-}
-
-/// The last day of `quarter` in `year`.
-#[must_use]
-pub fn quarter_end_date(quarter: u32, year: i32) -> Date {
-    match quarter {
-        1 => Date::new(year, 3, 31),
-        2 => Date::new(year, 6, 30),
-        3 => Date::new(year, 9, 30),
-        _ => Date::new(year, 12, 31),
-    }
-}
-
-/// The last day of the quarter containing `ref_date`.
-#[must_use]
-pub fn end_of_quarter(ref_date: &Date) -> Date {
-    quarter_end_date(quarter_of(ref_date), ref_date.year)
-}
-
-/// The last day of the quarter after the one containing `ref_date`.
-#[must_use]
-pub fn end_of_next_quarter(ref_date: &Date) -> Date {
-    let q = quarter_of(ref_date);
-    if q == 4 {
-        quarter_end_date(1, ref_date.year.saturating_add(1))
-    } else {
-        quarter_end_date(q + 1, ref_date.year)
-    }
-}
-
-/// The first day of the quarter after the one containing `ref_date`.
-#[must_use]
-pub fn start_of_next_quarter(ref_date: &Date) -> Date {
-    let q = quarter_of(ref_date);
-    if q == 4 {
-        quarter_start_date(1, ref_date.year.saturating_add(1))
-    } else {
-        quarter_start_date(q + 1, ref_date.year)
-    }
-}
-
-/// The last day of `ref_date`'s month.
-#[must_use]
-pub fn end_of_month(ref_date: &Date) -> Date {
-    Date::new(
-        ref_date.year,
-        ref_date.month,
-        days_in_month(ref_date.year, ref_date.month),
-    )
-}
-
-/// The first day of `ref_date`'s month.
-#[must_use]
-pub fn start_of_month(ref_date: &Date) -> Date {
-    Date::new(ref_date.year, ref_date.month, 1)
-}
-
-/// The last day of the month after `ref_date`'s.
-#[must_use]
-pub fn end_of_next_month(ref_date: &Date) -> Date {
-    let (year, month) = if ref_date.month == 12 {
-        (ref_date.year.saturating_add(1), 1)
-    } else {
-        (ref_date.year, ref_date.month.saturating_add(1))
-    };
-    Date::new(year, month, days_in_month(year, month))
-}
-
-/// December 31 of `ref_date`'s year.
-#[must_use]
-pub fn end_of_year(ref_date: &Date) -> Date {
-    Date::new(ref_date.year, 12, 31)
-}
-
-/// January 1 of `ref_date`'s year.
-#[must_use]
-pub fn start_of_year(ref_date: &Date) -> Date {
-    Date::new(ref_date.year, 1, 1)
-}
-
-/// January 1 of the year after `ref_date`'s.
-#[must_use]
-pub fn start_of_next_year(ref_date: &Date) -> Date {
-    Date::new(ref_date.year.saturating_add(1), 1, 1)
-}
-
 // Named holidays and annual events
 
 #[must_use]
@@ -276,14 +170,5 @@ mod tests {
                 "easter not Sunday for year {y}: {d}"
             );
         }
-    }
-
-    #[test]
-    fn event_helpers_saturate_at_max_year() {
-        let dec = Date::new(i32::MAX, 12, 31);
-        assert_eq!(end_of_next_quarter(&dec).year, i32::MAX);
-        assert_eq!(start_of_next_quarter(&dec).year, i32::MAX);
-        assert_eq!(end_of_next_month(&dec).year, i32::MAX);
-        assert_eq!(start_of_next_year(&dec).year, i32::MAX);
     }
 }

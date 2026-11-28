@@ -22,6 +22,7 @@ pub const SWITCH_OPTIONS: &[&str] = &[
 /// Options that take a value (`--decimals 2` or `--decimals=2`).
 pub const VALUE_OPTIONS: &[&str] = &[
     "--decimals",
+    #[cfg(feature = "sig-figs")]
     "--sig-figs",
     "--notation",
     "--unit-style",
@@ -71,6 +72,7 @@ pub const OPTIONS_HELP: &str = "  --degrees, --radians, --gradians
 pub struct EngineOptions {
     pub angle_mode: Option<AngleMode>,
     pub decimals: Option<usize>,
+    #[cfg(feature = "sig-figs")]
     pub sig_figs: Option<usize>,
     pub notation: Option<Notation>,
     pub unit_style: Option<UnitStyle>,
@@ -92,6 +94,7 @@ impl EngineOptions {
         if let Some(n) = self.decimals {
             calc.set_decimal_places(n);
         }
+        #[cfg(feature = "sig-figs")]
         if let Some(n) = self.sig_figs {
             calc.set_significant_figures(n);
         }
@@ -147,6 +150,7 @@ impl EngineOptions {
                 }
                 self.decimals = Some(n);
             }
+            #[cfg(feature = "sig-figs")]
             "--sig-figs" => {
                 let n = count()?;
                 if n == 0 {

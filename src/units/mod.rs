@@ -2,7 +2,7 @@
 pub mod date;
 pub mod dimensions;
 pub mod eval_result;
-#[cfg(feature = "date")]
+#[cfg(feature = "events")]
 pub mod events;
 #[cfg(feature = "hash-results")]
 pub mod hash;

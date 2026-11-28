@@ -1,7 +1,9 @@
 use std::cell::OnceCell;
 
 use crate::AbacusError;
-use crate::units::date::{Date, DayOfWeek, FLAG_EXPLICIT_MERIDIEM, FLAG_TIME_ONLY, Time, TimeZone};
+use crate::units::date::{
+    Date, DayOfWeek, FLAG_EXPLICIT_MERIDIEM, FLAG_TIME_ONLY, Time, TimeZone, days_in_month,
+};
 
 /// Whether the start of `rest` continues an identifier (alphanumeric or `_`, including Unicode
 /// letters/digits so `"maý"` does not match `"may"` and `"today_sales"` does not match `"today"`).
@@ -45,12 +47,17 @@ const DATE_PHRASE_FIRST_WORDS: &[&str] = &[
     "aug",
     "august",
     "beginning",
+    #[cfg(feature = "events")]
     "black",
+    #[cfg(feature = "events")]
     "boxing",
+    #[cfg(feature = "events")]
     "christmas",
+    #[cfg(feature = "events")]
     "cyber",
     "dec",
     "december",
+    #[cfg(feature = "events")]
     "easter",
     "end",
     "feb",
@@ -60,7 +67,9 @@ const DATE_PHRASE_FIRST_WORDS: &[&str] = &[
     "fourth",
     "fri",
     "friday",
+    #[cfg(feature = "events")]
     "halloween",
+    #[cfg(feature = "events")]
     "independence",
     "jan",
     "january",
@@ -68,18 +77,25 @@ const DATE_PHRASE_FIRST_WORDS: &[&str] = &[
     "july",
     "jun",
     "june",
+    #[cfg(feature = "events")]
     "juneteenth",
+    #[cfg(feature = "events")]
     "labor",
+    #[cfg(feature = "events")]
     "labour",
     "last",
     "mar",
     "march",
+    #[cfg(feature = "events")]
     "martin",
     "may",
+    #[cfg(feature = "events")]
     "memorial",
+    #[cfg(feature = "events")]
     "mlk",
     "mon",
     "monday",
+    #[cfg(feature = "events")]
     "new",
     "next",
     "nov",
@@ -88,10 +104,13 @@ const DATE_PHRASE_FIRST_WORDS: &[&str] = &[
     "oct",
     "october",
     "past",
+    #[cfg(feature = "events")]
     "president",
+    #[cfg(feature = "events")]
     "presidents",
     "previous",
     "quarter",
+    #[cfg(feature = "events")]
     "remembrance",
     "sat",
     "saturday",
@@ -99,11 +118,13 @@ const DATE_PHRASE_FIRST_WORDS: &[&str] = &[
     "sep",
     "sept",
     "september",
+    #[cfg(feature = "events")]
     "st",
     "start",
     "sun",
     "sunday",
     "tdy",
+    #[cfg(feature = "events")]
     "thanksgiving",
     "third",
     "this",
@@ -116,11 +137,15 @@ const DATE_PHRASE_FIRST_WORDS: &[&str] = &[
     "tue",
     "tues",
     "tuesday",
+    #[cfg(feature = "events")]
     "valentine",
+    #[cfg(feature = "events")]
     "valentines",
+    #[cfg(feature = "events")]
     "veterans",
     "wed",
     "wednesday",
+    #[cfg(feature = "events")]
     "xmas",
     "yesterday",
 ];
@@ -381,6 +406,7 @@ fn parse_day_number(s: &str) -> Option<(u32, usize)> {
 
 /// The year in which an annually recurring event falls next (on or after the reference calendar
 /// date) when no year is given.
+#[cfg(feature = "events")]
 fn next_occurrence_year(ref_date: &Date, this_year: &Date) -> i32 {
     if this_year.to_epoch_days() < ref_date.to_epoch_days() {
         ref_date.year.saturating_add(1)
@@ -389,6 +415,7 @@ fn next_occurrence_year(ref_date: &Date, this_year: &Date) -> i32 {
     }
 }
 
+#[cfg(feature = "events")]
 fn try_parse_nth_weekday_of_month(
     s: &str,
     ref_date: &LazyRefDate<'_>,
@@ -436,9 +463,46 @@ fn try_parse_nth_weekday_of_month(
     Ok(Some((date, total_len)))
 }
 
+fn quarter_of(date: &Date) -> u32 {
+    match date.month {
+        1..=3 => 1,
+        4..=6 => 2,
+        7..=9 => 3,
+        _ => 4,
+    }
+}
+
+fn quarter_start_date(quarter: u32, year: i32) -> Date {
+    match quarter {
+        1 => Date::new(year, 1, 1),
+        2 => Date::new(year, 4, 1),
+        3 => Date::new(year, 7, 1),
+        _ => Date::new(year, 10, 1),
+    }
+}
+
+fn quarter_end_date(quarter: u32, year: i32) -> Date {
+    match quarter {
+        1 => Date::new(year, 3, 31),
+        2 => Date::new(year, 6, 30),
+        3 => Date::new(year, 9, 30),
+        _ => Date::new(year, 12, 31),
+    }
+}
+
+fn end_of_next_month(ref_date: &Date) -> Date {
+    let (year, month) = if ref_date.month == 12 {
+        (ref_date.year.saturating_add(1), 1)
+    } else {
+        (ref_date.year, ref_date.month.saturating_add(1))
+    };
+    Date::new(year, month, days_in_month(year, month))
+}
+
 fn try_parse_period_boundary(s: &str, ref_date: &LazyRefDate<'_>) -> Option<(Date, usize)> {
     if let Some(len) = strip_word_prefix(s, "quarter end") {
-        return Some((crate::units::events::end_of_quarter(ref_date.get()), len));
+        let rd = ref_date.get();
+        return Some((quarter_end_date(quarter_of(rd), rd.year), len));
     }
 
     let is_end = if let Some(len) = strip_word_prefix(s, "end of") {
@@ -469,10 +533,16 @@ fn try_parse_period_boundary(s: &str, ref_date: &LazyRefDate<'_>) -> Option<(Dat
         if let Some(len) = strip_word_prefix(rest, "next quarter") {
             let rd = ref_date.get();
             let total = prefix_len + ws_after_prefix + article_len + len;
-            let date = if is_end {
-                crate::units::events::end_of_next_quarter(rd)
+            let q = quarter_of(rd);
+            let (next_q, next_year) = if q == 4 {
+                (1, rd.year.saturating_add(1))
             } else {
-                crate::units::events::start_of_next_quarter(rd)
+                (q + 1, rd.year)
+            };
+            let date = if is_end {
+                quarter_end_date(next_q, next_year)
+            } else {
+                quarter_start_date(next_q, next_year)
             };
             return Some((date, total));
         }
@@ -485,11 +555,11 @@ fn try_parse_period_boundary(s: &str, ref_date: &LazyRefDate<'_>) -> Option<(Dat
             } else {
                 (rd.year, 0)
             };
-            let q = crate::units::events::quarter_of(rd);
+            let q = quarter_of(rd);
             let date = if is_end {
-                crate::units::events::quarter_end_date(q, year)
+                quarter_end_date(q, year)
             } else {
-                crate::units::events::quarter_start_date(q, year)
+                quarter_start_date(q, year)
             };
             let total = prefix_len + ws_after_prefix + article_len + len + year_len;
             return Some((date, total));
@@ -504,9 +574,9 @@ fn try_parse_period_boundary(s: &str, ref_date: &LazyRefDate<'_>) -> Option<(Dat
                     (ref_date.get().year, 0)
                 };
                 let date = if is_end {
-                    crate::units::events::quarter_end_date(q_num, year)
+                    quarter_end_date(q_num, year)
                 } else {
-                    crate::units::events::quarter_start_date(q_num, year)
+                    quarter_start_date(q_num, year)
                 };
                 let total = prefix_len + ws_after_prefix + article_len + len + year_len;
                 return Some((date, total));
@@ -517,7 +587,7 @@ fn try_parse_period_boundary(s: &str, ref_date: &LazyRefDate<'_>) -> Option<(Dat
             let rd = ref_date.get();
             let total = prefix_len + ws_after_prefix + article_len + len;
             let date = if is_end {
-                crate::units::events::end_of_next_month(rd)
+                end_of_next_month(rd)
             } else {
                 Date::new(rd.year, rd.month, 1).add_months(1)
             };
@@ -528,9 +598,9 @@ fn try_parse_period_boundary(s: &str, ref_date: &LazyRefDate<'_>) -> Option<(Dat
             let rd = ref_date.get();
             let total = prefix_len + ws_after_prefix + article_len + len;
             let date = if is_end {
-                crate::units::events::end_of_month(rd)
+                Date::new(rd.year, rd.month, days_in_month(rd.year, rd.month))
             } else {
-                crate::units::events::start_of_month(rd)
+                Date::new(rd.year, rd.month, 1)
             };
             return Some((date, total));
         }
@@ -541,7 +611,7 @@ fn try_parse_period_boundary(s: &str, ref_date: &LazyRefDate<'_>) -> Option<(Dat
             let date = if is_end {
                 Date::new(rd.year.saturating_add(1), 12, 31)
             } else {
-                crate::units::events::start_of_next_year(rd)
+                Date::new(rd.year.saturating_add(1), 1, 1)
             };
             return Some((date, total));
         }
@@ -550,9 +620,9 @@ fn try_parse_period_boundary(s: &str, ref_date: &LazyRefDate<'_>) -> Option<(Dat
             let rd = ref_date.get();
             let total = prefix_len + ws_after_prefix + article_len + len;
             let date = if is_end {
-                crate::units::events::end_of_year(rd)
+                Date::new(rd.year, 12, 31)
             } else {
-                crate::units::events::start_of_year(rd)
+                Date::new(rd.year, 1, 1)
             };
             return Some((date, total));
         }
@@ -561,6 +631,7 @@ fn try_parse_period_boundary(s: &str, ref_date: &LazyRefDate<'_>) -> Option<(Dat
     None
 }
 
+#[cfg(feature = "events")]
 #[derive(Clone, Copy)]
 enum Holiday {
     ChristmasEve,
@@ -584,6 +655,7 @@ enum Holiday {
     Easter,
 }
 
+#[cfg(feature = "events")]
 impl Holiday {
     fn date(self, year: i32) -> Date {
         use crate::units::events;
@@ -611,6 +683,7 @@ impl Holiday {
     }
 }
 
+#[cfg(feature = "events")]
 const HOLIDAYS: &[(&str, Holiday)] = &[
     ("christmas eve", Holiday::ChristmasEve),
     ("christmas day", Holiday::Christmas),
@@ -656,6 +729,7 @@ const HOLIDAYS: &[(&str, Holiday)] = &[
 
 /// Parses a named holiday (`christmas`, `thanksgiving 2027`). Without a year, the next occurrence
 /// on or after the reference calendar date is used.
+#[cfg(feature = "events")]
 fn try_parse_named_holiday(s: &str, ref_date: &LazyRefDate<'_>) -> Option<(Date, usize)> {
     let first = s.as_bytes().first()?.to_ascii_lowercase();
     for &(name, holiday) in HOLIDAYS {
@@ -789,12 +863,14 @@ fn try_parse_event_date(
         return Ok(Some(res));
     }
     if maybe_phrase {
+        #[cfg(feature = "events")]
         if let Some(res) = try_parse_nth_weekday_of_month(s, ref_date)? {
             return Ok(Some(res));
         }
         if let Some(res) = try_parse_period_boundary(s, ref_date) {
             return Ok(Some(res));
         }
+        #[cfg(feature = "events")]
         return Ok(try_parse_named_holiday(s, ref_date));
     }
     Ok(None)
@@ -1194,9 +1270,14 @@ mod tests {
 
     #[test]
     fn prefilter_matches_phrase_starts_only() {
-        assert!(could_start_date_phrase("Christmas"));
-        assert!(could_start_date_phrase("valentine's day"));
-        assert!(could_start_date_phrase("4th of july"));
+        #[cfg(feature = "events")]
+        {
+            assert!(could_start_date_phrase("Christmas"));
+            assert!(could_start_date_phrase("valentine's day"));
+            assert!(could_start_date_phrase("4th of july"));
+        }
+        assert!(could_start_date_phrase("May 16, 2026"));
+        assert!(could_start_date_phrase("end of month"));
         assert!(!could_start_date_phrase("meters"));
         assert!(!could_start_date_phrase("sqrt(2)"));
     }

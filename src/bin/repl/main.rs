@@ -92,6 +92,7 @@ const OPTIONS: &[(&str, &[&str], &str)] = &[
         "trig angle unit",
     ),
     ("decimals", &["off"], "decimal places"),
+    #[cfg(feature = "sig-figs")]
     ("sig-figs", &["off"], "significant figures"),
     (
         "notation",
@@ -306,13 +307,19 @@ fn set(session: &mut Session, key: &str, value: &str) -> Result<(), String> {
         ("decimals", "off") => {
             calc.set_decimal_places(None);
         }
+        #[cfg(feature = "sig-figs")]
         ("sig-figs", "off") => {
             calc.set_significant_figures(None);
         }
         ("timezone", "off") => {
             calc.set_default_timezone(None);
         }
-        ("decimals" | "sig-figs" | "notation" | "unit-style" | "timezone" | "date-format", _) => {
+        #[cfg(feature = "sig-figs")]
+        ("sig-figs", _) => {
+            cli_options::apply_option(calc, &format!("--{key}"), value)
+                .map_err(|e| e.trim_start_matches("--").to_string())?;
+        }
+        ("decimals" | "notation" | "unit-style" | "timezone" | "date-format", _) => {
             cli_options::apply_option(calc, &format!("--{key}"), value)
                 .map_err(|e| e.trim_start_matches("--").to_string())?;
         }
@@ -361,6 +368,7 @@ fn settings(session: &Session, color: bool) -> String {
     [
         ("angle", angle.to_string()),
         ("decimals", or_off(calc.decimal_places())),
+        #[cfg(feature = "sig-figs")]
         ("sig-figs", or_off(calc.significant_figures())),
         (
             "notation",

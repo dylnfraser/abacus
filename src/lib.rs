@@ -12,9 +12,11 @@
         feature = "hypothesis-tests",
         feature = "distributions",
         feature = "date",
+        feature = "events",
         feature = "financial",
         feature = "number-scales",
         feature = "currencies",
+        feature = "sig-figs",
         feature = "intervals",
         feature = "hash-results",
         feature = "compiled-vm",
@@ -76,6 +78,7 @@ pub use evaluation::tokenizer::registry::{
     token_registry::TokenRegistry, unary::operators::UnaryOp,
 };
 
+#[cfg(feature = "sig-figs")]
 pub use evaluation::tokenizer::sig_figs::{
     count_significant_figures, min_significant_figures_in_expr,
 };
@@ -130,7 +133,9 @@ pub struct Abacus {
     tokens: TokenRegistry,
     #[cfg(feature = "date")]
     date_format: DateFormat,
+    #[cfg(feature = "sig-figs")]
     significant_figures: Option<usize>,
+    #[cfg(feature = "sig-figs")]
     follow_significant_figures: bool,
     auto_derived_units: bool,
     angle_mode: AngleMode,
@@ -278,7 +283,9 @@ impl Abacus {
             tokens,
             #[cfg(feature = "date")]
             date_format: DateFormat::default(),
+            #[cfg(feature = "sig-figs")]
             significant_figures: None,
+            #[cfg(feature = "sig-figs")]
             follow_significant_figures: false,
             auto_derived_units: true,
             angle_mode: AngleMode::default(),
@@ -393,9 +400,13 @@ impl Abacus {
         weekend: WeekendDays => with_weekend, set_weekend;
     }
 
+    #[cfg(feature = "sig-figs")]
     eval_settings! {
         /// Round results to the fewest significant figures among the input's numeric literals.
         follow_significant_figures: bool => with_follow_significant_figures, set_follow_significant_figures;
+    }
+
+    eval_settings! {
         /// Reduce composite results to derived SI units (`N*m` → `J`).
         auto_derived_units: bool => with_auto_derived_units, set_auto_derived_units;
         /// Angle unit assumed for bare numbers passed to `sin`/`cos`/`tan` and returned by the
@@ -416,9 +427,13 @@ impl Abacus {
         thousands_separator: bool => with_thousands_separator, set_thousands_separator;
     }
 
+    #[cfg(feature = "sig-figs")]
     optional_settings! {
         /// Round results to this many significant figures.
         significant_figures: usize => with_significant_figures, set_significant_figures;
+    }
+
+    optional_settings! {
         /// Round results to this many decimal places.
         decimal_places: usize => with_decimal_places, set_decimal_places;
     }
@@ -1159,10 +1174,19 @@ impl Abacus {
                 true
             }
         };
+        let no_sig_figs = {
+            #[cfg(feature = "sig-figs")]
+            {
+                self.significant_figures.is_none() && !self.follow_significant_figures
+            }
+            #[cfg(not(feature = "sig-figs"))]
+            {
+                true
+            }
+        };
         if no_interval_override
             && self.decimal_places.is_none()
-            && self.significant_figures.is_none()
-            && !self.follow_significant_figures
+            && no_sig_figs
             && self.unit_display_overrides.is_empty()
         {
             return Self::round_currency_default(res);
@@ -1196,27 +1220,42 @@ impl Abacus {
     #[cold]
     #[inline(never)]
     fn apply_configured_output_settings(&self, mut res: EvalResult, expr: &str) -> EvalResult {
+        #[cfg(not(feature = "sig-figs"))]
+        let _ = expr;
         #[cfg(feature = "intervals")]
         if let Some(style) = self.interval_style {
             res = res.with_interval_style(style);
         }
 
+        let no_sig_figs = {
+            #[cfg(feature = "sig-figs")]
+            {
+                self.significant_figures.is_none() && !self.follow_significant_figures
+            }
+            #[cfg(not(feature = "sig-figs"))]
+            {
+                true
+            }
+        };
         if let Some(dec) = self.decimal_places {
             res = res.round_to_decimals(dec);
-        } else if self.significant_figures.is_none() && !self.follow_significant_figures {
+        } else if no_sig_figs {
             res = Self::round_currency_default(res);
         }
 
-        let effective_sig_figs = self.significant_figures.or_else(|| {
-            if self.follow_significant_figures {
-                min_significant_figures_in_expr(expr)
-            } else {
-                None
-            }
-        });
+        #[cfg(feature = "sig-figs")]
+        {
+            let effective_sig_figs = self.significant_figures.or_else(|| {
+                if self.follow_significant_figures {
+                    min_significant_figures_in_expr(expr)
+                } else {
+                    None
+                }
+            });
 
-        if let Some(sig) = effective_sig_figs {
-            res = res.round_to_sig_figs(sig);
+            if let Some(sig) = effective_sig_figs {
+                res = res.round_to_sig_figs(sig);
+            }
         }
 
         if !self.unit_display_overrides.is_empty() {
@@ -1330,9 +1369,16 @@ impl Abacus {
             Notation::Standard => {
                 if let Some(decimals) = self.decimal_places {
                     res.write_display_with_decimals_styled(out, decimals, unit_style, thousands)
-                } else if let Some(sig_figs) = self.significant_figures {
-                    res.write_display_with_sig_figs_styled(out, sig_figs, unit_style, thousands)
                 } else {
+                    #[cfg(feature = "sig-figs")]
+                    if let Some(sig_figs) = self.significant_figures {
+                        return res.write_display_with_sig_figs_styled(
+                            out,
+                            sig_figs,
+                            unit_style,
+                            thousands,
+                        );
+                    }
                     res.write_display_styled(out, unit_style, thousands)
                 }
             }

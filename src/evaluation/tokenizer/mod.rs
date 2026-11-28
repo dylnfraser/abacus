@@ -4,5 +4,6 @@ pub mod implicit;
 pub mod lexer;
 pub mod number;
 pub mod registry;
+#[cfg(feature = "sig-figs")]
 pub mod sig_figs;
 pub mod tokens;
