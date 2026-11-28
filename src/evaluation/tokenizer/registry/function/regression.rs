@@ -40,11 +40,7 @@ struct RegStats {
 }
 
 impl RegStats {
-    fn compute(
-        x_data: &[Value],
-        y_data: &[Value],
-        compute_se: bool,
-    ) -> Result<Self, AbacusError> {
+    fn compute(x_data: &[Value], y_data: &[Value], compute_se: bool) -> Result<Self, AbacusError> {
         let len = x_data.len();
         let n = len as f64;
         if n < 2.0 {
@@ -258,7 +254,10 @@ fn linreg_hash_fn(args: &[Value]) -> Result<EvalResult, AbacusError> {
         AbacusValue::from_canonical(stats.slope(), Arc::clone(&slope_unit)),
     );
     if let Some((_, slope_se)) = se_pair {
-        hash.insert("slope_se", AbacusValue::from_canonical(slope_se, slope_unit));
+        hash.insert(
+            "slope_se",
+            AbacusValue::from_canonical(slope_se, slope_unit),
+        );
     }
 
     Ok(EvalResult::Hash(hash))

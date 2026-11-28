@@ -145,9 +145,7 @@ impl Hash {
         unit_style: UnitStyle,
         thousands: bool,
     ) -> fmt::Result {
-        self.write_with(out, |v, w| {
-            v.write_display_styled(w, unit_style, thousands)
-        })
+        self.write_with(out, |v, w| v.write_display_styled(w, unit_style, thousands))
     }
 
     /// Rounds every value to `sig_figs` significant figures.
@@ -283,7 +281,9 @@ impl Hash {
         out: &mut impl fmt::Write,
         unit_style: UnitStyle,
     ) -> fmt::Result {
-        self.write_with(out, |v, w| v.write_display_engineering_styled(w, unit_style))
+        self.write_with(out, |v, w| {
+            v.write_display_engineering_styled(w, unit_style)
+        })
     }
 
     fn write_with<W: fmt::Write>(

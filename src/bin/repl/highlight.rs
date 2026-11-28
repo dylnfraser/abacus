@@ -209,9 +209,9 @@ fn bracket_pairs(line: &str) -> Vec<(usize, Option<usize>)> {
 /// on the next line.
 pub fn unclosed(line: &str) -> bool {
     let pairs = bracket_pairs(line);
-    pairs.iter().any(|&(at, partner)| {
-        partner.is_none() && matches!(line.as_bytes()[at], b'(' | b'[')
-    })
+    pairs
+        .iter()
+        .any(|&(at, partner)| partner.is_none() && matches!(line.as_bytes()[at], b'(' | b'['))
 }
 
 /// The bracket just before or under byte `pos`, and its partner: both marked as a pair, or
@@ -263,12 +263,10 @@ fn overlay(mut spans: Vec<(Span, Style)>, marks: &[(usize, Style)]) -> Vec<(Span
 }
 
 /// Renders `line` with ANSI colours from precomputed `spans` and optional bracket matching at `cursor`.
-pub fn render_highlighted(
-    line: &str,
-    spans: &[(Span, Style)],
-    cursor: Option<usize>,
-) -> String {
-    let marks = cursor.map(|pos| bracket_marks(line, pos)).unwrap_or_default();
+pub fn render_highlighted(line: &str, spans: &[(Span, Style)], cursor: Option<usize>) -> String {
+    let marks = cursor
+        .map(|pos| bracket_marks(line, pos))
+        .unwrap_or_default();
     let owned_spans;
     let effective: &[(Span, Style)] = if marks.is_empty() {
         spans
@@ -362,8 +360,8 @@ pub fn group_digits(text: &str) -> String {
         let before_prev = prev.and_then(|p| text[..start - p.len_utf8()].chars().next_back());
         // `..` is a range separator (`1234..5678`), not a decimal point.
         let after_decimal = prev == Some('.') && before_prev != Some('.');
-        let continues_something = after_decimal
-            || prev.is_some_and(|c| c == '^' || c == '_' || c.is_alphanumeric());
+        let continues_something =
+            after_decimal || prev.is_some_and(|c| c == '^' || c == '_' || c.is_alphanumeric());
         let exponent =
             matches!(prev, Some('-' | '+')) && matches!(before_prev, Some('e' | 'E' | '^'));
         let run = &bytes[start..i];

@@ -32,9 +32,8 @@ fn is_radix_target(sym: &str) -> bool {
 fn match_rel_time_op(remaining: &str) -> Option<(&'static str, usize)> {
     let b = remaining.as_bytes();
     let len = b.len();
-    let is_boundary = |idx: usize| {
-        idx == len || !(b[idx].is_ascii_alphanumeric() || b[idx] == b'_')
-    };
+    let is_boundary =
+        |idx: usize| idx == len || !(b[idx].is_ascii_alphanumeric() || b[idx] == b'_');
 
     if len >= 5 && b[..5].eq_ignore_ascii_case(b"after") && is_boundary(5) {
         return Some(("after", 5));
@@ -317,7 +316,8 @@ fn resolve_indefinite_article<'a>(
         && next_word != "in"
         && !CONVERSION_KEYWORDS.contains(&next_word)
         && unit_registry.contains(next_word))
-        || (could_start_multi_word_unit(rest) && matches_multi_word_unit(rest, unit_registry).is_some());
+        || (could_start_multi_word_unit(rest)
+            && matches_multi_word_unit(rest, unit_registry).is_some());
     let prev_is_quantity = matches!(prev, Some(Token::Unit(_) | Token::Val(_) | Token::Float(_)));
 
     if prev_is_quantity && next_is_unit {
@@ -500,7 +500,11 @@ fn matches_multi_word_unit(rest: &str, unit_registry: &UnitRegistry) -> Option<&
 #[inline]
 fn is_numeric_date_candidate(s: &str) -> bool {
     let bytes = s.as_bytes();
-    let d_len = bytes.iter().take(5).take_while(|b| b.is_ascii_digit()).count();
+    let d_len = bytes
+        .iter()
+        .take(5)
+        .take_while(|b| b.is_ascii_digit())
+        .count();
     if d_len == 0 || d_len > 4 {
         return false;
     }
@@ -557,10 +561,22 @@ fn is_numeric_date_candidate(s: &str) -> bool {
                     rest.len() >= 3
                         && matches!(
                             &rest.as_bytes()[..2],
-                            b"st" | b"ST" | b"St" | b"sT"
-                                | b"nd" | b"ND" | b"Nd" | b"nD"
-                                | b"rd" | b"RD" | b"Rd" | b"rD"
-                                | b"th" | b"TH" | b"Th" | b"tH"
+                            b"st"
+                                | b"ST"
+                                | b"St"
+                                | b"sT"
+                                | b"nd"
+                                | b"ND"
+                                | b"Nd"
+                                | b"nD"
+                                | b"rd"
+                                | b"RD"
+                                | b"Rd"
+                                | b"rD"
+                                | b"th"
+                                | b"TH"
+                                | b"Th"
+                                | b"tH"
                         )
                         && rest.as_bytes()[2].is_ascii_whitespace()
                 }
@@ -654,7 +670,8 @@ fn lex_raw<'a>(
             Ok((token, len)) => {
                 lexer.advance(len);
                 if !needs_resolve && let Some(prev) = lexer.tokens.last() {
-                    needs_resolve = pair_needs_resolve(prev, &token, options.implicit_multiplication);
+                    needs_resolve =
+                        pair_needs_resolve(prev, &token, options.implicit_multiplication);
                 }
                 lexer.tokens.push(token);
                 lexer.spans.push(Span::new(start, lexer.pos));

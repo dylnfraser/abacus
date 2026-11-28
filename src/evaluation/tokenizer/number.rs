@@ -289,7 +289,11 @@ mod tests {
                 panic!("{text} is a number");
             };
             assert_eq!(len, text.len());
-            assert_eq!(n.to_bits(), text.parse::<f64>().unwrap().to_bits(), "{text}");
+            assert_eq!(
+                n.to_bits(),
+                text.parse::<f64>().unwrap().to_bits(),
+                "{text}"
+            );
         }
     }
 
@@ -316,7 +320,11 @@ mod tests {
                 panic!("{text} is a number");
             };
             assert_eq!(len, text.len());
-            assert_eq!(n.to_bits(), text.parse::<f64>().unwrap().to_bits(), "{text}");
+            assert_eq!(
+                n.to_bits(),
+                text.parse::<f64>().unwrap().to_bits(),
+                "{text}"
+            );
         }
     }
 

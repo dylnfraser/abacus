@@ -7,8 +7,6 @@
 
 use std::sync::Arc;
 
-#[cfg(feature = "date")]
-use crate::{Date, TimeZone};
 use crate::{
     AbacusError, BinaryOp, FunctionOp, UnaryOp, Unit, Value,
     evaluation::tokenizer::{
@@ -17,6 +15,8 @@ use crate::{
         tokens::{Span, Token},
     },
 };
+#[cfg(feature = "date")]
+use crate::{Date, TimeZone};
 
 /// Index of a node in [`Ast::nodes`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -271,9 +271,10 @@ impl Ast {
             Kind::Interval { .. } => false,
             Kind::Prefix { operand, .. } => self.may_be_date(*operand),
             Kind::Ident(_) | Kind::Date(_) | Kind::Call { .. } | Kind::RelPrefix { .. } => true,
-            Kind::Chain { head, ops } => self.leds(*ops).iter().fold(self.may_be_date(*head), |d, l| {
-                self.may_yield_date(l, d)
-            }),
+            Kind::Chain { head, ops } => self
+                .leds(*ops)
+                .iter()
+                .fold(self.may_be_date(*head), |d, l| self.may_yield_date(l, d)),
         }
     }
 

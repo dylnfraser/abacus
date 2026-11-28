@@ -20,14 +20,14 @@ use crate::evaluation::tokenizer::registry::function::date::register_date_functi
 use crate::evaluation::tokenizer::registry::function::distributions::register_distributions;
 #[cfg(feature = "financial")]
 use crate::evaluation::tokenizer::registry::function::financial::register_financial;
-#[cfg(feature = "hypothesis-tests")]
-use crate::evaluation::tokenizer::registry::function::{
-    ci::register_ci, hypothesis::register_hypothesis,
-};
 #[cfg(feature = "regression")]
 use crate::evaluation::tokenizer::registry::function::regression::register_regression;
 #[cfg(feature = "stats")]
 use crate::evaluation::tokenizer::registry::function::stats::register_stats;
+#[cfg(feature = "hypothesis-tests")]
+use crate::evaluation::tokenizer::registry::function::{
+    ci::register_ci, hypothesis::register_hypothesis,
+};
 
 /// Operators and functions known to the lexer and parser. Add entries with the `register_*`
 /// methods, which keep the lexer's operator index up to date.
@@ -389,8 +389,9 @@ impl TokenRegistry {
     }
 
     fn build_index(&self) -> OperatorIndex {
-        let total =
-            self.binary_operators.len() + self.unary_operators.len() + self.function_operators.len();
+        let total = self.binary_operators.len()
+            + self.unary_operators.len()
+            + self.function_operators.len();
         let mut symbolic_by_first_char: FxHashMap<char, Vec<MatchedOpKind>> =
             FxHashMap::with_capacity_and_hasher(16, FxBuildHasher::default());
         let mut words: FxHashMap<&'static str, WordKinds> =
@@ -510,8 +511,14 @@ mod tests {
     fn standard_registries_share_tables_until_changed() {
         let mut changed = TokenRegistry::standard();
         let untouched = TokenRegistry::standard();
-        assert!(Arc::ptr_eq(&changed.function_operators, &untouched.function_operators));
-        assert!(std::ptr::eq(changed.operator_index(), untouched.operator_index()));
+        assert!(Arc::ptr_eq(
+            &changed.function_operators,
+            &untouched.function_operators
+        ));
+        assert!(std::ptr::eq(
+            changed.operator_index(),
+            untouched.operator_index()
+        ));
 
         let sin = changed.remove_function("sin").expect("sin is built in");
         changed.register_function_operator("sine", (*sin).clone());

@@ -1,8 +1,8 @@
-#[cfg(feature = "date")]
-use crate::{Date, DateFormat, TimeZone, WeekendDays};
 use crate::AngleMode;
 #[cfg(feature = "intervals")]
 use crate::IntervalStyle;
+#[cfg(feature = "date")]
+use crate::{Date, DateFormat, TimeZone, WeekendDays};
 
 /// Zero-copy borrowed settings passed through lexing, parsing and evaluation without cloning
 /// `Date` or `TimeZone` on every call.

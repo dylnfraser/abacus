@@ -51,9 +51,7 @@ pub fn completions(calc: &Abacus, line: &str, pos: usize) -> (usize, Vec<Candida
         .char_indices()
         .rev()
         .take_while(|&(i, c)| {
-            c.is_alphanumeric()
-                || c == '_'
-                || (c == ':' && before[..i].trim().is_empty())
+            c.is_alphanumeric() || c == '_' || (c == ':' && before[..i].trim().is_empty())
         })
         .last()
         .map_or(pos, |(i, _)| i);

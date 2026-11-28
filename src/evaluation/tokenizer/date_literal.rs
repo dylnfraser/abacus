@@ -198,7 +198,10 @@ pub(crate) fn could_start_date_phrase(s: &str) -> bool {
         let rest = &s[len..];
         let trimmed = rest.trim_start();
         if trimmed.len() == rest.len()
-            || !trimmed.as_bytes().first().is_some_and(u8::is_ascii_alphabetic)
+            || !trimmed
+                .as_bytes()
+                .first()
+                .is_some_and(u8::is_ascii_alphabetic)
         {
             return false;
         }
@@ -798,12 +801,13 @@ fn try_parse_textual_date_lazy(
                     None => (false, rest2),
                 };
 
-                let (year, yr_len) =
-                    if let Some((y, y_len)) = parse_optional_year_ext(rest_after_comma, has_comma) {
-                        (y, usize::from(has_comma) + y_len)
-                    } else {
-                        (ref_date.get().year, 0)
-                    };
+                let (year, yr_len) = if let Some((y, y_len)) =
+                    parse_optional_year_ext(rest_after_comma, has_comma)
+                {
+                    (y, usize::from(has_comma) + y_len)
+                } else {
+                    (ref_date.get().year, 0)
+                };
 
                 let total_len = m_len + ws1 + d_len + yr_len;
                 return Ok(Some((make_textual_date(year, month, day)?, total_len)));
@@ -838,12 +842,13 @@ fn try_parse_textual_date_lazy(
                     None => (false, rest3),
                 };
 
-                let (year, yr_len) =
-                    if let Some((y, y_len)) = parse_optional_year_ext(rest_after_comma, has_comma) {
-                        (y, usize::from(has_comma) + y_len)
-                    } else {
-                        (ref_date.get().year, 0)
-                    };
+                let (year, yr_len) = if let Some((y, y_len)) =
+                    parse_optional_year_ext(rest_after_comma, has_comma)
+                {
+                    (y, usize::from(has_comma) + y_len)
+                } else {
+                    (ref_date.get().year, 0)
+                };
 
                 let total_len = d_len + ws1 + conn_len + m_len + yr_len;
                 return Ok(Some((make_textual_date(year, month, day)?, total_len)));
@@ -1020,10 +1025,7 @@ fn parse_trailing_timezone(
     }
     // Check an alphabetic timezone abbreviation (stopping at `+`/`-` too so `15:00 EST+1 hour`
     // parses `EST` cleanly without swallowing `+1`).
-    let alpha_len = word
-        .bytes()
-        .take_while(u8::is_ascii_alphabetic)
-        .count();
+    let alpha_len = word.bytes().take_while(u8::is_ascii_alphabetic).count();
     if alpha_len > 0
         && (alpha_len == word_len || matches!(word.as_bytes()[alpha_len], b'+' | b'-'))
         && let Some(tz) = TimeZone::lookup_abbreviation(&word[..alpha_len])
@@ -1133,10 +1135,7 @@ pub(crate) fn try_parse_date_literal_with_anchor(
 
     // Numeric input: check day-first textual dates ("16 May 2010", "16th of May") when digits
     // aren't followed by `:` / `-` / `/`.
-    let d_len = remaining
-        .bytes()
-        .take_while(u8::is_ascii_digit)
-        .count();
+    let d_len = remaining.bytes().take_while(u8::is_ascii_digit).count();
     let after_digits = remaining.as_bytes().get(d_len).copied();
 
     // Numeric dates (YYYY-MM-DD, DD-MM-YYYY, DD/MM/YYYY) — check first when `-` or `/` follows.

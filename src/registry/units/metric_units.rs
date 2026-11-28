@@ -13,12 +13,9 @@ use crate::{
             storage_prefixes::BINARY_STORAGE_PREFIXES,
         },
         units::{
-            angle_units::register_angle_units,
-            derived_units::register_derived_units,
-            imperial_units::register_imperial_units,
-            speed_units::register_speed_units,
-            storage_units::register_storage_units,
-            temporal_units::register_temporal_units,
+            angle_units::register_angle_units, derived_units::register_derived_units,
+            imperial_units::register_imperial_units, speed_units::register_speed_units,
+            storage_units::register_storage_units, temporal_units::register_temporal_units,
             volume_units::register_volume_and_area_units,
         },
     },
@@ -107,26 +104,126 @@ const ACCEL: [i8; 9] = [1, 0, -2, 0, 0, 0, 0, 0, 0];
 
 /// SI base units plus frequently used prefixed forms (all remaining SI prefixes resolve lazily).
 const SI_BASE_AND_HOT_UNITS: &[UnitDefinition] = &[
-    UnitDefinition { keys: "second|seconds|s|sec|secs", display: "s", scalar: 1.0, dims: TIME },
-    UnitDefinition { keys: "millisecond|milliseconds|ms", display: "ms", scalar: 1e-3, dims: TIME },
-    UnitDefinition { keys: "microsecond|microseconds|μs|\u{b5}s", display: "μs", scalar: 1e-6, dims: TIME },
-    UnitDefinition { keys: "nanosecond|nanoseconds|ns", display: "ns", scalar: 1e-9, dims: TIME },
-    UnitDefinition { keys: "meter|meters|metre|metres|m", display: "m", scalar: 1.0, dims: LENGTH },
-    UnitDefinition { keys: "kilometer|kilometers|kilometre|kilometres|km", display: "km", scalar: 1e3, dims: LENGTH },
-    UnitDefinition { keys: "centimeter|centimeters|centimetre|centimetres|cm", display: "cm", scalar: 1e-2, dims: LENGTH },
-    UnitDefinition { keys: "millimeter|millimeters|millimetre|millimetres|mm", display: "mm", scalar: 1e-3, dims: LENGTH },
-    UnitDefinition { keys: "micrometer|micrometers|micrometre|micrometres|μm|\u{b5}m", display: "μm", scalar: 1e-6, dims: LENGTH },
-    UnitDefinition { keys: "nanometer|nanometers|nanometre|nanometres|nm", display: "nm", scalar: 1e-9, dims: LENGTH },
-    UnitDefinition { keys: "gram|grams|g", display: "g", scalar: 1.0, dims: MASS },
-    UnitDefinition { keys: "kilogram|kilograms|kg", display: "kg", scalar: 1e3, dims: MASS },
-    UnitDefinition { keys: "milligram|milligrams|mg", display: "mg", scalar: 1e-3, dims: MASS },
-    UnitDefinition { keys: "microgram|micrograms|μg|\u{b5}g", display: "μg", scalar: 1e-6, dims: MASS },
-    UnitDefinition { keys: "ampere|amperes|A", display: "A", scalar: 1.0, dims: CURRENT },
-    UnitDefinition { keys: "milliampere|milliamperes|mA", display: "mA", scalar: 1e-3, dims: CURRENT },
-    UnitDefinition { keys: "microampere|microamperes|μA|\u{b5}A", display: "μA", scalar: 1e-6, dims: CURRENT },
-    UnitDefinition { keys: "kelvin|kelvins|K", display: "K", scalar: 1.0, dims: TEMP },
-    UnitDefinition { keys: "mole|moles|mol", display: "mol", scalar: 1.0, dims: AMOUNT },
-    UnitDefinition { keys: "candela|candelas|cd", display: "cd", scalar: 1.0, dims: LUMINOUS },
+    UnitDefinition {
+        keys: "second|seconds|s|sec|secs",
+        display: "s",
+        scalar: 1.0,
+        dims: TIME,
+    },
+    UnitDefinition {
+        keys: "millisecond|milliseconds|ms",
+        display: "ms",
+        scalar: 1e-3,
+        dims: TIME,
+    },
+    UnitDefinition {
+        keys: "microsecond|microseconds|μs|\u{b5}s",
+        display: "μs",
+        scalar: 1e-6,
+        dims: TIME,
+    },
+    UnitDefinition {
+        keys: "nanosecond|nanoseconds|ns",
+        display: "ns",
+        scalar: 1e-9,
+        dims: TIME,
+    },
+    UnitDefinition {
+        keys: "meter|meters|metre|metres|m",
+        display: "m",
+        scalar: 1.0,
+        dims: LENGTH,
+    },
+    UnitDefinition {
+        keys: "kilometer|kilometers|kilometre|kilometres|km",
+        display: "km",
+        scalar: 1e3,
+        dims: LENGTH,
+    },
+    UnitDefinition {
+        keys: "centimeter|centimeters|centimetre|centimetres|cm",
+        display: "cm",
+        scalar: 1e-2,
+        dims: LENGTH,
+    },
+    UnitDefinition {
+        keys: "millimeter|millimeters|millimetre|millimetres|mm",
+        display: "mm",
+        scalar: 1e-3,
+        dims: LENGTH,
+    },
+    UnitDefinition {
+        keys: "micrometer|micrometers|micrometre|micrometres|μm|\u{b5}m",
+        display: "μm",
+        scalar: 1e-6,
+        dims: LENGTH,
+    },
+    UnitDefinition {
+        keys: "nanometer|nanometers|nanometre|nanometres|nm",
+        display: "nm",
+        scalar: 1e-9,
+        dims: LENGTH,
+    },
+    UnitDefinition {
+        keys: "gram|grams|g",
+        display: "g",
+        scalar: 1.0,
+        dims: MASS,
+    },
+    UnitDefinition {
+        keys: "kilogram|kilograms|kg",
+        display: "kg",
+        scalar: 1e3,
+        dims: MASS,
+    },
+    UnitDefinition {
+        keys: "milligram|milligrams|mg",
+        display: "mg",
+        scalar: 1e-3,
+        dims: MASS,
+    },
+    UnitDefinition {
+        keys: "microgram|micrograms|μg|\u{b5}g",
+        display: "μg",
+        scalar: 1e-6,
+        dims: MASS,
+    },
+    UnitDefinition {
+        keys: "ampere|amperes|A",
+        display: "A",
+        scalar: 1.0,
+        dims: CURRENT,
+    },
+    UnitDefinition {
+        keys: "milliampere|milliamperes|mA",
+        display: "mA",
+        scalar: 1e-3,
+        dims: CURRENT,
+    },
+    UnitDefinition {
+        keys: "microampere|microamperes|μA|\u{b5}A",
+        display: "μA",
+        scalar: 1e-6,
+        dims: CURRENT,
+    },
+    UnitDefinition {
+        keys: "kelvin|kelvins|K",
+        display: "K",
+        scalar: 1.0,
+        dims: TEMP,
+    },
+    UnitDefinition {
+        keys: "mole|moles|mol",
+        display: "mol",
+        scalar: 1.0,
+        dims: AMOUNT,
+    },
+    UnitDefinition {
+        keys: "candela|candelas|cd",
+        display: "cd",
+        scalar: 1.0,
+        dims: LUMINOUS,
+    },
 ];
 
 /// Descriptor for a unit family that accepts SI (or decimal+binary storage) prefixes lazily.
@@ -142,59 +239,332 @@ pub(crate) struct PrefixableUnit {
 
 const PREFIXABLE_UNITS: &[PrefixableUnit] = &[
     // 7 SI base units
-    PrefixableUnit { alias: "s", names: "second", dims: TIME, scalar: 1.0, add_plural: true, is_storage: false },
-    PrefixableUnit { alias: "m", names: "meter|metre", dims: LENGTH, scalar: 1.0, add_plural: true, is_storage: false },
-    PrefixableUnit { alias: "g", names: "gram", dims: MASS, scalar: 1.0, add_plural: true, is_storage: false },
-    PrefixableUnit { alias: "A", names: "ampere", dims: CURRENT, scalar: 1.0, add_plural: true, is_storage: false },
-    PrefixableUnit { alias: "K", names: "kelvin", dims: TEMP, scalar: 1.0, add_plural: true, is_storage: false },
-    PrefixableUnit { alias: "mol", names: "mole", dims: AMOUNT, scalar: 1.0, add_plural: true, is_storage: false },
-    PrefixableUnit { alias: "cd", names: "candela", dims: LUMINOUS, scalar: 1.0, add_plural: true, is_storage: false },
+    PrefixableUnit {
+        alias: "s",
+        names: "second",
+        dims: TIME,
+        scalar: 1.0,
+        add_plural: true,
+        is_storage: false,
+    },
+    PrefixableUnit {
+        alias: "m",
+        names: "meter|metre",
+        dims: LENGTH,
+        scalar: 1.0,
+        add_plural: true,
+        is_storage: false,
+    },
+    PrefixableUnit {
+        alias: "g",
+        names: "gram",
+        dims: MASS,
+        scalar: 1.0,
+        add_plural: true,
+        is_storage: false,
+    },
+    PrefixableUnit {
+        alias: "A",
+        names: "ampere",
+        dims: CURRENT,
+        scalar: 1.0,
+        add_plural: true,
+        is_storage: false,
+    },
+    PrefixableUnit {
+        alias: "K",
+        names: "kelvin",
+        dims: TEMP,
+        scalar: 1.0,
+        add_plural: true,
+        is_storage: false,
+    },
+    PrefixableUnit {
+        alias: "mol",
+        names: "mole",
+        dims: AMOUNT,
+        scalar: 1.0,
+        add_plural: true,
+        is_storage: false,
+    },
+    PrefixableUnit {
+        alias: "cd",
+        names: "candela",
+        dims: LUMINOUS,
+        scalar: 1.0,
+        add_plural: true,
+        is_storage: false,
+    },
     // 19 SI derived units
-    PrefixableUnit { alias: "Hz", names: "hertz", dims: FREQ, scalar: 1.0, add_plural: true, is_storage: false },
-    PrefixableUnit { alias: "N", names: "newton", dims: FORCE, scalar: 1000.0, add_plural: true, is_storage: false },
-    PrefixableUnit { alias: "Pa", names: "pascal", dims: PRESSURE, scalar: 1000.0, add_plural: true, is_storage: false },
-    PrefixableUnit { alias: "J", names: "joule", dims: ENERGY, scalar: 1000.0, add_plural: true, is_storage: false },
-    PrefixableUnit { alias: "W", names: "watt", dims: POWER, scalar: 1000.0, add_plural: true, is_storage: false },
-    PrefixableUnit { alias: "C", names: "coulomb", dims: CHARGE, scalar: 1.0, add_plural: true, is_storage: false },
-    PrefixableUnit { alias: "V", names: "volt", dims: VOLTAGE, scalar: 1000.0, add_plural: true, is_storage: false },
-    PrefixableUnit { alias: "F", names: "farad", dims: CAPACITANCE, scalar: 0.001, add_plural: true, is_storage: false },
-    PrefixableUnit { alias: "Ω", names: "ohm", dims: RESISTANCE, scalar: 1000.0, add_plural: true, is_storage: false },
-    PrefixableUnit { alias: "S", names: "siemens", dims: CONDUCTANCE, scalar: 0.001, add_plural: false, is_storage: false },
-    PrefixableUnit { alias: "Wb", names: "weber", dims: FLUX, scalar: 1000.0, add_plural: true, is_storage: false },
-    PrefixableUnit { alias: "T", names: "tesla", dims: B_FIELD, scalar: 1000.0, add_plural: true, is_storage: false },
-    PrefixableUnit { alias: "H", names: "henry", dims: INDUCTANCE, scalar: 1000.0, add_plural: true, is_storage: false },
-    PrefixableUnit { alias: "lm", names: "lumen", dims: LUMINOUS, scalar: 1.0, add_plural: true, is_storage: false },
-    PrefixableUnit { alias: "lx", names: "lux", dims: ILLUMINANCE, scalar: 1.0, add_plural: true, is_storage: false },
-    PrefixableUnit { alias: "Bq", names: "becquerel", dims: FREQ, scalar: 1.0, add_plural: true, is_storage: false },
-    PrefixableUnit { alias: "Gy", names: "gray", dims: DOSE, scalar: 1.0, add_plural: true, is_storage: false },
-    PrefixableUnit { alias: "Sv", names: "sievert", dims: DOSE, scalar: 1.0, add_plural: true, is_storage: false },
-    PrefixableUnit { alias: "kat", names: "katal", dims: CATALYTIC, scalar: 1.0, add_plural: true, is_storage: false },
+    PrefixableUnit {
+        alias: "Hz",
+        names: "hertz",
+        dims: FREQ,
+        scalar: 1.0,
+        add_plural: true,
+        is_storage: false,
+    },
+    PrefixableUnit {
+        alias: "N",
+        names: "newton",
+        dims: FORCE,
+        scalar: 1000.0,
+        add_plural: true,
+        is_storage: false,
+    },
+    PrefixableUnit {
+        alias: "Pa",
+        names: "pascal",
+        dims: PRESSURE,
+        scalar: 1000.0,
+        add_plural: true,
+        is_storage: false,
+    },
+    PrefixableUnit {
+        alias: "J",
+        names: "joule",
+        dims: ENERGY,
+        scalar: 1000.0,
+        add_plural: true,
+        is_storage: false,
+    },
+    PrefixableUnit {
+        alias: "W",
+        names: "watt",
+        dims: POWER,
+        scalar: 1000.0,
+        add_plural: true,
+        is_storage: false,
+    },
+    PrefixableUnit {
+        alias: "C",
+        names: "coulomb",
+        dims: CHARGE,
+        scalar: 1.0,
+        add_plural: true,
+        is_storage: false,
+    },
+    PrefixableUnit {
+        alias: "V",
+        names: "volt",
+        dims: VOLTAGE,
+        scalar: 1000.0,
+        add_plural: true,
+        is_storage: false,
+    },
+    PrefixableUnit {
+        alias: "F",
+        names: "farad",
+        dims: CAPACITANCE,
+        scalar: 0.001,
+        add_plural: true,
+        is_storage: false,
+    },
+    PrefixableUnit {
+        alias: "Ω",
+        names: "ohm",
+        dims: RESISTANCE,
+        scalar: 1000.0,
+        add_plural: true,
+        is_storage: false,
+    },
+    PrefixableUnit {
+        alias: "S",
+        names: "siemens",
+        dims: CONDUCTANCE,
+        scalar: 0.001,
+        add_plural: false,
+        is_storage: false,
+    },
+    PrefixableUnit {
+        alias: "Wb",
+        names: "weber",
+        dims: FLUX,
+        scalar: 1000.0,
+        add_plural: true,
+        is_storage: false,
+    },
+    PrefixableUnit {
+        alias: "T",
+        names: "tesla",
+        dims: B_FIELD,
+        scalar: 1000.0,
+        add_plural: true,
+        is_storage: false,
+    },
+    PrefixableUnit {
+        alias: "H",
+        names: "henry",
+        dims: INDUCTANCE,
+        scalar: 1000.0,
+        add_plural: true,
+        is_storage: false,
+    },
+    PrefixableUnit {
+        alias: "lm",
+        names: "lumen",
+        dims: LUMINOUS,
+        scalar: 1.0,
+        add_plural: true,
+        is_storage: false,
+    },
+    PrefixableUnit {
+        alias: "lx",
+        names: "lux",
+        dims: ILLUMINANCE,
+        scalar: 1.0,
+        add_plural: true,
+        is_storage: false,
+    },
+    PrefixableUnit {
+        alias: "Bq",
+        names: "becquerel",
+        dims: FREQ,
+        scalar: 1.0,
+        add_plural: true,
+        is_storage: false,
+    },
+    PrefixableUnit {
+        alias: "Gy",
+        names: "gray",
+        dims: DOSE,
+        scalar: 1.0,
+        add_plural: true,
+        is_storage: false,
+    },
+    PrefixableUnit {
+        alias: "Sv",
+        names: "sievert",
+        dims: DOSE,
+        scalar: 1.0,
+        add_plural: true,
+        is_storage: false,
+    },
+    PrefixableUnit {
+        alias: "kat",
+        names: "katal",
+        dims: CATALYTIC,
+        scalar: 1.0,
+        add_plural: true,
+        is_storage: false,
+    },
     // Liter
-    PrefixableUnit { alias: "L", names: "liter|litre", dims: VOLUME, scalar: 1e-3, add_plural: true, is_storage: false },
+    PrefixableUnit {
+        alias: "L",
+        names: "liter|litre",
+        dims: VOLUME,
+        scalar: 1e-3,
+        add_plural: true,
+        is_storage: false,
+    },
     // 2 storage units (decimal exp10 >= 3 + IEC binary prefixes)
-    PrefixableUnit { alias: "b", names: "bit", dims: INFO, scalar: 1.0, add_plural: true, is_storage: true },
-    PrefixableUnit { alias: "B", names: "byte", dims: INFO, scalar: 8.0, add_plural: true, is_storage: true },
+    PrefixableUnit {
+        alias: "b",
+        names: "bit",
+        dims: INFO,
+        scalar: 1.0,
+        add_plural: true,
+        is_storage: true,
+    },
+    PrefixableUnit {
+        alias: "B",
+        names: "byte",
+        dims: INFO,
+        scalar: 8.0,
+        add_plural: true,
+        is_storage: true,
+    },
     // Watt-hour, Parsec + 8 CGS/physics symbol-prefixed units
     #[cfg(feature = "scientific-units")]
-    PrefixableUnit { alias: "Wh", names: "watthour", dims: ENERGY, scalar: WATT_HOUR_SCALAR, add_plural: true, is_storage: false },
+    PrefixableUnit {
+        alias: "Wh",
+        names: "watthour",
+        dims: ENERGY,
+        scalar: WATT_HOUR_SCALAR,
+        add_plural: true,
+        is_storage: false,
+    },
     #[cfg(feature = "scientific-units")]
-    PrefixableUnit { alias: "pc", names: "parsec", dims: LENGTH, scalar: PARSEC_SCALAR, add_plural: true, is_storage: false },
+    PrefixableUnit {
+        alias: "pc",
+        names: "parsec",
+        dims: LENGTH,
+        scalar: PARSEC_SCALAR,
+        add_plural: true,
+        is_storage: false,
+    },
     #[cfg(feature = "scientific-units")]
-    PrefixableUnit { alias: "eV", names: "", dims: ENERGY, scalar: 1.602_176_634e-16, add_plural: false, is_storage: false },
+    PrefixableUnit {
+        alias: "eV",
+        names: "",
+        dims: ENERGY,
+        scalar: 1.602_176_634e-16,
+        add_plural: false,
+        is_storage: false,
+    },
     #[cfg(feature = "scientific-units")]
-    PrefixableUnit { alias: "Da", names: "", dims: MASS, scalar: 1.660_539_068_92e-24, add_plural: false, is_storage: false },
+    PrefixableUnit {
+        alias: "Da",
+        names: "",
+        dims: MASS,
+        scalar: 1.660_539_068_92e-24,
+        add_plural: false,
+        is_storage: false,
+    },
     #[cfg(feature = "scientific-units")]
-    PrefixableUnit { alias: "bar", names: "", dims: PRESSURE, scalar: 1e8, add_plural: false, is_storage: false },
+    PrefixableUnit {
+        alias: "bar",
+        names: "",
+        dims: PRESSURE,
+        scalar: 1e8,
+        add_plural: false,
+        is_storage: false,
+    },
     #[cfg(feature = "scientific-units")]
-    PrefixableUnit { alias: "G", names: "", dims: B_FIELD, scalar: 0.1, add_plural: false, is_storage: false },
+    PrefixableUnit {
+        alias: "G",
+        names: "",
+        dims: B_FIELD,
+        scalar: 0.1,
+        add_plural: false,
+        is_storage: false,
+    },
     #[cfg(feature = "scientific-units")]
-    PrefixableUnit { alias: "Mx", names: "", dims: FLUX, scalar: 1e-5, add_plural: false, is_storage: false },
+    PrefixableUnit {
+        alias: "Mx",
+        names: "",
+        dims: FLUX,
+        scalar: 1e-5,
+        add_plural: false,
+        is_storage: false,
+    },
     #[cfg(feature = "scientific-units")]
-    PrefixableUnit { alias: "P", names: "", dims: DYN_VISC, scalar: 100.0, add_plural: false, is_storage: false },
+    PrefixableUnit {
+        alias: "P",
+        names: "",
+        dims: DYN_VISC,
+        scalar: 100.0,
+        add_plural: false,
+        is_storage: false,
+    },
     #[cfg(feature = "scientific-units")]
-    PrefixableUnit { alias: "St", names: "", dims: KIN_VISC, scalar: 1e-4, add_plural: false, is_storage: false },
+    PrefixableUnit {
+        alias: "St",
+        names: "",
+        dims: KIN_VISC,
+        scalar: 1e-4,
+        add_plural: false,
+        is_storage: false,
+    },
     #[cfg(feature = "scientific-units")]
-    PrefixableUnit { alias: "Gal", names: "", dims: ACCEL, scalar: 0.01, add_plural: false, is_storage: false },
+    PrefixableUnit {
+        alias: "Gal",
+        names: "",
+        dims: ACCEL,
+        scalar: 0.01,
+        add_plural: false,
+        is_storage: false,
+    },
 ];
 
 /// Matches a leading SI or binary storage symbol prefix (`k`, `m`, `da`, `μ`, `\u{b5}`, `Ki`, …).
@@ -602,7 +972,10 @@ mod tests {
     #[test]
     fn lazy_prefix_resolution_covers_rare_si_and_iec_units() {
         assert!(match_prefixed_unit("as").is_none());
-        assert_eq!(resolve_standard_prefixed_unit("attosecond").unwrap().scalar, 1e-18);
+        assert_eq!(
+            resolve_standard_prefixed_unit("attosecond").unwrap().scalar,
+            1e-18
+        );
         #[cfg(feature = "scientific-units")]
         assert_eq!(resolve_standard_prefixed_unit("μWh").unwrap().scalar, 3.6);
         #[cfg(feature = "scientific-units")]
@@ -611,11 +984,17 @@ mod tests {
             PARSEC_SCALAR / 1e18
         );
         assert_eq!(
-            resolve_standard_prefixed_unit("quectokatal").unwrap().display.render(),
+            resolve_standard_prefixed_unit("quectokatal")
+                .unwrap()
+                .display
+                .render(),
             "qkat"
         );
         assert_eq!(
-            resolve_standard_prefixed_unit("pebibytes").unwrap().display.render(),
+            resolve_standard_prefixed_unit("pebibytes")
+                .unwrap()
+                .display
+                .render(),
             "PiB"
         );
         assert!(match_prefixed_unit("mB").is_none());

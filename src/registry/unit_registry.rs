@@ -3,12 +3,12 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 use std::sync::{Arc, PoisonError, RwLock};
 
+#[cfg(any(feature = "scientific-units", feature = "humorous-units"))]
+use crate::registry::units::metric_units::register_niche_units;
 #[cfg(feature = "units")]
 use crate::registry::units::metric_units::{
     match_prefixed_unit, register_core_units, resolve_standard_prefixed_unit,
 };
-#[cfg(any(feature = "scientific-units", feature = "humorous-units"))]
-use crate::registry::units::metric_units::register_niche_units;
 use crate::{
     error::AbacusError,
     evaluation::tokenizer::registry::binary::arithmetic::pow_unit_scalar,

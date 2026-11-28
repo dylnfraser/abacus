@@ -683,12 +683,14 @@ fn gamma_pq_temme(a: f64, x: f64) -> (f64, f64) {
     }
     let eta = (2.0 * half_eta2).sqrt().copysign(u);
     let inv_a = 1.0 / a;
-    let series = ((horner(&C3, eta) * inv_a + horner(&C2, eta)) * inv_a + horner(&C1, eta))
-        * inv_a
+    let series = ((horner(&C3, eta) * inv_a + horner(&C2, eta)) * inv_a + horner(&C1, eta)) * inv_a
         + horner(&C0, eta);
     let r = (-a_half_eta2 - stirling_correction(a)).exp() * (FRAC_1_SQRT_2PI / a.sqrt()) * series;
     let s = a_half_eta2.sqrt().copysign(u);
-    ((0.5 * erfc(-s) - r).clamp(0.0, 1.0), (0.5 * erfc(s) + r).clamp(0.0, 1.0))
+    (
+        (0.5 * erfc(-s) - r).clamp(0.0, 1.0),
+        (0.5 * erfc(s) + r).clamp(0.0, 1.0),
+    )
 }
 
 /// Regularized lower incomplete gamma P(a, x). `None` if the expansion fails to converge.
@@ -855,8 +857,8 @@ fn beta_inc_temme(a: f64, b: f64, x: f64, y: f64) -> f64 {
     let x0 = a / ab;
     let y0 = b / ab;
     let num = x.mul_add(b, -(y * a));
-    let half_u2 = -(a * log_ratio_minus_dev(x, x0, num / a)
-        + b * log_ratio_minus_dev(y, y0, -num / b));
+    let half_u2 =
+        -(a * log_ratio_minus_dev(x, x0, num / a) + b * log_ratio_minus_dev(y, y0, -num / b));
     if half_u2 > 750.0 {
         return if num > 0.0 { 1.0 } else { 0.0 };
     }

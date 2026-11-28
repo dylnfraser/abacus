@@ -1,13 +1,13 @@
 use std::fmt;
 use std::sync::Arc;
 
+#[cfg(feature = "intervals")]
+use crate::Interval;
 #[cfg(feature = "date")]
 use crate::units::date::Date;
 #[cfg(feature = "hash-results")]
 use crate::units::hash::Hash;
 use crate::units::unit::UnitStyle;
-#[cfg(feature = "intervals")]
-use crate::Interval;
 use crate::{AbacusError, BinaryOp, UnaryOp, Unit, UnitRegistry, Value};
 
 /// The result of evaluating an expression: a scalar, an interval, a hash or a date.
@@ -94,11 +94,7 @@ impl EvalResult {
     pub fn apply_binary(self, op: &BinaryOp, rhs: EvalResult) -> Result<EvalResult, AbacusError> {
         #[cfg(feature = "date")]
         {
-            self.apply_binary_with_weekend(
-                op,
-                rhs,
-                crate::units::date::WeekendDays::SaturdaySunday,
-            )
+            self.apply_binary_with_weekend(op, rhs, crate::units::date::WeekendDays::SaturdaySunday)
         }
         #[cfg(not(feature = "date"))]
         {
@@ -473,9 +469,7 @@ impl EvalResult {
             EvalResult::Date(_) => {
                 AbacusError::UnexpectedToken("date result where scalar expected".to_string())
             }
-            EvalResult::Scalar(_) => {
-                AbacusError::UnexpectedToken("scalar expected".to_string())
-            }
+            EvalResult::Scalar(_) => AbacusError::UnexpectedToken("scalar expected".to_string()),
         }
     }
 

@@ -291,9 +291,13 @@ pub(crate) fn evaluate_located(
             return Err(located);
         }
     };
-    if let Some((mut result, explicit_conversion)) =
-        fast_eval::try_fast_eval(&lexed.tokens, token_registry, unit_registry, variables, config)
-    {
+    if let Some((mut result, explicit_conversion)) = fast_eval::try_fast_eval(
+        &lexed.tokens,
+        token_registry,
+        unit_registry,
+        variables,
+        config,
+    ) {
         buffers.keep_lexed(lexed);
         buffers.recycle();
         if explicit_conversion {

@@ -721,10 +721,7 @@ impl Interval {
                 }
                 "cbrt" if !orig.unit.is_affine() => {
                     let r = res.canonical;
-                    if r.fract() == 0.0
-                        && r.abs() <= 264_224.0
-                        && r * r * r == orig.canonical
-                    {
+                    if r.fract() == 0.0 && r.abs() <= 264_224.0 && r * r * r == orig.canonical {
                         0.0
                     } else {
                         f64::NAN
@@ -983,7 +980,9 @@ impl Interval {
         out: &mut impl fmt::Write,
         unit_style: UnitStyle,
     ) -> fmt::Result {
-        self.write_with(out, |v, w| v.write_display_engineering_styled(w, unit_style))
+        self.write_with(out, |v, w| {
+            v.write_display_engineering_styled(w, unit_style)
+        })
     }
 
     /// Applies unit display overrides to both endpoints.

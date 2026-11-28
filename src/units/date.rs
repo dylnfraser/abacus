@@ -323,7 +323,9 @@ impl TimeZone {
         }
         let key = std::str::from_utf8(&buf[..len]).ok()?;
         let table: &[(&str, &str, i16)] = Self::CITY_AND_IANA_TIMEZONES;
-        let idx = table.binary_search_by_key(&key, |&(alias, _, _)| alias).ok()?;
+        let idx = table
+            .binary_search_by_key(&key, |&(alias, _, _)| alias)
+            .ok()?;
         let (_, label, off) = Self::CITY_AND_IANA_TIMEZONES[idx];
         Some(Self::new(label, i32::from(off)))
     }
@@ -392,10 +394,7 @@ impl TimeZone {
             .count();
         if ws_len > 0 {
             let word2_start = word1_end + ws_len;
-            if bytes
-                .get(word2_start)
-                .is_some_and(u8::is_ascii_alphabetic)
-            {
+            if bytes.get(word2_start).is_some_and(u8::is_ascii_alphabetic) {
                 let word2_len = bytes[word2_start..]
                     .iter()
                     .take_while(|&&b| b.is_ascii_alphanumeric() || b == b'_')
@@ -1174,10 +1173,7 @@ impl Date {
 
         let whole = |count: f64, what: &str| -> Result<i64, AbacusError> {
             let rounded = count.round();
-            if !rounded.is_finite()
-                || rounded < i64::MIN as f64
-                || rounded >= -(i64::MIN as f64)
-            {
+            if !rounded.is_finite() || rounded < i64::MIN as f64 || rounded >= -(i64::MIN as f64) {
                 return Err(out_of_range());
             }
             if (count - rounded).abs() > 1e-9 * count.abs().max(1.0) {
@@ -1712,39 +1708,38 @@ impl FromStr for Date {
             return Err(AbacusError::InvalidDate("empty string".to_string()));
         }
 
-        let (year, month, day, consumed) =
-            if let Some(res) = Date::parse_ymd_components_with(s, false)? {
-                res
-            } else {
-                let sentinel = Date::new(SENTINEL_YEAR, 1, 1);
-                match crate::evaluation::tokenizer::date_literal::try_parse_textual_date(
-                    s, &sentinel,
-                ) {
-                    Ok(Some((date, consumed))) => {
-                        let year = if date.year == SENTINEL_YEAR {
-                            Date::today().year
-                        } else {
-                            date.year
-                        };
-                        (year, date.month, date.day, consumed)
-                    }
-                    Ok(None) => {
-                        return Err(AbacusError::InvalidDate(format!(
-                            "invalid date format: '{s}'"
-                        )));
-                    }
-                    Err(AbacusError::InvalidDate(msg)) if msg.contains("-400000") => {
-                        crate::evaluation::tokenizer::date_literal::try_parse_textual_date(
-                            s,
-                            &Date::today(),
-                        )?;
-                        return Err(AbacusError::InvalidDate(format!(
-                            "invalid date format: '{s}'"
-                        )));
-                    }
-                    Err(err) => return Err(err),
+        let (year, month, day, consumed) = if let Some(res) =
+            Date::parse_ymd_components_with(s, false)?
+        {
+            res
+        } else {
+            let sentinel = Date::new(SENTINEL_YEAR, 1, 1);
+            match crate::evaluation::tokenizer::date_literal::try_parse_textual_date(s, &sentinel) {
+                Ok(Some((date, consumed))) => {
+                    let year = if date.year == SENTINEL_YEAR {
+                        Date::today().year
+                    } else {
+                        date.year
+                    };
+                    (year, date.month, date.day, consumed)
                 }
-            };
+                Ok(None) => {
+                    return Err(AbacusError::InvalidDate(format!(
+                        "invalid date format: '{s}'"
+                    )));
+                }
+                Err(AbacusError::InvalidDate(msg)) if msg.contains("-400000") => {
+                    crate::evaluation::tokenizer::date_literal::try_parse_textual_date(
+                        s,
+                        &Date::today(),
+                    )?;
+                    return Err(AbacusError::InvalidDate(format!(
+                        "invalid date format: '{s}'"
+                    )));
+                }
+                Err(err) => return Err(err),
+            }
+        };
 
         let mut time = Time::new(0, 0, 0, 0);
         let mut timezone = None;
@@ -1981,7 +1976,10 @@ mod tests {
     fn time_from_str_rejects_trailing_garbage() {
         assert!(Time::from_str("10:00 garbage").is_err());
         assert!(Time::from_str("3pm foo").is_err());
-        assert_eq!(Time::from_str(" 10:30:45 ").unwrap(), Time::from_hms(10, 30, 45));
+        assert_eq!(
+            Time::from_str(" 10:30:45 ").unwrap(),
+            Time::from_hms(10, 30, 45)
+        );
     }
 
     #[test]

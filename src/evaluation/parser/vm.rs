@@ -909,7 +909,8 @@ impl ValueProgram {
         variables: Option<&HashMap<String, EvalResult>>,
         config: EvalSettings<'_>,
     ) -> Option<Value> {
-        let mut stack: [Option<Value>; VALUE_INLINE_STACK_CAP] = [const { None }; VALUE_INLINE_STACK_CAP];
+        let mut stack: [Option<Value>; VALUE_INLINE_STACK_CAP] =
+            [const { None }; VALUE_INLINE_STACK_CAP];
         let mut sp = 0usize;
         let snap = config.snap_cancellation;
         let strict = config.strict_dimensions;
@@ -973,9 +974,7 @@ impl ValueProgram {
                 ValueOp::MulConst(rhs) => {
                     let top = stack[sp - 1].as_mut()?;
                     let (x, y) = (top.canonical, rhs.canonical);
-                    if rhs.unit.is_plain_number()
-                        && !top.unit.is_affine()
-                        && !top.unit.is_percent()
+                    if rhs.unit.is_plain_number() && !top.unit.is_affine() && !top.unit.is_percent()
                     {
                         let r = x * y;
                         if r.is_infinite() && x.is_finite() && y.is_finite() {
@@ -1056,7 +1055,7 @@ impl ValueProgram {
                     let name = &*self.vars[*idx as usize];
                     let val = if let Some(res) = variables.and_then(|vars| vars.get(name)) {
                         #[allow(irrefutable_let_patterns)]
-            let EvalResult::Scalar(v) = res else {
+                        let EvalResult::Scalar(v) = res else {
                             return None;
                         };
                         v.clone()
@@ -1115,9 +1114,7 @@ impl ValueProgram {
                 ValueOp::MulConst(rhs) => {
                     let top = stack.last_mut()?;
                     let (x, y) = (top.canonical, rhs.canonical);
-                    if rhs.unit.is_plain_number()
-                        && !top.unit.is_affine()
-                        && !top.unit.is_percent()
+                    if rhs.unit.is_plain_number() && !top.unit.is_affine() && !top.unit.is_percent()
                     {
                         let r = x * y;
                         if r.is_infinite() && x.is_finite() && y.is_finite() {

@@ -1,7 +1,7 @@
+use crate::error::AbacusError;
 use crate::registry::UnitRegistry;
 use crate::units::dimensions::Dimensions;
 use crate::units::unit::{Unit, UnitExpr, UnitStyle};
-use crate::error::AbacusError;
 
 use std::{
     fmt::{self, Write as _},
@@ -634,10 +634,7 @@ pub fn currency_decimal_places(unit_str: &str) -> usize {
 /// Writes `num_str` with `,` inserted every 3 digits in the integer part when the integer
 /// part has at least 4 digits. Handles leading `-`/`+` and decimal `.`; leaves scientific
 /// notation (`e`/`E`) and non-finite strings (`NaN`, `inf`) untouched.
-pub(crate) fn write_number_with_thousands(
-    out: &mut impl fmt::Write,
-    num_str: &str,
-) -> fmt::Result {
+pub(crate) fn write_number_with_thousands(out: &mut impl fmt::Write, num_str: &str) -> fmt::Result {
     if num_str.contains(['e', 'E']) {
         return out.write_str(num_str);
     }
@@ -1134,7 +1131,10 @@ fn write_amount_with_unit<W: fmt::Write>(
     let unit_str = unit_buf.as_str();
     let is_integer = value.is_finite() && is_near_integer(value);
     let mut num = StackStr::new();
-    if !is_integer && value.is_finite() && value.abs() < 1e21 && unit.dimensions == Dimensions::CURRENCY
+    if !is_integer
+        && value.is_finite()
+        && value.abs() < 1e21
+        && unit.dimensions == Dimensions::CURRENCY
     {
         let dec = currency_decimal_places(unit_str);
         write!(num, "{value:.dec$}")?;
@@ -1878,12 +1878,15 @@ mod tests {
     fn write_display_with_thousands_and_units() {
         let plain = Value::dimensionless(1234567.5);
         let mut s = String::new();
-        plain.write_display_styled(&mut s, UnitStyle::default(), true).unwrap();
+        plain
+            .write_display_styled(&mut s, UnitStyle::default(), true)
+            .unwrap();
         assert_eq!(s, "1,234,567.5");
 
         let usd = Value::new(-12345.67, unit(1.0, Dimensions::CURRENCY, "$"));
         s.clear();
-        usd.write_display_styled(&mut s, UnitStyle::default(), true).unwrap();
+        usd.write_display_styled(&mut s, UnitStyle::default(), true)
+            .unwrap();
         assert_eq!(s, "-$12,345.67");
 
         let meters = Value::new(10000.0, unit(1.0, Dimensions::LENGTH, "m"));
@@ -1905,31 +1908,37 @@ mod tests {
 
         let v = Value::new(180.0, Arc::clone(&cm));
         assert_eq!(
-            v.to_compound_units(&[Arc::clone(&ft), Arc::clone(&inch)]).unwrap(),
+            v.to_compound_units(&[Arc::clone(&ft), Arc::clone(&inch)])
+                .unwrap(),
             "5 ft 10.866141732283467 in"
         );
 
         let neg = Value::new(-180.0, Arc::clone(&cm));
         assert_eq!(
-            neg.to_compound_units(&[Arc::clone(&ft), Arc::clone(&inch)]).unwrap(),
+            neg.to_compound_units(&[Arc::clone(&ft), Arc::clone(&inch)])
+                .unwrap(),
             "-5 ft 10.866141732283467 in"
         );
 
         let exact_ft = Value::new(60.0, Arc::clone(&inch));
         assert_eq!(
-            exact_ft.to_compound_units(&[Arc::clone(&ft), Arc::clone(&inch)]).unwrap(),
+            exact_ft
+                .to_compound_units(&[Arc::clone(&ft), Arc::clone(&inch)])
+                .unwrap(),
             "5 ft 0 in"
         );
 
         let zero = Value::new(0.0, Arc::clone(&cm));
         assert_eq!(
-            zero.to_compound_units(&[Arc::clone(&ft), Arc::clone(&inch)]).unwrap(),
+            zero.to_compound_units(&[Arc::clone(&ft), Arc::clone(&inch)])
+                .unwrap(),
             "0 in"
         );
 
         let dur = Value::new(5000.0, Arc::clone(&s));
         assert_eq!(
-            dur.to_compound_units(&[Arc::clone(&h), Arc::clone(&m), Arc::clone(&s)]).unwrap(),
+            dur.to_compound_units(&[Arc::clone(&h), Arc::clone(&m), Arc::clone(&s)])
+                .unwrap(),
             "1 h 23 m 20 s"
         );
 
@@ -1952,7 +1961,10 @@ mod tests {
         assert_eq!(fmt(8.0, 8).unwrap(), "0o10");
         assert_eq!(fmt(42.0, 10).unwrap(), "42");
         assert_eq!(fmt(-0.0, 16).unwrap(), "0x0");
-        assert_eq!(fmt(9_007_199_254_740_992.0, 16).unwrap(), "0x20000000000000");
+        assert_eq!(
+            fmt(9_007_199_254_740_992.0, 16).unwrap(),
+            "0x20000000000000"
+        );
         assert!(fmt(3.5, 16).is_err());
         assert!(fmt(f64::NAN, 16).is_err());
         assert!(fmt(f64::INFINITY, 16).is_err());

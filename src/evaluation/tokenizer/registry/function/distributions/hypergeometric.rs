@@ -70,8 +70,8 @@ fn hyper_cdf_saddlepoint(x_u: u64, nr_u: u64, nb_u: u64, n_u: u64) -> f64 {
     let n = n_u as f64;
 
     // Exact `y - E[X]` with `y = x + 0.5`, using exact integer arithmetic for `x*N - n*nr`.
-    let diff = ((x_u as i128) * (total_u as i128) - (n_u as i128) * (nr_u as i128)) as f64 / total
-        + 0.5;
+    let diff =
+        ((x_u as i128) * (total_u as i128) - (n_u as i128) * (nr_u as i128)) as f64 / total + 0.5;
     let a = x_u as f64 + 0.5;
     let b = (n_u - x_u) as f64 - 0.5;
     let c = (nr_u - x_u) as f64 - 0.5;

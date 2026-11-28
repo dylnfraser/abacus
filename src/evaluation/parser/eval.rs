@@ -9,6 +9,8 @@ use std::{
 use crate::Date;
 #[cfg(feature = "date")]
 use crate::evaluation::parser::ast::RelPrefix;
+#[cfg(feature = "intervals")]
+use crate::units::interval::{Interval, IntervalStyle};
 use crate::{
     AbacusError, BinaryOp, UnitRegistry,
     evaluation::{
@@ -34,8 +36,6 @@ use crate::{
         value::Value,
     },
 };
-#[cfg(feature = "intervals")]
-use crate::units::interval::{Interval, IntervalStyle};
 
 /// Cached `"+%"` unit for percentage-change results (zero per-call `Arc` allocation).
 fn percent_change_unit() -> Arc<Unit> {
@@ -196,7 +196,9 @@ impl<'a> Evaluator<'a> {
                 let start = self.eval(*from)?.into_scalar().at(self.span(*from))?;
                 let end = self.eval(*to)?.into_scalar().at(self.span(*to))?;
                 if start.unit.is_affine() || end.unit.is_affine() {
-                    return Err(AbacusError::AffineUnitOperation("compute percentage change").into());
+                    return Err(
+                        AbacusError::AffineUnitOperation("compute percentage change").into(),
+                    );
                 }
                 if !start.unit.is_compatible_with(&end.unit) {
                     return Err(AbacusError::IncompatibleDimensions.into());

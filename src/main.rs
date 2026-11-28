@@ -51,7 +51,10 @@ fn usage() -> String {
 
 const DEMO: &[(&str, &[&str])] = &[
     #[cfg(not(feature = "units"))]
-    ("Arithmetic & Math", &["2 + 3 * 4", "sqrt(144)", "sin(pi / 6)"]),
+    (
+        "Arithmetic & Math",
+        &["2 + 3 * 4", "sqrt(144)", "sin(pi / 6)"],
+    ),
     #[cfg(feature = "units")]
     (
         "Physical Unit Arithmetic",

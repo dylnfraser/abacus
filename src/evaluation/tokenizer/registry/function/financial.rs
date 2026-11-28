@@ -263,7 +263,11 @@ fn irr_fn(args: &[Value]) -> Result<Value, AbacusError> {
         let step_ok = (next - r).abs() <= 4.0 * f64::EPSILON * (1.0 + next.abs());
         if step_ok || residual_ok {
             let (fn_, _, mag_n) = irr_eval(cfs, next);
-            if fn_.is_finite() && mag_n.is_finite() && fn_.abs() <= f.abs() && fn_.abs() <= 1e-9 * mag_n {
+            if fn_.is_finite()
+                && mag_n.is_finite()
+                && fn_.abs() <= f.abs()
+                && fn_.abs() <= 1e-9 * mag_n
+            {
                 return Ok(Value::dimensionless(next));
             }
             if residual_ok {

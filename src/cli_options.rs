@@ -178,9 +178,10 @@ impl EngineOptions {
             }
             #[cfg(feature = "date")]
             "--date-format" => {
-                self.date_format = Some(parse_date_format(value).ok_or_else(|| {
-                    format!("{name} expects long, iso, us or eu, got `{value}`")
-                })?);
+                self.date_format =
+                    Some(parse_date_format(value).ok_or_else(|| {
+                        format!("{name} expects long, iso, us or eu, got `{value}`")
+                    })?);
             }
             _ => return Err(format!("unknown option `{name}`")),
         }

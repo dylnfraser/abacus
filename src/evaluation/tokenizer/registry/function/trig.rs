@@ -32,10 +32,7 @@ fn rad_unit() -> Arc<Unit> {
     }))
 }
 
-fn angle_from_radians(
-    ctx: &FunctionContext<'_>,
-    radians: f64,
-) -> Result<EvalResult, AbacusError> {
+fn angle_from_radians(ctx: &FunctionContext<'_>, radians: f64) -> Result<EvalResult, AbacusError> {
     let unit = match ctx.angle_mode {
         AngleMode::Radians => rad_unit(),
         AngleMode::Degrees => ctx.units.unit("deg")?,

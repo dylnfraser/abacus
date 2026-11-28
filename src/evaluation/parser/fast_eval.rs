@@ -575,9 +575,7 @@ fn try_eval_units(
 
     if let Some(target_sym) = conv_target {
         let target_unit = unit_registry.unit(target_sym).ok()?;
-        if lhs_has_unit
-            && !val.unit.is_compatible_with(&target_unit)
-            && val.unit.is_dimensionless()
+        if lhs_has_unit && !val.unit.is_compatible_with(&target_unit) && val.unit.is_dimensionless()
         {
             return None;
         }

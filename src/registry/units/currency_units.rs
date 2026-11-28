@@ -580,7 +580,13 @@ fn parse_iso_date_days(s: &str) -> Option<i64> {
         let max_d = match m {
             1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
             4 | 6 | 9 | 11 => 30,
-            2 => if leap { 29 } else { 28 },
+            2 => {
+                if leap {
+                    29
+                } else {
+                    28
+                }
+            }
             _ => return None,
         };
         if d == 0 || d > max_d {

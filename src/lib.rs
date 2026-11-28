@@ -767,7 +767,10 @@ impl Abacus {
     /// Single-pass lossy tokenization for live syntax highlighting: returns all tokens lexed
     /// before the first error, alongside the optional [`Diagnostic`] for that error.
     #[must_use]
-    pub fn tokenize_lossy<'a>(&self, expr: &'a str) -> (Vec<(Token<'a>, Span)>, Option<Diagnostic>) {
+    pub fn tokenize_lossy<'a>(
+        &self,
+        expr: &'a str,
+    ) -> (Vec<(Token<'a>, Span)>, Option<Diagnostic>) {
         #[cfg(feature = "date")]
         let lazy_now = std::cell::OnceCell::new();
         let (lexed, err) = crate::evaluation::tokenizer::lexer::lex_lossy(
@@ -1321,11 +1324,7 @@ impl Abacus {
 
     /// Evaluates `expr` as a scalar and formats it broken down across `unit_symbols`
     /// (e.g. `eval_compound("180 cm", &["ft", "in"])`).
-    pub fn eval_compound(
-        &self,
-        expr: &str,
-        unit_symbols: &[&str],
-    ) -> Result<String, AbacusError> {
+    pub fn eval_compound(&self, expr: &str, unit_symbols: &[&str]) -> Result<String, AbacusError> {
         let val = self.eval_scalar(expr)?;
         self.format_compound(&val, unit_symbols)
     }
@@ -1374,10 +1373,7 @@ impl Abacus {
                     #[cfg(feature = "sig-figs")]
                     if let Some(sig_figs) = self.significant_figures {
                         return res.write_display_with_sig_figs_styled(
-                            out,
-                            sig_figs,
-                            unit_style,
-                            thousands,
+                            out, sig_figs, unit_style, thousands,
                         );
                     }
                     res.write_display_styled(out, unit_style, thousands)

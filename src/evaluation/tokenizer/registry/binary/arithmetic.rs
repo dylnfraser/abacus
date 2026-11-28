@@ -102,9 +102,7 @@ pub fn real_powf(x: f64, e: f64) -> f64 {
     for q in (3..=99_u32).step_by(2) {
         let p = e * f64::from(q);
         let p_int = p.round();
-        if p_int.is_finite()
-            && p_int.abs() <= 9_007_199_254_740_992.0
-            && (p - p_int).abs() <= 1e-12
+        if p_int.is_finite() && p_int.abs() <= 9_007_199_254_740_992.0 && (p - p_int).abs() <= 1e-12
         {
             #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
             let p_abs = p_int.abs() as u64;
