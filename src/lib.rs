@@ -13,12 +13,15 @@
         feature = "date",
         feature = "financial",
         feature = "number-scales",
-        feature = "currencies"
+        feature = "currencies",
+        feature = "editor"
     )),
     allow(dead_code, unused_imports)
 )]
 
 // Implementation modules are private; everything public is re-exported below.
+#[cfg(feature = "editor")]
+pub mod editor;
 mod error;
 mod evaluation;
 mod registry;
@@ -130,6 +133,7 @@ pub struct Abacus {
     interval_style: Option<IntervalStyle>,
     unit_style: UnitStyle,
     notation: Notation,
+    thousands_separator: bool,
     #[cfg(feature = "date")]
     default_timezone: Option<TimeZone>,
     #[cfg(feature = "date")]
@@ -276,6 +280,7 @@ impl Abacus {
             interval_style: None,
             unit_style: UnitStyle::default(),
             notation: Notation::default(),
+            thousands_separator: false,
             #[cfg(feature = "date")]
             default_timezone: None,
             #[cfg(feature = "date")]
@@ -399,6 +404,8 @@ impl Abacus {
         /// (`0.1 + 0.2 - 0.3` = 0, on by default). Turn off for exact IEEE results
         /// (`1.0000000000000002 - 1` = 2.220446049250313e-16). `Value`'s own `+`/`-` never snap.
         snap_cancellation: bool => with_snap_cancellation, set_snap_cancellation;
+        /// Insert `,` thousands separators into formatted numbers (`1234567.89` -> `1,234,567.89`).
+        thousands_separator: bool => with_thousands_separator, set_thousands_separator;
     }
 
     optional_settings! {
@@ -727,6 +734,36 @@ impl Abacus {
         self.lex(expr)
             .map(|lexed| lexed.tokens.into_iter().zip(lexed.spans).collect())
             .map_err(|(error, span)| Diagnostic::new(error, Some(span), expr))
+    }
+
+    /// Single-pass lossy tokenization for live syntax highlighting: returns all tokens lexed
+    /// before the first error, alongside the optional [`Diagnostic`] for that error.
+    #[must_use]
+    pub fn tokenize_lossy<'a>(&self, expr: &'a str) -> (Vec<(Token<'a>, Span)>, Option<Diagnostic>) {
+        #[cfg(feature = "date")]
+        let lazy_now = std::cell::OnceCell::new();
+        let (lexed, err) = crate::evaluation::tokenizer::lexer::lex_lossy(
+            crate::evaluation::tokenizer::lexer::Lexed::default(),
+            &self.tokens,
+            &self.units,
+            Some(&self.variables),
+            expr,
+            crate::evaluation::tokenizer::lexer::LexOptions {
+                implicit_multiplication: self.implicit_multiplication,
+                number_scales: self.number_scales,
+                #[cfg(feature = "date")]
+                anchor_date: self.anchor_date.as_ref(),
+                #[cfg(feature = "date")]
+                lazy_now: Some((&lazy_now, self.default_timezone.as_ref())),
+                #[cfg(feature = "date")]
+                date_month_first: self.date_format == DateFormat::MMDDYYYY,
+                #[cfg(not(feature = "date"))]
+                _marker: std::marker::PhantomData,
+            },
+        );
+        let tokens = lexed.tokens.into_iter().zip(lexed.spans).collect();
+        let diag = err.map(|(error, span)| Diagnostic::new(error, Some(span), expr));
+        (tokens, diag)
     }
 
     fn lex<'a>(
@@ -1175,16 +1212,68 @@ impl Abacus {
     /// assert_eq!(calc.eval_to_string("12345").unwrap(), "1.2345e4");
     /// ```
     pub fn eval_to_string(&self, expr: &str) -> Result<String, AbacusError> {
-        Ok(self.format_result(&self.eval(expr)?))
+        let mut out = String::with_capacity(32);
+        self.eval_into(expr, &mut out)?;
+        Ok(out)
     }
 
-    /// Formats a result with the engine's display settings: decimal places, significant
-    /// figures, notation, unit style, interval style and display overrides.
-    ///
-    /// `EvalResult`'s own `Display` cannot see engine settings, so [`Notation`] and
-    /// [`UnitStyle`] only take effect here (and in [`Abacus::eval_to_string`]).
-    #[must_use]
-    pub fn format_result(&self, res: &EvalResult) -> String {
+    /// Evaluates `expr` and writes the formatted result directly into `out` without allocating
+    /// an intermediate `String` (reusing `out`'s buffer across keystrokes in live UIs).
+    pub fn eval_into(&self, expr: &str, out: &mut String) -> Result<(), AbacusError> {
+        let res = self.eval(expr)?;
+        let _ = self.format_result_into(&res, out);
+        Ok(())
+    }
+
+    /// Lenient "as-you-type" evaluation for live launcher/calculator UIs: strips leading
+    /// conversational filler (`"what is ..."`, `"convert ..."`), removes thousands commas outside
+    /// parentheses, auto-closes unmatched `(`/`[`, and trims incomplete trailing operators
+    /// (`"50 + 20 +"` -> `70`, `"sqrt(144"` -> `12`).
+    pub fn eval_lenient(&self, expr: &str) -> Result<EvalResult, AbacusError> {
+        self.eval_lenient_detailed(expr)
+            .map_err(Diagnostic::into_error)
+    }
+
+    /// [`Abacus::eval_lenient`], returning a [`Diagnostic`] on error.
+    pub fn eval_lenient_detailed(&self, expr: &str) -> Result<EvalResult, Diagnostic> {
+        crate::evaluation::lenient::eval_lenient_detailed(self, expr)
+    }
+
+    /// Formats a value broken down across a sequence of compatible non-affine unit symbols
+    /// (e.g., `format_compound(&val, &["ft", "in"])` -> `"5 ft 10.866141732283465 in"`).
+    pub fn format_compound(
+        &self,
+        value: &Value,
+        unit_symbols: &[&str],
+    ) -> Result<String, AbacusError> {
+        let mut units = Vec::with_capacity(unit_symbols.len());
+        for &sym in unit_symbols {
+            units.push(self.units.unit(sym)?);
+        }
+        let mut out = String::with_capacity(32);
+        value.write_compound_units(&mut out, &units, self.unit_style, self.thousands_separator)?;
+        Ok(out)
+    }
+
+    /// Evaluates `expr` as a scalar and formats it broken down across `unit_symbols`
+    /// (e.g. `eval_compound("180 cm", &["ft", "in"])`).
+    pub fn eval_compound(
+        &self,
+        expr: &str,
+        unit_symbols: &[&str],
+    ) -> Result<String, AbacusError> {
+        let val = self.eval_scalar(expr)?;
+        self.format_compound(&val, unit_symbols)
+    }
+
+    /// Formats a result directly into `out` using all engine display settings (decimal places,
+    /// significant figures, notation, unit style, thousands separator, interval style, and
+    /// display overrides).
+    pub fn format_result_into(
+        &self,
+        res: &EvalResult,
+        out: &mut impl std::fmt::Write,
+    ) -> std::fmt::Result {
         let needs_clone = (self.interval_style.is_some() && matches!(res, EvalResult::Interval(_)))
             || !self.unit_display_overrides.is_empty();
         let res: Cow<'_, EvalResult> = if needs_clone {
@@ -1200,19 +1289,33 @@ impl Abacus {
             Cow::Borrowed(res)
         };
         let unit_style = self.unit_style;
+        let thousands = self.thousands_separator;
         match self.notation {
-            Notation::Scientific => res.to_display_scientific_styled(unit_style),
-            Notation::Engineering => res.to_display_engineering_styled(unit_style),
+            Notation::Scientific => res.write_display_scientific_styled(out, unit_style),
+            Notation::Engineering => res.write_display_engineering_styled(out, unit_style),
             Notation::Standard => {
                 if let Some(decimals) = self.decimal_places {
-                    res.to_display_with_decimals_styled(decimals, unit_style)
+                    res.write_display_with_decimals_styled(out, decimals, unit_style, thousands)
                 } else if let Some(sig_figs) = self.significant_figures {
-                    res.to_display_with_sig_figs_styled(sig_figs, unit_style)
+                    res.write_display_with_sig_figs_styled(out, sig_figs, unit_style, thousands)
                 } else {
-                    res.to_display_styled(unit_style)
+                    res.write_display_styled(out, unit_style, thousands)
                 }
             }
         }
+    }
+
+    /// Formats a result with the engine's display settings: decimal places, significant
+    /// figures, notation, unit style, thousands separator, interval style and display overrides.
+    ///
+    /// `EvalResult`'s own `Display` cannot see engine settings, so [`Notation`],
+    /// [`UnitStyle`], and thousands separators only take effect here (and in
+    /// [`Abacus::eval_to_string`] / [`Abacus::eval_into`]).
+    #[must_use]
+    pub fn format_result(&self, res: &EvalResult) -> String {
+        let mut out = String::with_capacity(32);
+        let _ = self.format_result_into(res, &mut out);
+        out
     }
 
     /// Evaluates an expression whose result must be a scalar (not an interval or hash).

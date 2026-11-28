@@ -55,6 +55,7 @@ default = [
     "financial",
     "number-scales",
     "currencies",
+    "editor",
 ]
 units = []
 humorous-units = ["units"]
@@ -66,6 +67,10 @@ date = []
 financial = []
 number-scales = []
 currencies = []
+# Theme-agnostic syntax highlighting and dimension-aware tab completion for launcher/GUI frontends.
+editor = []
+# Lightweight preset for Raycast/launcher-style calculators (drops stats, distributions, and humorous units).
+launcher = ["units", "currencies", "date", "number-scales", "financial", "editor"]
 # Lets `Abacus::with_live_rates`/`update_daily_rates`/`fetch_live_rates` download rates by
 # running the system `curl` binary against api.frankfurter.dev. Off by default: without it
 # those methods only read a cached rates file, and a library never spawns processes unasked.

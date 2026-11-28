@@ -50,22 +50,12 @@ pub fn styles(calc: &Abacus, line: &str) -> Vec<(Span, Style)> {
 
 /// Styles an expression (without command or top-level assignment handling).
 fn styles_expr(calc: &Abacus, expr: &str) -> Vec<(Span, Style)> {
-    match calc.tokenize_spanned(expr) {
-        Ok(tokens) => token_styles(expr, &tokens),
-        Err(diagnostic) => {
-            // Colour what was read before the problem, and mark the problem itself.
-            let Some(bad) = diagnostic.span() else {
-                return Vec::new();
-            };
-            let prefix = expr.get(..bad.start).unwrap_or("");
-            let mut out = calc
-                .tokenize_spanned(prefix)
-                .map(|tokens| token_styles(expr, &tokens))
-                .unwrap_or_default();
-            out.push((bad, Style::Error));
-            out
-        }
+    let (tokens, diagnostic) = calc.tokenize_lossy(expr);
+    let mut out = token_styles(expr, &tokens);
+    if let Some(bad) = diagnostic.and_then(|d| d.span()) {
+        out.push((bad, Style::Error));
     }
+    out
 }
 
 fn token_styles(line: &str, tokens: &[(Token<'_>, Span)]) -> Vec<(Span, Style)> {
