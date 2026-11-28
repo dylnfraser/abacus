@@ -46,6 +46,7 @@ serde = { version = "1.0", default-features = false, features = ["derive", "std"
 [features]
 default = [
     "units",
+    "scientific-units",
     "humorous-units",
     "stats",
     "regression",
@@ -55,21 +56,28 @@ default = [
     "financial",
     "number-scales",
     "currencies",
+    "intervals",
+    "hash-results",
+    "compiled-vm",
     "editor",
 ]
 units = []
+scientific-units = ["units"]
 humorous-units = ["units"]
 stats = []
-regression = ["stats"]
-hypothesis-tests = ["stats", "distributions"]
+regression = ["stats", "hash-results"]
+hypothesis-tests = ["stats", "distributions", "hash-results", "intervals"]
 distributions = []
 date = []
 financial = []
 number-scales = []
 currencies = []
+intervals = []
+hash-results = []
+compiled-vm = []
 # Theme-agnostic syntax highlighting and dimension-aware tab completion for launcher/GUI frontends.
 editor = []
-# Lightweight preset for Raycast/launcher-style calculators (drops stats, distributions, and humorous units).
+# Lightweight preset for Raycast/launcher-style calculators (drops stats, distributions, intervals, hash results, compiled VM, and niche/humorous units).
 launcher = ["units", "currencies", "date", "number-scales", "financial", "editor"]
 # Lets `Abacus::with_live_rates`/`update_daily_rates`/`fetch_live_rates` download rates by
 # running the system `curl` binary against api.frankfurter.dev. Off by default: without it

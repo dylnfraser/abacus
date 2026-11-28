@@ -173,8 +173,12 @@ impl Session {
 fn groupable(result: &EvalResult, human_duration: bool) -> bool {
     match result {
         EvalResult::Scalar(_) => !human_duration,
+        #[cfg(feature = "intervals")]
         EvalResult::Interval(_) => true,
-        EvalResult::Hash(_) | EvalResult::Date(_) => false,
+        #[cfg(feature = "hash-results")]
+        EvalResult::Hash(_) => false,
+        #[cfg(feature = "date")]
+        EvalResult::Date(_) => false,
     }
 }
 
@@ -568,6 +572,7 @@ fn should_format_human_duration(
     if has_conversion || calc.notation() != Notation::Standard {
         return None;
     }
+    #[allow(irrefutable_let_patterns)]
     let EvalResult::Scalar(v) = result else {
         return None;
     };

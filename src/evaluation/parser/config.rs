@@ -1,6 +1,8 @@
 #[cfg(feature = "date")]
 use crate::{Date, DateFormat, TimeZone, WeekendDays};
-use crate::{AngleMode, IntervalStyle};
+use crate::AngleMode;
+#[cfg(feature = "intervals")]
+use crate::IntervalStyle;
 
 /// Zero-copy borrowed settings passed through lexing, parsing and evaluation without cloning
 /// `Date` or `TimeZone` on every call.
@@ -9,6 +11,7 @@ pub(crate) struct EvalSettings<'a> {
     pub auto_derived: bool,
     pub angle_mode: AngleMode,
     pub strict_dimensions: bool,
+    #[cfg(feature = "intervals")]
     pub default_interval_style: Option<IntervalStyle>,
     #[cfg(feature = "date")]
     pub default_timezone: Option<&'a TimeZone>,
@@ -37,6 +40,7 @@ impl<'a> From<&'a crate::Abacus> for EvalSettings<'a> {
             auto_derived: abacus.auto_derived_units(),
             angle_mode: abacus.angle_mode(),
             strict_dimensions: abacus.strict_dimensions(),
+            #[cfg(feature = "intervals")]
             default_interval_style: abacus.interval_style(),
             #[cfg(feature = "date")]
             default_timezone: abacus.default_timezone(),

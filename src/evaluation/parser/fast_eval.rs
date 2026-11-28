@@ -190,6 +190,7 @@ fn try_eval_f64(
                     return Tier1::Bail;
                 }
                 let num = if let Some(val) = variables.and_then(|vars| vars.get(*name)) {
+                    #[allow(irrefutable_let_patterns)]
                     let EvalResult::Scalar(v) = val else {
                         return Tier1::Bail;
                     };
@@ -461,6 +462,7 @@ fn try_eval_units(
                     return None;
                 }
                 let val = if let Some(res) = variables.and_then(|vars| vars.get(*name)) {
+                    #[allow(irrefutable_let_patterns)]
                     let EvalResult::Scalar(v) = res else {
                         return None;
                     };

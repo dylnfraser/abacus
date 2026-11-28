@@ -5,6 +5,7 @@
 #![cfg_attr(
     not(all(
         feature = "units",
+        feature = "scientific-units",
         feature = "humorous-units",
         feature = "stats",
         feature = "regression",
@@ -14,6 +15,9 @@
         feature = "financial",
         feature = "number-scales",
         feature = "currencies",
+        feature = "intervals",
+        feature = "hash-results",
+        feature = "compiled-vm",
         feature = "editor"
     )),
     allow(dead_code, unused_imports)
@@ -55,11 +59,13 @@ pub use error::{AbacusError, Diagnostic};
 pub use registry::unit_registry::UnitRegistry;
 #[cfg(feature = "date")]
 pub use units::date::{Date, DateFormat, DayOfWeek, Time, TimeZone, WeekendDays};
+#[cfg(feature = "hash-results")]
+pub use units::hash::Hash;
+#[cfg(feature = "intervals")]
+pub use units::interval::{Interval, IntervalStyle};
 pub use units::{
     dimensions::Dimensions,
     eval_result::EvalResult,
-    hash::Hash,
-    interval::{Interval, IntervalStyle},
     unit::{Sym, SymList, Unit, UnitExpr, UnitStyle},
     value::Value,
 };
@@ -130,6 +136,7 @@ pub struct Abacus {
     angle_mode: AngleMode,
     strict_dimensions: bool,
     decimal_places: Option<usize>,
+    #[cfg(feature = "intervals")]
     interval_style: Option<IntervalStyle>,
     unit_style: UnitStyle,
     notation: Notation,
@@ -277,6 +284,7 @@ impl Abacus {
             angle_mode: AngleMode::default(),
             strict_dimensions: false,
             decimal_places: None,
+            #[cfg(feature = "intervals")]
             interval_style: None,
             unit_style: UnitStyle::default(),
             notation: Notation::default(),
@@ -413,6 +421,10 @@ impl Abacus {
         significant_figures: usize => with_significant_figures, set_significant_figures;
         /// Round results to this many decimal places.
         decimal_places: usize => with_decimal_places, set_decimal_places;
+    }
+
+    #[cfg(feature = "intervals")]
+    optional_settings! {
         /// Display style for intervals (`[a, b]` or `a..b`); `None` keeps each interval's own.
         interval_style: IntervalStyle => with_interval_style, set_interval_style;
     }
@@ -1137,7 +1149,17 @@ impl Abacus {
     pub fn apply_output_settings(&self, res: EvalResult, expr: &str) -> EvalResult {
         // With default settings only currency rounding applies; keep that path small and put
         // the rarely used configuration handling out of line.
-        if self.interval_style.is_none()
+        let no_interval_override = {
+            #[cfg(feature = "intervals")]
+            {
+                self.interval_style.is_none()
+            }
+            #[cfg(not(feature = "intervals"))]
+            {
+                true
+            }
+        };
+        if no_interval_override
             && self.decimal_places.is_none()
             && self.significant_figures.is_none()
             && !self.follow_significant_figures
@@ -1156,6 +1178,7 @@ impl Abacus {
             {
                 &v.unit
             }
+            #[cfg(feature = "intervals")]
             EvalResult::Interval(inv)
                 if inv.lo.unit.dimensions == crate::units::dimensions::Dimensions::CURRENCY =>
             {
@@ -1173,6 +1196,7 @@ impl Abacus {
     #[cold]
     #[inline(never)]
     fn apply_configured_output_settings(&self, mut res: EvalResult, expr: &str) -> EvalResult {
+        #[cfg(feature = "intervals")]
         if let Some(style) = self.interval_style {
             res = res.with_interval_style(style);
         }
@@ -1274,10 +1298,20 @@ impl Abacus {
         res: &EvalResult,
         out: &mut impl std::fmt::Write,
     ) -> std::fmt::Result {
-        let needs_clone = (self.interval_style.is_some() && matches!(res, EvalResult::Interval(_)))
-            || !self.unit_display_overrides.is_empty();
+        let needs_interval_override = {
+            #[cfg(feature = "intervals")]
+            {
+                self.interval_style.is_some() && matches!(res, EvalResult::Interval(_))
+            }
+            #[cfg(not(feature = "intervals"))]
+            {
+                false
+            }
+        };
+        let needs_clone = needs_interval_override || !self.unit_display_overrides.is_empty();
         let res: Cow<'_, EvalResult> = if needs_clone {
             let mut owned = res.clone();
+            #[cfg(feature = "intervals")]
             if let Some(style) = self.interval_style {
                 owned = owned.with_interval_style(style);
             }
@@ -1324,6 +1358,7 @@ impl Abacus {
     }
 
     /// Evaluates an expression whose result must be a hash.
+    #[cfg(feature = "hash-results")]
     pub fn eval_hash(&self, expr: &str) -> Result<Hash, AbacusError> {
         self.eval(expr)?.into_hash()
     }
@@ -1701,7 +1736,7 @@ mod tests {
     }
 
     #[test]
-    #[cfg(feature = "units")]
+    #[cfg(feature = "scientific-units")]
     fn units_with_very_different_scales_are_not_consolidated() {
         assert_eq!(crate::eval("1 au * 1 cm").unwrap().to_display(), "1 au*cm");
         assert_eq!(crate::eval("1 mm * 1 ly").unwrap().to_display(), "1 mm*ly");

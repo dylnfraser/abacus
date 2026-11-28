@@ -4,7 +4,9 @@ pub mod dimensions;
 pub mod eval_result;
 #[cfg(feature = "date")]
 pub mod events;
+#[cfg(feature = "hash-results")]
 pub mod hash;
+#[cfg(feature = "intervals")]
 pub mod interval;
 #[cfg(feature = "date")]
 pub(crate) mod local_tz;

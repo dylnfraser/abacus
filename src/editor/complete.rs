@@ -176,6 +176,7 @@ fn conversion_target(calc: &Abacus, head: &str) -> Option<Dimensions> {
         EvalResult::Scalar(value) if !value.unit.dimensions.is_dimensionless() => {
             Some(value.unit.dimensions)
         }
+        #[cfg(feature = "intervals")]
         EvalResult::Interval(interval) if !interval.lo.unit.dimensions.is_dimensionless() => {
             Some(interval.lo.unit.dimensions)
         }
@@ -266,6 +267,7 @@ mod tests {
             "5 km in ",
             "5 km as m",
             "x = 5 km to ",
+            #[cfg(feature = "intervals")]
             "[1 km, 2 km] to ",
         ] {
             let (_, found) = completions(&calc, line, line.len());

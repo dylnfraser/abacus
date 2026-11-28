@@ -203,10 +203,11 @@ impl<'t, 'a> Parser<'t, 'a> {
                 | Token::Unit(_)
                 | Token::Ident(_)
                 | Token::OpenParen
-                | Token::OpenBracket
                 | Token::Function(_)
                 | Token::PercentChangeFrom,
             ) => true,
+            #[cfg(feature = "intervals")]
+            Some(Token::OpenBracket) => true,
             #[cfg(feature = "date")]
             Some(Token::Date(_)) => true,
             Some(Token::UnaryOp(name)) => self
@@ -337,12 +338,19 @@ impl<'t, 'a> Parser<'t, 'a> {
                 }
 
                 Some(Token::Range) if self.function_arg_depth == 0 => {
-                    if RANGE_BP.0 < min_bp {
-                        break;
+                    #[cfg(feature = "intervals")]
+                    {
+                        if RANGE_BP.0 < min_bp {
+                            break;
+                        }
+                        self.advance();
+                        let hi = self.parse_expr(RANGE_BP.1)?;
+                        LedKind::Range { hi }
                     }
-                    self.advance();
-                    let hi = self.parse_expr(RANGE_BP.1)?;
-                    LedKind::Range { hi }
+                    #[cfg(not(feature = "intervals"))]
+                    {
+                        return Err(self.unexpected());
+                    }
                 }
 
                 Some(Token::ConversionOp) => {
@@ -508,6 +516,7 @@ impl<'t, 'a> Parser<'t, 'a> {
             }
 
             // Interval: [ lo , hi ]
+            #[cfg(feature = "intervals")]
             Token::OpenBracket => {
                 let prev_depth = std::mem::replace(&mut self.function_arg_depth, 0);
                 let bounds = self.parse_bracket_bounds();
@@ -559,6 +568,7 @@ impl<'t, 'a> Parser<'t, 'a> {
     }
 
     /// Parses `lo , hi` inside `[ ... ]` (the opening bracket is already consumed).
+    #[cfg(feature = "intervals")]
     fn parse_bracket_bounds(&mut self) -> Result<(NodeId, NodeId), Located> {
         let lo = self.parse_expr(0)?;
         if matches!(self.peek(), Some(Token::Comma)) {

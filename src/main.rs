@@ -57,7 +57,7 @@ const DEMO: &[(&str, &[&str])] = &[
         "Physical Unit Arithmetic",
         &["10 N * 5 m", "100 km / 2 h to m/s", "500 J / 10 s"],
     ),
-    #[cfg(feature = "units")]
+    #[cfg(all(feature = "units", feature = "intervals"))]
     (
         "Interval Arithmetic",
         &[

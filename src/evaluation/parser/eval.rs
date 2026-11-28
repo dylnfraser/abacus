@@ -30,11 +30,12 @@ use crate::{
     units::{
         dimensions::Dimensions,
         eval_result::EvalResult,
-        interval::{Interval, IntervalStyle},
         unit::{Unit, UnitExpr},
         value::Value,
     },
 };
+#[cfg(feature = "intervals")]
+use crate::units::interval::{Interval, IntervalStyle};
 
 /// Cached `"+%"` unit for percentage-change results (zero per-call `Arc` allocation).
 fn percent_change_unit() -> Arc<Unit> {
@@ -150,6 +151,7 @@ impl<'a> Evaluator<'a> {
         self.ast.span(id)
     }
 
+    #[cfg(feature = "intervals")]
     fn make_interval(
         &mut self,
         lo_res: EvalResult,
@@ -177,6 +179,7 @@ impl<'a> Evaluator<'a> {
             }
             #[cfg(feature = "date")]
             Kind::Date(_) => unreachable!("leaves handled in eval()"),
+            #[cfg(feature = "intervals")]
             Kind::Interval { lo, hi } => {
                 let lo_res = self.eval(*lo)?;
                 let res = self.make_interval(
@@ -227,6 +230,7 @@ impl<'a> Evaluator<'a> {
         })
     }
 
+    #[cfg(feature = "intervals")]
     fn check_strict_endpoints(&self, lo: &Value, hi: &Value) -> Result<(), Located> {
         if self.config.strict_dimensions && lo.unit.is_dimensionless() != hi.unit.is_dimensionless()
         {
@@ -264,12 +268,15 @@ impl<'a> Evaluator<'a> {
     // Function calls
 
     fn eval_scalar_node(&mut self, node: NodeId) -> Result<Value, Located> {
+        #[allow(unused_variables)]
         let span = self.span(node);
         match self.eval(node)? {
             EvalResult::Scalar(v) => Ok(v),
+            #[cfg(feature = "intervals")]
             EvalResult::Interval(_) => Err(AbacusError::IntervalInFunction).at(span),
             #[cfg(feature = "date")]
             EvalResult::Date(_) => Err(AbacusError::IncompatibleFunctionArguments).at(span),
+            #[cfg(feature = "hash-results")]
             EvalResult::Hash(_) => Err(AbacusError::IncompatibleFunctionArguments).at(span),
         }
     }
@@ -472,6 +479,7 @@ impl<'a> Evaluator<'a> {
                 let rhs_val = self.eval(*rhs)?;
                 self.eval_binary(None, op, acc, rhs_val)?
             }
+            #[cfg(feature = "intervals")]
             LedKind::Range { hi } => self.make_interval(
                 acc,
                 *hi,
@@ -531,10 +539,15 @@ impl<'a> Evaluator<'a> {
         lhs: EvalResult,
         rhs: EvalResult,
     ) -> Result<EvalResult, Located> {
+        #[cfg(feature = "intervals")]
+        let strict_eligible = matches!(lhs, EvalResult::Scalar(_) | EvalResult::Interval(_))
+            && matches!(rhs, EvalResult::Scalar(_) | EvalResult::Interval(_));
+        #[cfg(not(feature = "intervals"))]
+        let strict_eligible =
+            matches!(lhs, EvalResult::Scalar(_)) && matches!(rhs, EvalResult::Scalar(_));
         if self.config.strict_dimensions
             && matches!(kind, Some(OpKind::Add | OpKind::Sub))
-            && matches!(lhs, EvalResult::Scalar(_) | EvalResult::Interval(_))
-            && matches!(rhs, EvalResult::Scalar(_) | EvalResult::Interval(_))
+            && strict_eligible
         {
             let (lu, ru) = (lhs.unit(), rhs.unit());
             if lu.is_dimensionless() != ru.is_dimensionless() && !ru.is_percent() {
@@ -563,6 +576,7 @@ impl<'a> Evaluator<'a> {
                             &r.unit,
                         ));
                     }
+                    #[allow(irrefutable_let_patterns)]
                     let (EvalResult::Scalar(l), EvalResult::Scalar(r)) = (lhs, rhs) else {
                         unreachable!()
                     };
@@ -576,6 +590,7 @@ impl<'a> Evaluator<'a> {
                         .map_err(Located::from);
                 }
                 OpKind::Mul | OpKind::Div => {
+                    #[allow(irrefutable_let_patterns)]
                     let (EvalResult::Scalar(l), EvalResult::Scalar(r)) = (lhs, rhs) else {
                         unreachable!()
                     };
@@ -604,6 +619,7 @@ impl<'a> Evaluator<'a> {
                             &r.unit,
                         ));
                     }
+                    #[allow(irrefutable_let_patterns)]
                     let (EvalResult::Scalar(l), EvalResult::Scalar(r)) = (lhs, rhs) else {
                         unreachable!()
                     };
@@ -617,7 +633,9 @@ impl<'a> Evaluator<'a> {
             let max = self.config.max_exponent;
             let too_big = match &rhs {
                 EvalResult::Scalar(r) => r.canonical.abs() > max,
+                #[cfg(feature = "intervals")]
                 EvalResult::Interval(i) => i.lo.canonical.abs() > max || i.hi.canonical.abs() > max,
+                #[allow(unreachable_patterns)]
                 _ => false,
             };
             if too_big {
@@ -832,6 +850,7 @@ impl<'a> Evaluator<'a> {
         if matches!(target, EvalResult::Date(_)) {
             return Err(AbacusError::IncompatibleDimensions.into());
         }
+        #[cfg(feature = "hash-results")]
         if matches!(target, EvalResult::Hash(_)) {
             return Err(AbacusError::IncompatibleDimensions.into());
         }
@@ -839,8 +858,12 @@ impl<'a> Evaluator<'a> {
         // Only a unitless expression may take on the target unit (`15 to kg`, `x in h`). When
         // the units were written and cancelled (`10 m / 5 m in kg`, `sin(30 deg) to m`), the
         // conversion makes no dimensional sense.
+        #[cfg(feature = "intervals")]
+        let lhs_convertible = matches!(lhs, EvalResult::Scalar(_) | EvalResult::Interval(_));
+        #[cfg(not(feature = "intervals"))]
+        let lhs_convertible = matches!(lhs, EvalResult::Scalar(_));
         if convert.lhs_has_unit
-            && matches!(lhs, EvalResult::Scalar(_) | EvalResult::Interval(_))
+            && lhs_convertible
             && !lhs.unit().is_compatible_with(&target_unit)
             && lhs.unit().is_dimensionless()
         {
@@ -906,82 +929,92 @@ impl<'a> Evaluator<'a> {
         lhs: &EvalResult,
         target: &EvalResult,
     ) -> Result<EvalResult, Located> {
+        #[allow(irrefutable_let_patterns)]
         if let (EvalResult::Scalar(rate), EvalResult::Scalar(duration)) = (lhs, target) {
             return Ok(EvalResult::Scalar(
                 self.accumulate_rate_scalar(rate, duration)?,
             ));
         }
-        let (rate_lo, rate_hi, rate_style) = match lhs {
-            EvalResult::Scalar(r) => (r, r, None),
-            EvalResult::Interval(inv) => (&inv.lo, &inv.hi, Some(inv.style)),
-            _ => return Err(AbacusError::IncompatibleDimensions.into()),
-        };
-        let (dur_lo, dur_hi, dur_style) = match target {
-            EvalResult::Scalar(d) => (d, d, None),
-            EvalResult::Interval(inv) => (&inv.lo, &inv.hi, Some(inv.style)),
-            _ => return Err(AbacusError::IncompatibleDimensions.into()),
-        };
-        // Resolve the output unit once, then evaluate all 4 corners with outward rounding so
-        // signed rate/duration intervals always produce a sound ordered enclosure (`lo <= hi`).
-        let sample = self.accumulate_rate_scalar(rate_lo, dur_lo)?;
-        let out_unit = sample.unit;
-        let corners = [
-            (rate_lo.canonical, dur_lo.canonical),
-            (rate_lo.canonical, dur_hi.canonical),
-            (rate_hi.canonical, dur_lo.canonical),
-            (rate_hi.canonical, dur_hi.canonical),
-        ];
-        let mut lo_canon = f64::INFINITY;
-        let mut hi_canon = f64::NEG_INFINITY;
-        for (r, d) in corners {
-            let p = r * d;
-            if p.is_infinite() && r.is_finite() && d.is_finite() {
-                return Err(AbacusError::EvaluationError(
-                    "result overflows the largest representable number (~1.8e308)".to_string(),
-                )
-                .into());
-            }
-            if p.is_nan() {
-                lo_canon = f64::NAN;
-                hi_canon = f64::NAN;
-                break;
-            }
-            let (down, up) = if p.is_finite() {
-                let err = r.mul_add(d, -p);
-                if err > 0.0 {
-                    (p, p.next_up())
-                } else if err < 0.0 {
-                    (p.next_down(), p)
-                } else if r != 0.0 && d != 0.0 && (p == 0.0 || p.abs() < f64::MIN_POSITIVE) {
-                    if (r > 0.0) == (d > 0.0) {
+        #[cfg(not(feature = "intervals"))]
+        {
+            Err(AbacusError::IncompatibleDimensions.into())
+        }
+        #[cfg(feature = "intervals")]
+        {
+            let (rate_lo, rate_hi, rate_style) = match lhs {
+                EvalResult::Scalar(r) => (r, r, None),
+                EvalResult::Interval(inv) => (&inv.lo, &inv.hi, Some(inv.style)),
+                #[allow(unreachable_patterns)]
+                _ => return Err(AbacusError::IncompatibleDimensions.into()),
+            };
+            let (dur_lo, dur_hi, dur_style) = match target {
+                EvalResult::Scalar(d) => (d, d, None),
+                EvalResult::Interval(inv) => (&inv.lo, &inv.hi, Some(inv.style)),
+                #[allow(unreachable_patterns)]
+                _ => return Err(AbacusError::IncompatibleDimensions.into()),
+            };
+            // Resolve the output unit once, then evaluate all 4 corners with outward rounding so
+            // signed rate/duration intervals always produce a sound ordered enclosure (`lo <= hi`).
+            let sample = self.accumulate_rate_scalar(rate_lo, dur_lo)?;
+            let out_unit = sample.unit;
+            let corners = [
+                (rate_lo.canonical, dur_lo.canonical),
+                (rate_lo.canonical, dur_hi.canonical),
+                (rate_hi.canonical, dur_lo.canonical),
+                (rate_hi.canonical, dur_hi.canonical),
+            ];
+            let mut lo_canon = f64::INFINITY;
+            let mut hi_canon = f64::NEG_INFINITY;
+            for (r, d) in corners {
+                let p = r * d;
+                if p.is_infinite() && r.is_finite() && d.is_finite() {
+                    return Err(AbacusError::EvaluationError(
+                        "result overflows the largest representable number (~1.8e308)".to_string(),
+                    )
+                    .into());
+                }
+                if p.is_nan() {
+                    lo_canon = f64::NAN;
+                    hi_canon = f64::NAN;
+                    break;
+                }
+                let (down, up) = if p.is_finite() {
+                    let err = r.mul_add(d, -p);
+                    if err > 0.0 {
                         (p, p.next_up())
-                    } else {
+                    } else if err < 0.0 {
                         (p.next_down(), p)
+                    } else if r != 0.0 && d != 0.0 && (p == 0.0 || p.abs() < f64::MIN_POSITIVE) {
+                        if (r > 0.0) == (d > 0.0) {
+                            (p, p.next_up())
+                        } else {
+                            (p.next_down(), p)
+                        }
+                    } else {
+                        (p, p)
                     }
                 } else {
                     (p, p)
+                };
+                if down < lo_canon {
+                    lo_canon = down;
                 }
-            } else {
-                (p, p)
-            };
-            if down < lo_canon {
-                lo_canon = down;
+                if up > hi_canon {
+                    hi_canon = up;
+                }
             }
-            if up > hi_canon {
-                hi_canon = up;
-            }
+            Ok(EvalResult::Interval(Interval {
+                lo: Value {
+                    canonical: lo_canon,
+                    unit: Arc::clone(&out_unit),
+                },
+                hi: Value {
+                    canonical: hi_canon,
+                    unit: out_unit,
+                },
+                style: rate_style.or(dur_style).unwrap_or_default(),
+            }))
         }
-        Ok(EvalResult::Interval(Interval {
-            lo: Value {
-                canonical: lo_canon,
-                unit: Arc::clone(&out_unit),
-            },
-            hi: Value {
-                canonical: hi_canon,
-                unit: out_unit,
-            },
-            style: rate_style.or(dur_style).unwrap_or_default(),
-        }))
     }
 
     fn accumulate_rate_scalar(&self, rate: &Value, duration: &Value) -> Result<Value, AbacusError> {
@@ -1073,6 +1106,7 @@ fn property(
     #[cfg(feature = "date")] weekend: crate::WeekendDays,
 ) -> Result<EvalResult, AbacusError> {
     match acc {
+        #[cfg(feature = "hash-results")]
         EvalResult::Hash(hash) => {
             let val = hash
                 .get(prop)

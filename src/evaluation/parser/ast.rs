@@ -266,11 +266,9 @@ impl Ast {
     #[cfg(feature = "date")]
     pub(crate) fn may_be_date(&self, id: NodeId) -> bool {
         match self.kind(id) {
-            Kind::Value(_)
-            | Kind::Number(_)
-            | Kind::Unit(_)
-            | Kind::Interval { .. }
-            | Kind::PercentChange { .. } => false,
+            Kind::Value(_) | Kind::Number(_) | Kind::Unit(_) | Kind::PercentChange { .. } => false,
+            #[cfg(feature = "intervals")]
+            Kind::Interval { .. } => false,
             Kind::Prefix { operand, .. } => self.may_be_date(*operand),
             Kind::Ident(_) | Kind::Date(_) | Kind::Call { .. } | Kind::RelPrefix { .. } => true,
             Kind::Chain { head, ops } => self.leds(*ops).iter().fold(self.may_be_date(*head), |d, l| {
@@ -300,10 +298,9 @@ impl Ast {
                 }
             },
             LedKind::Ago | LedKind::FromNow | LedKind::Before { .. } | LedKind::After(_) => true,
-            LedKind::PercentTag(_)
-            | LedKind::Range { .. }
-            | LedKind::Until { .. }
-            | LedKind::Property(_) => false,
+            LedKind::PercentTag(_) | LedKind::Until { .. } | LedKind::Property(_) => false,
+            #[cfg(feature = "intervals")]
+            LedKind::Range { .. } => false,
         }
     }
 
@@ -354,6 +351,7 @@ pub(crate) enum Kind {
     #[cfg(feature = "date")]
     Date(Box<Date>),
     /// `[lo, hi]`.
+    #[cfg(feature = "intervals")]
     Interval { lo: NodeId, hi: NodeId },
     /// A prefix operator (`-x`, `sqrt x`).
     Prefix { op: Arc<UnaryOp>, operand: NodeId },
@@ -408,6 +406,7 @@ pub(crate) enum LedKind {
     /// Any other binary operator (`of`, `off`, `more than`, `less than`, custom ops).
     Binary { op: Arc<BinaryOp>, rhs: NodeId },
     /// `a..b` outside a function call: an interval.
+    #[cfg(feature = "intervals")]
     Range { hi: NodeId },
     /// `a in b` (stored in [`Ast::converts`] arena — zero per-eval `Box` allocation).
     Convert(u32),
