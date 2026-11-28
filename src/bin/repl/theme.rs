@@ -14,6 +14,7 @@ pub enum Style {
     Operator,
     Keyword,
     Variable,
+    #[cfg(feature = "date")]
     Date,
     Command,
     Error,
@@ -71,6 +72,7 @@ impl Style {
             (Theme::Dark, true, Style::Operator) => "\x1b[38;2;138;143;152m",
             (Theme::Dark, true, Style::Keyword) => "\x1b[3;38;2;126;196;168m",
             (Theme::Dark, true, Style::Variable) => "\x1b[38;2;232;168;124m",
+            #[cfg(feature = "date")]
             (Theme::Dark, true, Style::Date) => "\x1b[38;2;163;201;133m",
             (Theme::Dark, true, Style::Error) => "\x1b[4;38;2;224;108;117m",
             (Theme::Dark, true, Style::ErrorMark) => "\x1b[1;38;2;224;108;117m",
@@ -87,6 +89,7 @@ impl Style {
             (Theme::Dark, false, Style::Operator) => "\x1b[38;5;245m",
             (Theme::Dark, false, Style::Keyword) => "\x1b[3;38;5;115m",
             (Theme::Dark, false, Style::Variable) => "\x1b[38;5;216m",
+            #[cfg(feature = "date")]
             (Theme::Dark, false, Style::Date) => "\x1b[38;5;150m",
             (Theme::Dark, false, Style::Error) => "\x1b[4;38;5;204m",
             (Theme::Dark, false, Style::ErrorMark) => "\x1b[1;38;5;204m",
@@ -103,6 +106,7 @@ impl Style {
             (Theme::Light, true, Style::Operator) => "\x1b[38;2;110;116;126m",
             (Theme::Light, true, Style::Keyword) => "\x1b[3;38;2;22;128;99m",
             (Theme::Light, true, Style::Variable) => "\x1b[38;2;184;88;28m",
+            #[cfg(feature = "date")]
             (Theme::Light, true, Style::Date) => "\x1b[38;2;64;128;38m",
             (Theme::Light, true, Style::Error) => "\x1b[4;38;2;196;40;52m",
             (Theme::Light, true, Style::ErrorMark) => "\x1b[1;38;2;196;40;52m",
@@ -119,6 +123,7 @@ impl Style {
             (Theme::Light, false, Style::Operator) => "\x1b[38;5;243m",
             (Theme::Light, false, Style::Keyword) => "\x1b[3;38;5;29m",
             (Theme::Light, false, Style::Variable) => "\x1b[38;5;166m",
+            #[cfg(feature = "date")]
             (Theme::Light, false, Style::Date) => "\x1b[38;5;64m",
             (Theme::Light, false, Style::Error) => "\x1b[4;38;5;160m",
             (Theme::Light, false, Style::ErrorMark) => "\x1b[1;38;5;160m",
