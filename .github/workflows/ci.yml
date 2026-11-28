@@ -78,18 +78,21 @@ jobs:
           key: launcher-nightly
       - name: build launcher binary with panic_immediate_abort
         run: |
+          TARGET=$(rustc -vV | awk '/^host:/ {print $2}')
+          echo "TARGET=$TARGET" >> "$GITHUB_ENV"
           cargo build --profile release-small --bin abacus \
+            --target "$TARGET" \
             --no-default-features --features launcher \
             -Z build-std=std,panic_abort \
             -Z build-std-features=panic_immediate_abort
       - name: smoke-test and report binary size
         run: |
-          ./target/release-small/abacus --demo > /dev/null
-          ls -lh ./target/release-small/abacus
+          ./target/$TARGET/release-small/abacus --demo > /dev/null
+          ls -lh ./target/$TARGET/release-small/abacus
       - uses: actions/upload-artifact@v4
         with:
           name: abacus-launcher-${{ matrix.os }}
-          path: target/release-small/abacus
+          path: target/${{ env.TARGET }}/release-small/abacus
 
   fuzz:
     runs-on: ubuntu-latest

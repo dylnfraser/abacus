@@ -1,5 +1,6 @@
 #![cfg(all(
     feature = "units",
+    feature = "scientific-units",
     feature = "humorous-units",
     feature = "stats",
     feature = "date",
@@ -25,7 +26,10 @@ fn base_literals_and_conversions() {
     assert_eq!(calc.eval_to_string("0xff in dec").unwrap(), "255");
     assert_eq!(calc.eval_to_string("-42 in hex").unwrap(), "-0x2a");
     assert_eq!(calc.eval_to_string("(255 in hex) + 1").unwrap(), "0x100");
-    assert_eq!(calc.eval_to_string("((255 in hex) + 1) in dec").unwrap(), "256");
+    assert_eq!(
+        calc.eval_to_string("((255 in hex) + 1) in dec").unwrap(),
+        "256"
+    );
 
     assert!(calc.eval("255.5 in hex").is_err());
     assert_eq!(
@@ -64,7 +68,9 @@ fn city_and_iana_timezone_conversions() {
 fn lenient_as_you_type_evaluation() {
     let calc = Abacus::standard();
     assert_eq!(
-        calc.eval_lenient("what is 15% of $84?").unwrap().to_display(),
+        calc.eval_lenient("what is 15% of $84?")
+            .unwrap()
+            .to_display(),
         "$12.60"
     );
     assert_eq!(
@@ -116,7 +122,10 @@ fn fast_eval_precedence_and_niche_units() {
     assert_eq!(calc.eval_to_string("-2^2").unwrap(), "-4");
     assert_eq!(calc.eval_to_string("2^3^2").unwrap(), "512");
     assert_eq!(calc.eval_to_string("2^-3").unwrap(), "0.125");
-    assert_eq!(calc.eval_to_string("100 km/h in m/s").unwrap(), "27.77777777777778 m/s");
+    assert_eq!(
+        calc.eval_to_string("100 km/h in m/s").unwrap(),
+        "27.77777777777778 m/s"
+    );
     // Lazy niche unit tables still resolve on demand.
     assert!(calc.eval("1 parsec in ly").is_ok());
     assert!(calc.eval("1 smoot in m").is_ok());
@@ -135,7 +144,11 @@ fn editor_highlight_and_completions() {
     let line = "100 km in m";
     let (start, items) = completions(&calc, line, line.len());
     assert_eq!(&line[start..], "m");
-    assert!(items.iter().any(|c| c.name == "mi" && c.kind == CompletionKind::Unit));
+    assert!(
+        items
+            .iter()
+            .any(|c| c.name == "mi" && c.kind == CompletionKind::Unit)
+    );
     assert!(
         !items.iter().any(|c| c.name == "min" || c.name == "ms"),
         "time units should not appear for length conversion"

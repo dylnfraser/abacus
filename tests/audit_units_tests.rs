@@ -1,18 +1,11 @@
 //! Units, values and intervals: dimension arithmetic, display, derived-unit reduction,
 //! temperatures, percentages, equality and output settings.
-// Helpers and imports are only used by tests gated on default features.
-#![cfg_attr(
-    not(all(
-        feature = "units",
-        feature = "stats",
-        feature = "distributions",
-        feature = "date",
-        feature = "financial",
-        feature = "number-scales",
-        feature = "currencies"
-    )),
-    allow(unused)
-)]
+#![cfg(all(
+    feature = "units",
+    feature = "scientific-units",
+    feature = "intervals",
+    feature = "sig-figs"
+))]
 
 use abacus::{Abacus, AbacusError, Dimensions, EvalResult, Notation, eval};
 

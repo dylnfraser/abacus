@@ -1,18 +1,6 @@
 //! Date and time parsing and arithmetic. Every test uses a fixed anchor (or explicit
 //! timezones) so results never depend on the wall clock or the machine's local zone.
-// Helpers and imports are only used by tests gated on default features.
-#![cfg_attr(
-    not(all(
-        feature = "units",
-        feature = "stats",
-        feature = "distributions",
-        feature = "date",
-        feature = "financial",
-        feature = "number-scales",
-        feature = "currencies"
-    )),
-    allow(unused)
-)]
+#![cfg(all(feature = "units", feature = "date", feature = "events"))]
 
 use abacus::{Abacus, AbacusError, Date, DateFormat, DayOfWeek, TimeZone};
 use std::str::FromStr;

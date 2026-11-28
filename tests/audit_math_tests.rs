@@ -3,19 +3,14 @@
 //! Reference values come from mpmath (40-digit precision) unless stated otherwise. Values
 //! are checked through `canonical` rather than the display string so they are independent
 //! of output formatting.
-// Helpers and imports are only used by tests gated on default features.
-#![cfg_attr(
-    not(all(
-        feature = "units",
-        feature = "stats",
-        feature = "distributions",
-        feature = "date",
-        feature = "financial",
-        feature = "number-scales",
-        feature = "currencies"
-    )),
-    allow(unused)
-)]
+#![cfg(all(
+    feature = "units",
+    feature = "stats",
+    feature = "distributions",
+    feature = "hash-results",
+    feature = "intervals",
+    feature = "advanced-math"
+))]
 
 use abacus::{Abacus, AbacusError, EvalResult};
 use std::time::{Duration, Instant};

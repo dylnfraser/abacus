@@ -311,6 +311,7 @@ fn set(session: &mut Session, key: &str, value: &str) -> Result<(), String> {
         ("sig-figs", "off") => {
             calc.set_significant_figures(None);
         }
+        #[cfg(feature = "date")]
         ("timezone", "off") => {
             calc.set_default_timezone(None);
         }
@@ -319,7 +320,12 @@ fn set(session: &mut Session, key: &str, value: &str) -> Result<(), String> {
             cli_options::apply_option(calc, &format!("--{key}"), value)
                 .map_err(|e| e.trim_start_matches("--").to_string())?;
         }
-        ("decimals" | "notation" | "unit-style" | "timezone" | "date-format", _) => {
+        #[cfg(feature = "date")]
+        ("timezone" | "date-format", _) => {
+            cli_options::apply_option(calc, &format!("--{key}"), value)
+                .map_err(|e| e.trim_start_matches("--").to_string())?;
+        }
+        ("decimals" | "notation" | "unit-style", _) => {
             cli_options::apply_option(calc, &format!("--{key}"), value)
                 .map_err(|e| e.trim_start_matches("--").to_string())?;
         }
@@ -378,11 +384,13 @@ fn settings(session: &Session, color: bool) -> String {
             "unit-style",
             cli_options::unit_style_name(calc.unit_style()).to_string(),
         ),
+        #[cfg(feature = "date")]
         (
             "timezone",
             calc.default_timezone()
                 .map_or_else(|| "off".to_string(), ToString::to_string),
         ),
+        #[cfg(feature = "date")]
         (
             "date-format",
             cli_options::date_format_name(calc.date_format()).to_string(),
@@ -734,7 +742,9 @@ impl ReplHelper {
         pos.checked_sub(1)
             .and_then(|p| bytes.get(p))
             .is_some_and(|&b| highlight::is_bracket_byte(b))
-            || bytes.get(pos).is_some_and(|&b| highlight::is_bracket_byte(b))
+            || bytes
+                .get(pos)
+                .is_some_and(|&b| highlight::is_bracket_byte(b))
     }
 
     fn ensure_line_cached(&self, line: &str) {
@@ -1265,7 +1275,11 @@ mod tests {
         s.grouping = true;
         let shown = evaluate(&mut s, "1234567 m", true).unwrap();
         assert!(shown.groupable);
-        assert!(!evaluate(&mut s, "date(2026, 1, 1)", true).unwrap().groupable);
+        assert!(
+            !evaluate(&mut s, "date(2026, 1, 1)", true)
+                .unwrap()
+                .groupable
+        );
         assert!(!evaluate(&mut s, "100000 s", true).unwrap().groupable);
         assert_eq!(
             preview(&s, "1234567 m"),

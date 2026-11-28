@@ -2,15 +2,22 @@
 //! date/timezone parsing, `UnitStyle`, and CLI validation fixes from the codebase audit.
 #![cfg(all(
     feature = "units",
+    feature = "scientific-units",
     feature = "humorous-units",
     feature = "stats",
     feature = "regression",
     feature = "hypothesis-tests",
     feature = "distributions",
     feature = "date",
+    feature = "events",
     feature = "financial",
     feature = "number-scales",
-    feature = "currencies"
+    feature = "currencies",
+    feature = "sig-figs",
+    feature = "intervals",
+    feature = "hash-results",
+    feature = "compiled-vm",
+    feature = "advanced-math"
 ))]
 
 use abacus::{Abacus, AbacusError, Date, EvalResult, Time, UnitStyle};
@@ -74,7 +81,10 @@ fn financial_stability_and_irr_convergence() {
     let irr0 = scalar(&calc, "irr(-100, 50, 50)");
     assert!(irr0.abs() < 1e-12, "got {irr0}");
     let irr1 = scalar(&calc, "irr(-100, 60, 60)");
-    assert!((irr1 - 0.130_662_386_291_807_54).abs() < 1e-12, "got {irr1}");
+    assert!(
+        (irr1 - 0.130_662_386_291_807_54).abs() < 1e-12,
+        "got {irr1}"
+    );
 }
 
 #[test]
@@ -82,7 +92,10 @@ fn distributions_and_statistics_accuracy() {
     let calc = Abacus::standard();
     assert_eq!(scalar(&calc, "normcdf(1/0)"), 1.0);
     let cp = scalar(&calc, "chisqpdf(1e16, 1e16)");
-    assert!(cp.is_finite() && (cp - 2.820_947_917_738_781_4e-9).abs() < 1e-14, "got {cp}");
+    assert!(
+        cp.is_finite() && (cp - 2.820_947_917_738_781_4e-9).abs() < 1e-14,
+        "got {cp}"
+    );
     let fp = scalar(&calc, "fpdf(1e15, 1e15, 1)");
     assert!(fp.is_finite() && fp > 1e6, "got {fp}");
     assert_eq!(scalar(&calc, "invunif(1, -1e16, 1)"), 1.0);
@@ -114,8 +127,17 @@ fn distributions_and_statistics_accuracy() {
 #[test]
 fn units_scalars_overflow_and_plurals() {
     let calc = Abacus::standard();
-    assert!((scalar(&calc, "1 lbf / (1 ft/s^2) in slug") / calc.units().unit("slug").unwrap().scalar - 1.0).abs() < 1e-14);
-    assert!((scalar(&calc, "1 lbf / (1 in^2) in psi") / calc.units().unit("psi").unwrap().scalar - 1.0).abs() < 1e-14);
+    assert!(
+        (scalar(&calc, "1 lbf / (1 ft/s^2) in slug") / calc.units().unit("slug").unwrap().scalar
+            - 1.0)
+            .abs()
+            < 1e-14
+    );
+    assert!(
+        (scalar(&calc, "1 lbf / (1 in^2) in psi") / calc.units().unit("psi").unwrap().scalar - 1.0)
+            .abs()
+            < 1e-14
+    );
     assert_eq!(calc.units().unit("μWh").unwrap().scalar, 3.6);
     // Unit scalar `1000^200 = 1e600` overflows f64; must error instead of silently returning `0 km^200`.
     assert!(matches!(
@@ -155,7 +177,10 @@ fn interval_soundness_and_strict_mode() {
     match calc.eval("[1e-200, 1e-200] * [1e-200, 1e-200]").unwrap() {
         EvalResult::Interval(iv) => {
             assert_eq!(iv.lo.canonical, 0.0);
-            assert!(iv.hi.canonical > 0.0, "subnormal underflow lost upper bound");
+            assert!(
+                iv.hi.canonical > 0.0,
+                "subnormal underflow lost upper bound"
+            );
         }
         other => panic!("expected interval, got {other:?}"),
     }
@@ -344,13 +369,17 @@ fn compiled_vm_matches_evaluator_and_falls_back_transparently() {
     calc.set_variable("x", 2.5);
     assert_eq!(
         calc.eval_compiled(&force).unwrap().to_display(),
-        calc.eval("x * 9.81 m/s^2 * 2 kg in N").unwrap().to_display()
+        calc.eval("x * 9.81 m/s^2 * 2 kg in N")
+            .unwrap()
+            .to_display()
     );
     // Interval fallback from ValueProgram.
     calc.set_variable("x", calc.eval("[9, 11]").unwrap());
     assert_eq!(
         calc.eval_compiled(&force).unwrap().to_display(),
-        calc.eval("x * 9.81 m/s^2 * 2 kg in N").unwrap().to_display()
+        calc.eval("x * 9.81 m/s^2 * 2 kg in N")
+            .unwrap()
+            .to_display()
     );
 
     // Mutable runtime settings toggled between compile() and eval_compiled().
@@ -405,7 +434,9 @@ fn compiled_vm_matches_evaluator_and_falls_back_transparently() {
 #[test]
 fn sorted_hash_keys_and_display_match_expected() {
     let calc = Abacus::standard();
-    let res = calc.eval("ZTestData(100, 15, 102, 105, 98, 110, 104)").unwrap();
+    let res = calc
+        .eval("ZTestData(100, 15, 102, 105, 98, 110, 104)")
+        .unwrap();
     let EvalResult::Hash(h) = &res else {
         panic!("expected Hash, got {res:?}");
     };

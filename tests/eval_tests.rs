@@ -171,6 +171,7 @@ fn test_logarithmic_and_exponential_functions() {
     assert_eq!(eval("log(81, 3)").unwrap().to_display(), "4");
 }
 
+#[cfg(feature = "advanced-math")]
 #[test]
 fn test_combinatorics() {
     assert_eq!(eval("5!").unwrap().to_display(), "120");

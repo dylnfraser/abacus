@@ -393,8 +393,11 @@ fn test_rate_accumulation_in_duration() {
     assert_eq!(dist_m.to_display(), "50 m");
 
     // Interval rates accumulate too.
-    let inv = eval("[4 usd, 6 usd] per second in 10 seconds").unwrap();
-    assert_eq!(inv.to_display(), "[$40, $60]");
+    #[cfg(feature = "intervals")]
+    {
+        let inv = eval("[4 usd, 6 usd] per second in 10 seconds").unwrap();
+        assert_eq!(inv.to_display(), "[$40, $60]");
+    }
 }
 
 #[cfg(feature = "number-scales")]

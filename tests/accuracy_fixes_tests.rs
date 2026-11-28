@@ -11,7 +11,7 @@ fn show(expr: &str) -> String {
         .to_display()
 }
 
-#[cfg(any(feature = "financial", feature = "stats"))]
+#[cfg(any(feature = "financial", feature = "advanced-math"))]
 fn num(expr: &str) -> f64 {
     abacus::eval(expr)
         .unwrap_or_else(|e| panic!("{expr}: {e:?}"))
@@ -31,7 +31,7 @@ fn assert_rel(expr: &str, expected: f64, tol: f64) {
 }
 
 #[test]
-#[cfg(feature = "units")]
+#[cfg(feature = "scientific-units")]
 fn long_numbers_keep_their_fractional_digits() {
     assert_eq!(show("9460730472580.8"), "9460730472580.8");
     assert_eq!(show("1234567890123.4"), "1234567890123.4");
@@ -70,7 +70,7 @@ fn modulo_with_a_signed_divisor() {
 }
 
 #[test]
-#[cfg(feature = "stats")]
+#[cfg(feature = "advanced-math")]
 fn n_cr_is_correctly_rounded() {
     // Each matches mpmath's exact binomial rounded to f64.
     assert_eq!(num("nCr(1000, 500)"), 2.702_882_409_454_365_5e299);
@@ -88,6 +88,7 @@ fn real_roots_of_negative_numbers() {
     assert_eq!(show("(-32)^(1/5)"), "-2");
     assert_eq!(show("cbrt(-27)"), "-3");
     assert_eq!(show("cbrt(8 m^3)"), "2 m");
+    #[cfg(feature = "intervals")]
     assert_eq!(show("[-8, 27]^(1/3)"), "[-2, 3]");
     // Even roots of negatives have no real value.
     assert_eq!(show("(-8)^(1/2)"), "NaN");

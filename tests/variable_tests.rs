@@ -117,7 +117,7 @@ fn test_variables_with_physical_units() {
     assert_eq!(converted.to_display(), "27.77777777777778 m/s");
 }
 
-#[cfg(feature = "units")]
+#[cfg(all(feature = "units", feature = "intervals"))]
 #[test]
 fn test_variables_with_intervals() {
     let mut calc = Abacus::standard();
@@ -128,7 +128,7 @@ fn test_variables_with_intervals() {
     assert_eq!(doubled.to_display(), "[190 Ω, 210 Ω]");
 }
 
-#[cfg(feature = "units")]
+#[cfg(all(feature = "units", feature = "date"))]
 #[test]
 fn test_variables_with_dates() {
     let mut calc = Abacus::standard();

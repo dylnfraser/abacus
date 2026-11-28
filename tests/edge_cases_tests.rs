@@ -66,7 +66,11 @@ fn test_affine_temperature_conversions_and_protections() {
     ));
 }
 
-#[cfg(feature = "units")]
+#[cfg(all(
+    feature = "units",
+    feature = "humorous-units",
+    feature = "scientific-units"
+))]
 #[test]
 fn test_unusual_niche_and_humorous_units() {
     // Smoot
@@ -82,7 +86,7 @@ fn test_unusual_niche_and_humorous_units() {
     assert_eq!(pica.to_display(), "12 point");
 }
 
-#[cfg(feature = "units")]
+#[cfg(feature = "scientific-units")]
 #[test]
 fn test_cgs_and_astronomical_physics_conversions() {
     // Astronomical: pc to ly
@@ -352,7 +356,12 @@ fn test_numerical_stability_edge_cases() {
     assert!(abacus.eval("irr(100, 200, 300)").is_err());
 }
 
-#[cfg(feature = "units")]
+#[cfg(all(
+    feature = "units",
+    feature = "stats",
+    feature = "intervals",
+    feature = "sig-figs"
+))]
 #[test]
 fn test_code_review_findings_cr_001_through_cr_006() {
     let abacus = Abacus::standard();

@@ -1,16 +1,12 @@
-// Helpers and imports are only used by tests gated on default features.
-#![cfg_attr(
-    not(all(
-        feature = "units",
-        feature = "stats",
-        feature = "distributions",
-        feature = "date",
-        feature = "financial",
-        feature = "number-scales",
-        feature = "currencies"
-    )),
-    allow(unused)
-)]
+#![cfg(all(
+    feature = "date",
+    feature = "events",
+    feature = "units",
+    feature = "currencies",
+    feature = "number-scales",
+    feature = "intervals",
+    feature = "scientific-units"
+))]
 use abacus::{Abacus, Date};
 
 #[cfg(all(feature = "units", feature = "number-scales", feature = "currencies"))]

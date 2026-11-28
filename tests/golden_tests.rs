@@ -9,15 +9,23 @@
 //! ```
 #![cfg(all(
     feature = "units",
+    feature = "scientific-units",
     feature = "humorous-units",
     feature = "stats",
     feature = "regression",
     feature = "hypothesis-tests",
     feature = "distributions",
     feature = "date",
+    feature = "events",
     feature = "financial",
     feature = "number-scales",
-    feature = "currencies"
+    feature = "currencies",
+    feature = "sig-figs",
+    feature = "intervals",
+    feature = "hash-results",
+    feature = "compiled-vm",
+    feature = "advanced-math",
+    feature = "editor"
 ))]
 
 mod common;

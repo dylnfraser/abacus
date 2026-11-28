@@ -1,18 +1,12 @@
 //! Parser and lexer edge cases: lexing cost, articles vs ampere, conversions, recursion limits,
 //! implicit multiplication, percent vs modulo and number literals.
-// Helpers and imports are only used by tests gated on default features.
-#![cfg_attr(
-    not(all(
-        feature = "units",
-        feature = "stats",
-        feature = "distributions",
-        feature = "date",
-        feature = "financial",
-        feature = "number-scales",
-        feature = "currencies"
-    )),
-    allow(unused)
-)]
+#![cfg(all(
+    feature = "units",
+    feature = "scientific-units",
+    feature = "date",
+    feature = "intervals",
+    feature = "sig-figs"
+))]
 
 use abacus::{
     Abacus, AbacusError, BinaryOp, Date, Token, TokenRegistry, UnitRegistry, Value, eval,

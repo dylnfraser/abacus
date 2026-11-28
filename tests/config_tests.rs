@@ -33,6 +33,7 @@ fn test_auto_derived_units_disabled() {
     assert_eq!(explicit.to_display(), "50 J");
 }
 
+#[cfg(all(feature = "sig-figs", feature = "intervals"))]
 #[test]
 fn test_fixed_significant_figures() {
     let calc = Abacus::standard().with_significant_figures(3);
@@ -57,6 +58,7 @@ fn test_fixed_significant_figures() {
     assert_eq!(int_res.to_display(), "[1.23 m, 2.35 m]");
 }
 
+#[cfg(feature = "sig-figs")]
 #[test]
 fn test_follow_input_significant_figures() {
     let calc = Abacus::standard().with_follow_significant_figures(true);
@@ -70,6 +72,7 @@ fn test_follow_input_significant_figures() {
     assert_eq!(res.to_display(), "10 m^2");
 }
 
+#[cfg(feature = "sig-figs")]
 #[test]
 fn test_in_place_configuration_mutators() {
     let mut calc = Abacus::standard();
@@ -87,6 +90,7 @@ fn test_in_place_configuration_mutators() {
     assert_eq!(res.to_display(), "50 N*m");
 }
 
+#[cfg(feature = "sig-figs")]
 #[test]
 fn test_five_rules_of_significant_figures() {
     use abacus::count_significant_figures;
@@ -141,7 +145,7 @@ fn test_five_rules_of_significant_figures() {
 
 // Setter conventions
 
-#[cfg(feature = "units")]
+#[cfg(all(feature = "units", feature = "intervals"))]
 #[test]
 fn builders_setters_and_getters_agree() {
     use abacus::{AngleMode, IntervalStyle, Notation};

@@ -96,12 +96,13 @@ fn ton_variants() {
     assert_amount("2 tonnes in kg", 2_000.0, "kg");
     assert_amount("1 metric ton in kg", 1_000.0, "kg");
     // `kt` stays the knot and `ft` the foot (tonnes are not prefixable).
+    #[cfg(feature = "scientific-units")]
     assert_amount("1 kt in m/s", 1_852.0 / 3_600.0, "m/s");
     assert_amount("1 ft in m", 0.3048, "m");
 }
 // Other units
 
-#[cfg(feature = "units")]
+#[cfg(feature = "scientific-units")]
 #[test]
 fn energy_power_pressure_force_units() {
     assert_amount("1 cal in J", 4.184, "J");
@@ -146,7 +147,7 @@ fn as_is_always_the_conversion_keyword() {
     assert_eq!(attos.canonical, 1e-18);
 }
 
-#[cfg(feature = "units")]
+#[cfg(feature = "scientific-units")]
 #[test]
 fn mmhg_is_distinct_from_torr() {
     assert_amount("1 mmHg in Pa", 133.322_387_415, "Pa");
@@ -155,14 +156,14 @@ fn mmhg_is_distinct_from_torr() {
     assert!((ratio - 1.000_000_142_466_321).abs() < 1e-12);
 }
 
-#[cfg(feature = "units")]
+#[cfg(feature = "scientific-units")]
 #[test]
 fn dalton_codata_2022() {
     let da = eval("1 Da").unwrap().into_scalar().unwrap();
     assert_eq!(da.canonical, 1.660_539_068_92e-24);
 }
 
-#[cfg(feature = "units")]
+#[cfg(feature = "scientific-units")]
 #[test]
 fn typographic_point_display() {
     assert_eq!(eval("1 pica to point").unwrap().to_display(), "12 point");
