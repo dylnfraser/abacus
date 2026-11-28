@@ -745,17 +745,27 @@ impl<'t, 'a> Parser<'t, 'a> {
             )));
         }
 
+        let ends_target = |tok: Option<&Token<'_>>| {
+            matches!(
+                tok,
+                None | Some(Token::ConversionOp | Token::CloseParen | Token::Comma)
+            )
+        };
+
+        // Number-base display conversions (`255 in hex`, `0xff in dec`).
+        if let Some(Token::Unit(sym)) = self.peek()
+            && ends_target(self.peek_at(1))
+            && let Some(radix) = parse_radix_target(sym)
+        {
+            self.advance();
+            return Ok(convert(Target::Radix(radix)));
+        }
+
         // Targets that only make sense after a date are recognised from the tokens alone, when
         // the left side may be a date; the evaluator falls back to the general meaning if it
         // turns out not to be one.
         #[cfg(feature = "date")]
         {
-            let ends_target = |tok: Option<&Token<'_>>| {
-                matches!(
-                    tok,
-                    None | Some(Token::ConversionOp | Token::CloseParen | Token::Comma)
-                )
-            };
             let cur = self.pos;
             match self.peek() {
                 _ if !lhs_may_be_date => {}
@@ -814,5 +824,20 @@ impl<'t, 'a> Parser<'t, 'a> {
             node,
             has_magnitude,
         }))
+    }
+}
+
+#[inline]
+fn parse_radix_target(sym: &str) -> Option<u32> {
+    if sym.eq_ignore_ascii_case("hex") || sym.eq_ignore_ascii_case("hexadecimal") {
+        Some(16)
+    } else if sym.eq_ignore_ascii_case("bin") || sym.eq_ignore_ascii_case("binary") {
+        Some(2)
+    } else if sym.eq_ignore_ascii_case("oct") || sym.eq_ignore_ascii_case("octal") {
+        Some(8)
+    } else if sym.eq_ignore_ascii_case("dec") || sym.eq_ignore_ascii_case("decimal") {
+        Some(10)
+    } else {
+        None
     }
 }

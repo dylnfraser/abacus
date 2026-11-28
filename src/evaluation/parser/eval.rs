@@ -776,13 +776,34 @@ impl<'a> Evaluator<'a> {
             )?));
         }
 
+        if let Target::Radix(radix) = convert.target {
+            let val = lhs.into_scalar()?;
+            if !val.unit.is_dimensionless() || val.unit.is_percent() {
+                return Err(AbacusError::IncompatibleDimensions.into());
+            }
+            if radix == 10 {
+                return Ok(EvalResult::Scalar(Value::dimensionless(val.canonical)));
+            }
+            let v = val.canonical;
+            if !v.is_finite() || v.fract() != 0.0 || v.abs() > 9_007_199_254_740_992.0 {
+                return Err(AbacusError::EvaluationError(format!(
+                    "cannot format {v} in base {radix}: requires a finite integer within ±2^53"
+                ))
+                .into());
+            }
+            return Ok(EvalResult::Scalar(Value::from_canonical(
+                v,
+                Value::radix_unit(radix),
+            )));
+        }
+
         #[cfg(feature = "date")]
         if let EvalResult::Date(d1) = &lhs {
             return self.convert_date(d1, &convert.target);
         }
 
         let (target, has_magnitude) = match &convert.target {
-            Target::PercentOf(_) => unreachable!("handled above"),
+            Target::PercentOf(_) | Target::Radix(_) => unreachable!("handled above"),
             #[cfg(feature = "date")]
             Target::BareHour(h) => (EvalResult::Scalar(Value::dimensionless(*h)), true),
             #[cfg(feature = "date")]
@@ -833,7 +854,7 @@ impl<'a> Evaluator<'a> {
     #[cfg(feature = "date")]
     fn convert_date(&mut self, d1: &Date, target: &'a Target) -> Result<EvalResult, Located> {
         match target {
-            Target::PercentOf(_) => unreachable!("handled by the caller"),
+            Target::PercentOf(_) | Target::Radix(_) => unreachable!("handled by the caller"),
             // A bare hour after a date-time (`today at 12 to 1`) is a time on the same date.
             Target::BareHour(h) => {
                 let hour = *h as u32;

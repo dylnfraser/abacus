@@ -14,6 +14,19 @@ use crate::{
 
 const CONVERSION_KEYWORDS: [&str; 2] = ["as", "to"];
 
+/// Whether `sym` is a number-base conversion target (`255 in hex`, `0xff in dec`).
+#[inline]
+fn is_radix_target(sym: &str) -> bool {
+    sym.eq_ignore_ascii_case("hex")
+        || sym.eq_ignore_ascii_case("hexadecimal")
+        || sym.eq_ignore_ascii_case("bin")
+        || sym.eq_ignore_ascii_case("binary")
+        || sym.eq_ignore_ascii_case("oct")
+        || sym.eq_ignore_ascii_case("octal")
+        || sym.eq_ignore_ascii_case("dec")
+        || sym.eq_ignore_ascii_case("decimal")
+}
+
 /// Matches a relative time keyword at the start of `remaining`, without allocating.
 #[inline]
 fn match_rel_time_op(remaining: &str) -> Option<(&'static str, usize)> {
@@ -577,21 +590,15 @@ pub(crate) struct LexOptions<'o> {
 }
 
 /// Tokens with the byte span of the source each one came from (`spans[i]` is `tokens[i]`'s).
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub(crate) struct Lexed<'a> {
     pub tokens: Vec<Token<'a>>,
     pub spans: Vec<Span>,
 }
 
-/// Tokenizes `input_text`, recording the span of every token. Errors carry the span of the
-/// input being lexed when they occurred.
-///
-/// When `variable_lookups` is given, every name whose reading depended on whether it is a
-/// variable is appended to it, with the answer, so a caller can tell later whether the same
-/// input would still be read the same way.
-///
-/// The tokens are written into `buffers`, which should be empty (reusing their allocations).
-pub(crate) fn lex<'a>(
+/// Core single-pass lexing loop shared by [`lex`] and [`lex_lossy`].
+#[inline(always)]
+fn lex_raw<'a>(
     buffers: Lexed<'a>,
     token_registry: &TokenRegistry,
     unit_registry: &UnitRegistry,
@@ -599,7 +606,7 @@ pub(crate) fn lex<'a>(
     input_text: &'a str,
     options: LexOptions<'_>,
     variable_lookups: Option<&mut Vec<(&'a str, bool)>>,
-) -> Result<Lexed<'a>, (AbacusError, Span)> {
+) -> (Lexed<'a>, bool, Option<(AbacusError, Span)>) {
     let capacity = (input_text.len() / 2).clamp(8, 128);
     let Lexed {
         mut tokens,
@@ -624,6 +631,7 @@ pub(crate) fn lex<'a>(
         lookups: variable_lookups,
     };
     let mut needs_resolve = false;
+    let mut err = None;
     while let Some(&first_byte) = lexer.rest.as_bytes().first() {
         if first_byte.is_ascii_whitespace() {
             lexer.advance(1);
@@ -658,13 +666,45 @@ pub(crate) fn lex<'a>(
                     .find(|ch: char| !is_word_char(ch))
                     .unwrap_or(rest.len())
                     .max(c.len_utf8());
-                return Err((error, Span::new(start, start + word)));
+                err = Some((error, Span::new(start, start + word)));
+                break;
             }
         }
     }
 
     let Lexer { tokens, spans, .. } = lexer;
-    let lexed = Lexed { tokens, spans };
+    (Lexed { tokens, spans }, needs_resolve, err)
+}
+
+/// Tokenizes `input_text`, recording the span of every token. Errors carry the span of the
+/// input being lexed when they occurred.
+///
+/// When `variable_lookups` is given, every name whose reading depended on whether it is a
+/// variable is appended to it, with the answer, so a caller can tell later whether the same
+/// input would still be read the same way.
+///
+/// The tokens are written into `buffers`, which should be empty (reusing their allocations).
+pub(crate) fn lex<'a>(
+    buffers: Lexed<'a>,
+    token_registry: &TokenRegistry,
+    unit_registry: &UnitRegistry,
+    variables: Option<&std::collections::HashMap<String, crate::units::eval_result::EvalResult>>,
+    input_text: &'a str,
+    options: LexOptions<'_>,
+    variable_lookups: Option<&mut Vec<(&'a str, bool)>>,
+) -> Result<Lexed<'a>, (AbacusError, Span)> {
+    let (lexed, needs_resolve, err) = lex_raw(
+        buffers,
+        token_registry,
+        unit_registry,
+        variables,
+        input_text,
+        options,
+        variable_lookups,
+    );
+    if let Some(err) = err {
+        return Err(err);
+    }
     if !needs_resolve {
         return Ok(lexed);
     }
@@ -675,6 +715,41 @@ pub(crate) fn lex<'a>(
         options.implicit_multiplication,
         options.number_scales,
     )
+}
+
+/// Single-pass lossy tokenizer: like [`lex`], but if lexing fails partway through, returns the
+/// already-lexed (and resolved, if possible) prefix alongside the first error and its span.
+pub(crate) fn lex_lossy<'a>(
+    buffers: Lexed<'a>,
+    token_registry: &TokenRegistry,
+    unit_registry: &UnitRegistry,
+    variables: Option<&std::collections::HashMap<String, crate::units::eval_result::EvalResult>>,
+    input_text: &'a str,
+    options: LexOptions<'_>,
+) -> (Lexed<'a>, Option<(AbacusError, Span)>) {
+    let (lexed, needs_resolve, err) = lex_raw(
+        buffers,
+        token_registry,
+        unit_registry,
+        variables,
+        input_text,
+        options,
+        None,
+    );
+    if !needs_resolve {
+        return (lexed, err);
+    }
+    let fallback = lexed.clone();
+    match resolve_tokens(
+        lexed,
+        unit_registry,
+        token_registry,
+        options.implicit_multiplication,
+        options.number_scales,
+    ) {
+        Ok(resolved) => (resolved, err),
+        Err(resolve_err) => (fallback, err.or(Some(resolve_err))),
+    }
 }
 
 /// Conservative check for whether an adjacent `(prev, curr)` token pair requires `resolve_tokens`
@@ -865,6 +940,12 @@ impl<'a> Lexer<'a, '_> {
         try_rule!(date_literal);
         #[cfg(feature = "date")]
         try_rule!(timezone_offset);
+        #[cfg(feature = "date")]
+        if self.in_conversion_target
+            && let Some((_, len)) = crate::TimeZone::match_city_tz_prefix(self.rest())
+        {
+            return Ok((Token::Unit(&self.rest()[..len]), len));
+        }
         try_rule!(percent_change);
         try_rule!(percent_tag);
         try_rule!(off);
@@ -1290,6 +1371,9 @@ impl<'a> Lexer<'a, '_> {
         if self.unit_registry.contains(sym) {
             return Ok(Token::Unit(sym));
         }
+        if self.in_conversion_target && is_radix_target(sym) {
+            return Ok(Token::Unit(sym));
+        }
         if after.trim_start().starts_with('(') {
             return Err(AbacusError::UnknownFunction(sym.to_string()));
         }
@@ -1440,6 +1524,47 @@ mod tests {
         let unit_reg = UnitRegistry::standard();
 
         assert!(tokenize_string(&token_reg, &unit_reg, "xyz").is_err());
+    }
+
+    #[test]
+    fn lex_lossy_returns_prefix_and_error() {
+        let token_reg = TokenRegistry::standard();
+        let unit_reg = UnitRegistry::standard();
+        let options = LexOptions {
+            implicit_multiplication: true,
+            number_scales: cfg!(feature = "number-scales"),
+            #[cfg(feature = "date")]
+            anchor_date: None,
+            #[cfg(feature = "date")]
+            lazy_now: None,
+            #[cfg(feature = "date")]
+            date_month_first: false,
+            #[cfg(not(feature = "date"))]
+            _marker: std::marker::PhantomData,
+        };
+
+        let (lexed, err) = lex_lossy(
+            Lexed::default(),
+            &token_reg,
+            &unit_reg,
+            None,
+            "1 + 2 + xyz",
+            options,
+        );
+        assert_eq!(
+            lexed.tokens,
+            vec![
+                Token::Float(1.0),
+                Token::BinaryOp("+"),
+                Token::Float(2.0),
+                Token::BinaryOp("+"),
+            ]
+        );
+        let Some((AbacusError::UnknownUnit(u), span)) = err else {
+            panic!("expected UnknownUnit error");
+        };
+        assert_eq!(u, "xyz");
+        assert_eq!(span, Span::new(8, 11));
     }
 
     #[test]

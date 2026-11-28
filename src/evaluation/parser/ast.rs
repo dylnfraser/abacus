@@ -295,7 +295,9 @@ impl Ast {
             LedKind::Postfix(_) => lhs,
             LedKind::Convert(idx) => match &self.convert(*idx).target {
                 Target::Zone { .. } | Target::Expr { .. } => lhs,
-                Target::PercentOf(_) | Target::BareHour(_) | Target::Date(_) => false,
+                Target::PercentOf(_) | Target::Radix(_) | Target::BareHour(_) | Target::Date(_) => {
+                    false
+                }
             },
             LedKind::Ago | LedKind::FromNow | LedKind::Before { .. } | LedKind::After(_) => true,
             LedKind::PercentTag(_)
@@ -452,6 +454,8 @@ pub(crate) struct Convert {
 pub(crate) enum Target {
     /// `x as % of base`
     PercentOf(NodeId),
+    /// `255 in hex`, `255 in bin`, `255 in oct`, `0xff in dec`
+    Radix(u32),
     /// A bare hour after a date-time (`today at 12 to 1`), else a plain number.
     #[cfg(feature = "date")]
     BareHour(f64),
