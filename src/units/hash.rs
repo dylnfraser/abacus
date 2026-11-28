@@ -127,9 +127,27 @@ impl Hash {
         self.to_string()
     }
 
+    /// Formats the hash directly into `out` without allocating.
+    pub fn write_display(&self, out: &mut impl fmt::Write) -> fmt::Result {
+        self.write_display_styled(out, UnitStyle::default(), false)
+    }
+
     #[must_use]
     pub(crate) fn to_display_styled(&self, unit_style: UnitStyle) -> String {
-        self.render_dyn(&|v, out| v.fmt_with_style(out, true, unit_style))
+        let mut out = String::with_capacity(4 + self.entries.len() * 16);
+        let _ = self.write_display_styled(&mut out, unit_style, false);
+        out
+    }
+
+    pub(crate) fn write_display_styled(
+        &self,
+        out: &mut impl fmt::Write,
+        unit_style: UnitStyle,
+        thousands: bool,
+    ) -> fmt::Result {
+        self.write_with(out, |v, w| {
+            v.write_display_styled(w, unit_style, thousands)
+        })
     }
 
     /// Rounds every value to `sig_figs` significant figures.
@@ -155,9 +173,20 @@ impl Hash {
         sig_figs: usize,
         unit_style: UnitStyle,
     ) -> String {
-        self.render_dyn(&|v, out| {
-            out.push_str(&v.to_display_with_sig_figs_styled(sig_figs, unit_style));
-            Ok(())
+        let mut out = String::with_capacity(4 + self.entries.len() * 16);
+        let _ = self.write_display_with_sig_figs_styled(&mut out, sig_figs, unit_style, false);
+        out
+    }
+
+    pub(crate) fn write_display_with_sig_figs_styled(
+        &self,
+        out: &mut impl fmt::Write,
+        sig_figs: usize,
+        unit_style: UnitStyle,
+        thousands: bool,
+    ) -> fmt::Result {
+        self.write_with(out, |v, w| {
+            v.write_display_with_sig_figs_styled(w, sig_figs, unit_style, thousands)
         })
     }
 
@@ -196,9 +225,20 @@ impl Hash {
         decimals: usize,
         unit_style: UnitStyle,
     ) -> String {
-        self.render_dyn(&|v, out| {
-            out.push_str(&v.to_display_with_decimals_styled(decimals, unit_style));
-            Ok(())
+        let mut out = String::with_capacity(4 + self.entries.len() * 16);
+        let _ = self.write_display_with_decimals_styled(&mut out, decimals, unit_style, false);
+        out
+    }
+
+    pub(crate) fn write_display_with_decimals_styled(
+        &self,
+        out: &mut impl fmt::Write,
+        decimals: usize,
+        unit_style: UnitStyle,
+        thousands: bool,
+    ) -> fmt::Result {
+        self.write_with(out, |v, w| {
+            v.write_display_with_decimals_styled(w, decimals, unit_style, thousands)
         })
     }
 
@@ -209,10 +249,17 @@ impl Hash {
     }
 
     pub(crate) fn to_display_scientific_styled(&self, unit_style: UnitStyle) -> String {
-        self.render_dyn(&|v, out| {
-            out.push_str(&v.to_display_scientific_styled(unit_style));
-            Ok(())
-        })
+        let mut out = String::with_capacity(4 + self.entries.len() * 16);
+        let _ = self.write_display_scientific_styled(&mut out, unit_style);
+        out
+    }
+
+    pub(crate) fn write_display_scientific_styled(
+        &self,
+        out: &mut impl fmt::Write,
+        unit_style: UnitStyle,
+    ) -> fmt::Result {
+        self.write_with(out, |v, w| v.write_display_scientific_styled(w, unit_style))
     }
 
     /// Formats all entries in engineering notation.
@@ -222,25 +269,34 @@ impl Hash {
     }
 
     pub(crate) fn to_display_engineering_styled(&self, unit_style: UnitStyle) -> String {
-        self.render_dyn(&|v, out| {
-            out.push_str(&v.to_display_engineering_styled(unit_style));
-            Ok(())
-        })
+        let mut out = String::with_capacity(4 + self.entries.len() * 16);
+        let _ = self.write_display_engineering_styled(&mut out, unit_style);
+        out
     }
 
-    fn render_dyn(&self, f: &dyn Fn(&Value, &mut String) -> fmt::Result) -> String {
-        use std::fmt::Write as _;
-        let mut out = String::with_capacity(4 + self.entries.len() * 16);
-        out.push_str("{ ");
+    pub(crate) fn write_display_engineering_styled(
+        &self,
+        out: &mut impl fmt::Write,
+        unit_style: UnitStyle,
+    ) -> fmt::Result {
+        self.write_with(out, |v, w| v.write_display_engineering_styled(w, unit_style))
+    }
+
+    fn write_with<W: fmt::Write>(
+        &self,
+        out: &mut W,
+        mut f: impl FnMut(&Value, &mut W) -> fmt::Result,
+    ) -> fmt::Result {
+        out.write_str("{ ")?;
         for (i, (k, v)) in self.entries.iter().enumerate() {
             if i > 0 {
-                out.push_str(", ");
+                out.write_str(", ")?;
             }
-            let _ = write!(out, "{k}: ");
-            let _ = f(v, &mut out);
+            out.write_str(k)?;
+            out.write_str(": ")?;
+            f(v, out)?;
         }
-        out.push_str(" }");
-        out
+        out.write_str(" }")
     }
 }
 

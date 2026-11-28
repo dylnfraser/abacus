@@ -182,13 +182,27 @@ impl Value {
         self.to_display_styled(UnitStyle::default())
     }
 
+    /// Formats the value directly into `out` without allocating.
+    pub fn write_display(&self, out: &mut impl fmt::Write) -> fmt::Result {
+        self.write_display_styled(out, UnitStyle::default(), false)
+    }
+
     /// Formats the value using `unit_style` for composite units.
     #[must_use]
     pub fn to_display_styled(&self, unit_style: UnitStyle) -> String {
         // Format on the stack, then allocate the result once at its exact size.
         let mut buf = StackStr::new();
-        let _ = self.fmt_with_style(&mut buf, true, unit_style);
+        let _ = self.write_display_styled(&mut buf, unit_style, false);
         buf.as_str().to_string()
+    }
+
+    pub(crate) fn write_display_styled(
+        &self,
+        out: &mut impl fmt::Write,
+        unit_style: UnitStyle,
+        thousands: bool,
+    ) -> fmt::Result {
+        self.fmt_with_options(out, true, unit_style, thousands)
     }
 
     #[must_use]
@@ -327,10 +341,30 @@ impl Value {
         sig_figs: usize,
         unit_style: UnitStyle,
     ) -> String {
-        let formatted_amt = format_f64_sig_figs(self.amount(), sig_figs.min(MAX_FORMAT_PRECISION));
+        let mut s = String::with_capacity(32);
+        let _ = self.write_display_with_sig_figs_styled(&mut s, sig_figs, unit_style, false);
+        s
+    }
+
+    pub(crate) fn write_display_with_sig_figs_styled(
+        &self,
+        out: &mut impl fmt::Write,
+        sig_figs: usize,
+        unit_style: UnitStyle,
+        thousands: bool,
+    ) -> fmt::Result {
+        let mut num = StackStr::new();
+        write_f64_sig_figs(&mut num, self.amount(), sig_figs.min(MAX_FORMAT_PRECISION))?;
+        if self.unit.display.is_empty() {
+            return if thousands {
+                write_number_with_thousands(out, num.as_str())
+            } else {
+                out.write_str(num.as_str())
+            };
+        }
         let mut unit_buf = StackStr::new();
-        let _ = self.unit.display.write_styled(&mut unit_buf, unit_style);
-        format_with_unit(&formatted_amt, unit_buf.as_str())
+        self.unit.display.write_styled(&mut unit_buf, unit_style)?;
+        write_with_unit_opt(out, num.as_str(), unit_buf.as_str(), thousands)
     }
 
     /// Rounds the displayed amount to `decimals` decimal places.
@@ -369,11 +403,31 @@ impl Value {
         decimals: usize,
         unit_style: UnitStyle,
     ) -> String {
+        let mut s = String::with_capacity(32);
+        let _ = self.write_display_with_decimals_styled(&mut s, decimals, unit_style, false);
+        s
+    }
+
+    pub(crate) fn write_display_with_decimals_styled(
+        &self,
+        out: &mut impl fmt::Write,
+        decimals: usize,
+        unit_style: UnitStyle,
+        thousands: bool,
+    ) -> fmt::Result {
         let precision = decimals.min(MAX_FORMAT_PRECISION);
-        let formatted_amt = format!("{:.precision$}", self.amount());
+        let mut num = StackStr::new();
+        write!(num, "{:.precision$}", self.amount())?;
+        if self.unit.display.is_empty() {
+            return if thousands {
+                write_number_with_thousands(out, num.as_str())
+            } else {
+                out.write_str(num.as_str())
+            };
+        }
         let mut unit_buf = StackStr::new();
-        let _ = self.unit.display.write_styled(&mut unit_buf, unit_style);
-        format_with_unit(&formatted_amt, unit_buf.as_str())
+        self.unit.display.write_styled(&mut unit_buf, unit_style)?;
+        write_with_unit_opt(out, num.as_str(), unit_buf.as_str(), thousands)
     }
 
     /// Formats the value in scientific notation.
@@ -383,11 +437,24 @@ impl Value {
     }
 
     pub(crate) fn to_display_scientific_styled(&self, unit_style: UnitStyle) -> String {
+        let mut s = String::with_capacity(32);
+        let _ = self.write_display_scientific_styled(&mut s, unit_style);
+        s
+    }
+
+    pub(crate) fn write_display_scientific_styled(
+        &self,
+        out: &mut impl fmt::Write,
+        unit_style: UnitStyle,
+    ) -> fmt::Result {
+        if self.unit.display.is_empty() {
+            return write!(out, "{:e}", self.amount());
+        }
         let mut num = StackStr::new();
-        let _ = write!(num, "{:e}", self.amount());
+        write!(num, "{:e}", self.amount())?;
         let mut unit_buf = StackStr::new();
-        let _ = self.unit.display.write_styled(&mut unit_buf, unit_style);
-        format_with_unit(num.as_str(), unit_buf.as_str())
+        self.unit.display.write_styled(&mut unit_buf, unit_style)?;
+        write_with_unit(out, num.as_str(), unit_buf.as_str())
     }
 
     /// Formats the value in engineering notation (exponents are multiples of 3).
@@ -397,10 +464,124 @@ impl Value {
     }
 
     pub(crate) fn to_display_engineering_styled(&self, unit_style: UnitStyle) -> String {
-        let formatted_amt = format_engineering(self.amount());
+        let mut s = String::with_capacity(32);
+        let _ = self.write_display_engineering_styled(&mut s, unit_style);
+        s
+    }
+
+    pub(crate) fn write_display_engineering_styled(
+        &self,
+        out: &mut impl fmt::Write,
+        unit_style: UnitStyle,
+    ) -> fmt::Result {
+        if self.unit.display.is_empty() {
+            return write_engineering(out, self.amount());
+        }
+        let mut num = StackStr::new();
+        write_engineering(&mut num, self.amount())?;
         let mut unit_buf = StackStr::new();
-        let _ = self.unit.display.write_styled(&mut unit_buf, unit_style);
-        format_with_unit(&formatted_amt, unit_buf.as_str())
+        self.unit.display.write_styled(&mut unit_buf, unit_style)?;
+        write_with_unit(out, num.as_str(), unit_buf.as_str())
+    }
+
+    /// Formats this value broken down across a sequence of compatible non-affine units
+    /// (e.g. `180 cm` across `[ft, in]` -> `"5 ft 10.866141732283465 in"`,
+    /// `5000 s` across `[h, m, s]` -> `"1 h 23 m 20 s"`).
+    pub fn write_compound_units(
+        &self,
+        out: &mut impl fmt::Write,
+        units: &[Arc<Unit>],
+        unit_style: UnitStyle,
+        thousands: bool,
+    ) -> Result<(), AbacusError> {
+        if units.is_empty() {
+            return Err(AbacusError::EvaluationError(
+                "compound conversion requires at least one unit".to_string(),
+            ));
+        }
+        if self.unit.is_affine() || units.iter().any(|u| u.is_affine()) {
+            return Err(AbacusError::IncompatibleWithConversion(
+                "affine units".to_string(),
+            ));
+        }
+        for u in units {
+            if u.dimensions != self.unit.dimensions {
+                return Err(AbacusError::IncompatibleDimensions);
+            }
+            if !u.scalar.is_finite() || u.scalar == 0.0 {
+                return Err(AbacusError::EvaluationError(
+                    "invalid unit scale in compound conversion".to_string(),
+                ));
+            }
+        }
+
+        let fmt_err = |_| AbacusError::EvaluationError("formatting failed".to_string());
+        if !self.canonical.is_finite() {
+            return write_amount_with_unit(
+                out,
+                self.canonical,
+                &units[0],
+                true,
+                unit_style,
+                thousands,
+            )
+            .map_err(fmt_err);
+        }
+
+        let is_negative = self.canonical < 0.0;
+        let mut remaining = self.canonical.abs();
+        let mut wrote_any = false;
+        let last_idx = units.len() - 1;
+
+        for (i, u) in units.iter().enumerate() {
+            if i < last_idx {
+                let raw = snap_float_noise(remaining / u.scalar);
+                let whole = raw.trunc();
+                if whole != 0.0 {
+                    if wrote_any {
+                        out.write_char(' ').map_err(fmt_err)?;
+                    }
+                    let signed = if is_negative && !wrote_any {
+                        -whole
+                    } else {
+                        whole
+                    };
+                    write_amount_with_unit(out, signed, u, true, unit_style, thousands)
+                        .map_err(fmt_err)?;
+                    wrote_any = true;
+                    let used = whole * u.scalar;
+                    let diff = remaining - used;
+                    remaining = if diff <= 4.0 * f64::EPSILON * remaining.max(used) {
+                        0.0
+                    } else {
+                        diff
+                    };
+                }
+            } else {
+                if wrote_any {
+                    out.write_char(' ').map_err(fmt_err)?;
+                }
+                let final_amt = snap_float_noise(remaining / u.scalar);
+                let final_amt = if final_amt == 0.0 { 0.0 } else { final_amt };
+                let signed = if is_negative && !wrote_any && final_amt != 0.0 {
+                    -final_amt
+                } else {
+                    final_amt
+                };
+                write_amount_with_unit(out, signed, u, true, unit_style, thousands)
+                    .map_err(fmt_err)?;
+            }
+        }
+
+        Ok(())
+    }
+
+    /// Formats this value broken down across `units` into a `String`
+    /// (see [`Value::write_compound_units`]).
+    pub fn to_compound_units(&self, units: &[Arc<Unit>]) -> Result<String, AbacusError> {
+        let mut out = String::with_capacity(32);
+        self.write_compound_units(&mut out, units, UnitStyle::default(), false)?;
+        Ok(out)
     }
 
     /// Replaces the rendered unit when it matches an entry in `overrides`
@@ -446,34 +627,144 @@ pub fn currency_decimal_places(unit_str: &str) -> usize {
     }
 }
 
-/// Joins `amount` and its unit, putting prefix symbols such as `$` first.
-#[must_use]
-pub fn format_with_unit(amount: &str, unit: &str) -> String {
-    let mut s = String::with_capacity(amount.len() + unit.len() + 2);
-    let _ = write_with_unit(&mut s, amount, unit);
-    s
+/// Writes `num_str` with `,` inserted every 3 digits in the integer part when the integer
+/// part has at least 4 digits. Handles leading `-`/`+` and decimal `.`; leaves scientific
+/// notation (`e`/`E`) and non-finite strings (`NaN`, `inf`) untouched.
+pub(crate) fn write_number_with_thousands(
+    out: &mut impl fmt::Write,
+    num_str: &str,
+) -> fmt::Result {
+    if num_str.contains(['e', 'E']) {
+        return out.write_str(num_str);
+    }
+    let (sign, rest) = if let Some(r) = num_str.strip_prefix('-') {
+        ("-", r)
+    } else if let Some(r) = num_str.strip_prefix('+') {
+        ("+", r)
+    } else {
+        ("", num_str)
+    };
+    let (int_part, frac_part) = match rest.find('.') {
+        Some(idx) => (&rest[..idx], Some(&rest[idx..])),
+        None => (rest, None),
+    };
+    if int_part.len() < 4 || !int_part.bytes().all(|b| b.is_ascii_digit()) {
+        return out.write_str(num_str);
+    }
+    out.write_str(sign)?;
+    let first_group = match int_part.len() % 3 {
+        0 => 3,
+        r => r,
+    };
+    out.write_str(&int_part[..first_group])?;
+    let mut pos = first_group;
+    while pos < int_part.len() {
+        out.write_char(',')?;
+        out.write_str(&int_part[pos..pos + 3])?;
+        pos += 3;
+    }
+    if let Some(frac) = frac_part {
+        out.write_str(frac)?;
+    }
+    Ok(())
+}
+
+/// Writes an exact integer `value` (within `±2^53`) in the given radix (`2`, `8`, `10`, or `16`).
+pub(crate) fn write_radix(
+    out: &mut impl fmt::Write,
+    value: f64,
+    radix: u32,
+) -> Result<(), AbacusError> {
+    const MAX_EXACT_INT: f64 = 9_007_199_254_740_992.0; // 2^53
+    if !value.is_finite() {
+        return Err(AbacusError::EvaluationError(
+            "radix conversion requires a finite integer".to_string(),
+        ));
+    }
+    if value.fract() != 0.0 {
+        return Err(AbacusError::EvaluationError(
+            "radix conversion requires an integer value".to_string(),
+        ));
+    }
+    if value.abs() > MAX_EXACT_INT {
+        return Err(AbacusError::EvaluationError(
+            "radix conversion requires an integer within ±2^53".to_string(),
+        ));
+    }
+    let is_neg = value < 0.0;
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let mag = value.abs() as u64;
+    let res = if is_neg {
+        match radix {
+            16 => write!(out, "-0x{mag:x}"),
+            2 => write!(out, "-0b{mag:b}"),
+            8 => write!(out, "-0o{mag:o}"),
+            10 => write!(out, "-{mag}"),
+            _ => {
+                return Err(AbacusError::EvaluationError(format!(
+                    "unsupported radix: {radix}"
+                )));
+            }
+        }
+    } else {
+        match radix {
+            16 => write!(out, "0x{mag:x}"),
+            2 => write!(out, "0b{mag:b}"),
+            8 => write!(out, "0o{mag:o}"),
+            10 => write!(out, "{mag}"),
+            _ => {
+                return Err(AbacusError::EvaluationError(format!(
+                    "unsupported radix: {radix}"
+                )));
+            }
+        }
+    };
+    res.map_err(|_| AbacusError::EvaluationError("formatting failed".to_string()))
 }
 
 /// Writes `amount` with its `unit` as [`format_with_unit`] does, without allocating.
 fn write_with_unit<W: fmt::Write>(out: &mut W, amount: &str, unit: &str) -> fmt::Result {
+    write_with_unit_opt(out, amount, unit, false)
+}
+
+/// Writes `amount` with its `unit`, optionally inserting thousands separators in `amount`.
+fn write_with_unit_opt<W: fmt::Write>(
+    out: &mut W,
+    amount: &str,
+    unit: &str,
+    thousands: bool,
+) -> fmt::Result {
+    let write_amt = |out: &mut W, s: &str| {
+        if thousands {
+            write_number_with_thousands(out, s)
+        } else {
+            out.write_str(s)
+        }
+    };
     if unit.is_empty() {
-        out.write_str(amount)
+        write_amt(out, amount)
     } else if is_prefix_symbol(unit) {
         if let Some(stripped) = amount.strip_prefix('-') {
-            write!(out, "-{unit}{stripped}")
+            out.write_char('-')?;
+            out.write_str(unit)?;
+            write_amt(out, stripped)
         } else {
-            write!(out, "{unit}{amount}")
+            out.write_str(unit)?;
+            write_amt(out, amount)
         }
     } else if unit == "%" {
-        write!(out, "{amount}%")
+        write_amt(out, amount)?;
+        out.write_char('%')
     } else if unit == "+%" {
-        if amount.starts_with('-') {
-            write!(out, "{amount}%")
-        } else {
-            write!(out, "+{amount}%")
+        if !amount.starts_with('-') {
+            out.write_char('+')?;
         }
+        write_amt(out, amount)?;
+        out.write_char('%')
     } else {
-        write!(out, "{amount} {unit}")
+        write_amt(out, amount)?;
+        out.write_char(' ')?;
+        out.write_str(unit)
     }
 }
 
@@ -603,11 +894,9 @@ fn ulp_distance(a: f64, b: f64) -> u64 {
     a.abs().to_bits().abs_diff(b.abs().to_bits())
 }
 
-/// Formats a number in engineering notation where exponents are multiples of 3.
-#[must_use]
-pub fn format_engineering(val: f64) -> String {
+fn write_engineering<W: fmt::Write>(out: &mut W, val: f64) -> fmt::Result {
     if !val.is_finite() || val == 0.0 {
-        return val.to_string();
+        return write!(out, "{val}");
     }
     let abs_val = val.abs();
     #[allow(clippy::cast_possible_truncation)]
@@ -625,9 +914,9 @@ pub fn format_engineering(val: f64) -> String {
         mantissa_clean
     };
     if eng_exp == 0 {
-        format!("{mantissa_clean}")
+        write!(out, "{mantissa_clean}")
     } else {
-        format!("{mantissa_clean}e{eng_exp}")
+        write!(out, "{mantissa_clean}e{eng_exp}")
     }
 }
 
@@ -718,26 +1007,24 @@ pub fn round_f64_sig_figs(val: f64, sig_figs: usize) -> f64 {
     round_to_decimal_exponent(val, k)
 }
 
-/// Formats `val` to `sig_figs` significant figures, keeping trailing zeros.
-#[must_use]
-pub fn format_f64_sig_figs(val: f64, sig_figs: usize) -> String {
+fn write_f64_sig_figs<W: fmt::Write>(out: &mut W, val: f64, sig_figs: usize) -> fmt::Result {
     let sig_figs = sig_figs.min(MAX_FORMAT_PRECISION);
     if sig_figs == 0 || !val.is_finite() {
-        return val.to_string();
+        return write!(out, "{val}");
     }
     if val == 0.0 {
         if sig_figs > 1 {
-            return format!("0.{:0<width$}", "", width = sig_figs - 1);
+            return write!(out, "0.{:0<width$}", "", width = sig_figs - 1);
         }
-        return "0".to_string();
+        return out.write_str("0");
     }
 
     let rounded = round_f64_sig_figs(val, sig_figs);
     if rounded == 0.0 {
         if sig_figs > 1 {
-            return format!("0.{:0<width$}", "", width = sig_figs - 1);
+            return write!(out, "0.{:0<width$}", "", width = sig_figs - 1);
         }
-        return "0".to_string();
+        return out.write_str("0");
     }
 
     #[allow(clippy::cast_possible_truncation)]
@@ -746,17 +1033,17 @@ pub fn format_f64_sig_figs(val: f64, sig_figs: usize) -> String {
 
     if magnitude >= sig_figs_i32 - 1 {
         if rounded.abs() >= 1e15 {
-            format!("{:.precision$e}", rounded, precision = sig_figs - 1)
+            write!(out, "{:.precision$e}", rounded, precision = sig_figs - 1)
         } else {
-            format!("{rounded:.0}")
+            write!(out, "{rounded:.0}")
         }
     } else {
         #[allow(clippy::cast_sign_loss)]
         let decimals = (sig_figs_i32 - 1 - magnitude) as usize;
         if rounded.abs() < 1e-4 {
-            format!("{:.precision$e}", rounded, precision = sig_figs - 1)
+            write!(out, "{:.precision$e}", rounded, precision = sig_figs - 1)
         } else {
-            format!("{rounded:.decimals$}")
+            write!(out, "{rounded:.decimals$}")
         }
     }
 }
@@ -807,56 +1094,96 @@ pub fn format_human_duration(seconds_f64: f64) -> String {
 
 impl fmt::Display for Value {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        self.fmt_with_style(f, true, UnitStyle::default())
+        self.fmt_with_options(f, true, UnitStyle::default(), false)
     }
 }
 
-/// Displays a [`Value`] with its exact shortest round-trip number (see [`format_number_exact`]).
-pub(crate) struct ExactDisplay<'a>(pub &'a Value);
-
-impl fmt::Display for ExactDisplay<'_> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        self.0.fmt_with_style(f, false, UnitStyle::default())
+fn write_amount_with_unit<W: fmt::Write>(
+    f: &mut W,
+    value: f64,
+    unit: &Unit,
+    denoise: bool,
+    unit_style: UnitStyle,
+    thousands: bool,
+) -> fmt::Result {
+    // Fast path for plain numbers: avoid intermediate unit and number stack buffers.
+    if unit.display.is_empty() {
+        if !thousands {
+            return write_number(f, value, denoise);
+        }
+        let mut num = StackStr::new();
+        write_number(&mut num, value, denoise)?;
+        return write_number_with_thousands(f, num.as_str());
     }
-}
-
-/// Displays a [`Value`] with its exact shortest round-trip number in an explicit [`UnitStyle`].
-pub(crate) struct ExactDisplayStyled<'a>(pub &'a Value, pub UnitStyle);
-
-impl fmt::Display for ExactDisplayStyled<'_> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        self.0.fmt_with_style(f, false, self.1)
+    let mut unit_buf = StackStr::new();
+    unit.display.write_styled(&mut unit_buf, unit_style)?;
+    let unit_str = unit_buf.as_str();
+    let is_integer = value.is_finite() && is_near_integer(value);
+    let mut num = StackStr::new();
+    if !is_integer && value.is_finite() && value.abs() < 1e21 && unit.dimensions == Dimensions::CURRENCY
+    {
+        let dec = currency_decimal_places(unit_str);
+        write!(num, "{value:.dec$}")?;
+    } else {
+        write_number(&mut num, value, denoise)?;
     }
+    write_with_unit_opt(f, num.as_str(), unit_str, thousands)
 }
 
 impl Value {
-    pub(crate) fn fmt_with_style(
+    /// Cached dimensionless display unit for radix-formatted integers (`255 in hex` / `bin` / `oct`).
+    pub(crate) fn radix_unit(radix: u32) -> Arc<Unit> {
+        static HEX: OnceLock<Arc<Unit>> = OnceLock::new();
+        static BIN: OnceLock<Arc<Unit>> = OnceLock::new();
+        static OCT: OnceLock<Arc<Unit>> = OnceLock::new();
+        let make = |sym: &str| {
+            Arc::new(Unit {
+                dimensions: Dimensions::DIMENSIONLESS,
+                scalar: 1.0,
+                offset: 0.0,
+                display: UnitExpr::single(sym),
+            })
+        };
+        match radix {
+            16 => Arc::clone(HEX.get_or_init(|| make("hex"))),
+            2 => Arc::clone(BIN.get_or_init(|| make("bin"))),
+            8 => Arc::clone(OCT.get_or_init(|| make("oct"))),
+            _ => Unit::dimensionless_arc(),
+        }
+    }
+
+    #[inline]
+    fn display_radix(&self) -> Option<u32> {
+        if self.unit.dimensions != Dimensions::DIMENSIONLESS
+            || self.unit.scalar != 1.0
+            || self.unit.offset != 0.0
+        {
+            return None;
+        }
+        if self.unit.display.is_single("hex") {
+            Some(16)
+        } else if self.unit.display.is_single("bin") {
+            Some(2)
+        } else if self.unit.display.is_single("oct") {
+            Some(8)
+        } else {
+            None
+        }
+    }
+
+    pub(crate) fn fmt_with_options(
         &self,
         f: &mut impl fmt::Write,
         denoise: bool,
         unit_style: UnitStyle,
+        thousands: bool,
     ) -> fmt::Result {
-        let value = self.amount();
-        // Fast path for plain numbers: avoid intermediate unit and number stack buffers.
-        if self.unit.display.is_empty() {
-            return write_number(f, value, denoise);
-        }
-        let mut unit_buf = StackStr::new();
-        self.unit.display.write_styled(&mut unit_buf, unit_style)?;
-        let unit_str = unit_buf.as_str();
-        let is_integer = value.is_finite() && is_near_integer(value);
-        let mut num = StackStr::new();
-        if !is_integer
-            && value.is_finite()
-            && value.abs() < 1e21
-            && self.unit.dimensions == Dimensions::CURRENCY
+        if let Some(radix) = self.display_radix()
+            && write_radix(f, self.canonical, radix).is_ok()
         {
-            let dec = currency_decimal_places(unit_str);
-            write!(num, "{value:.dec$}")?;
-        } else {
-            write_number(&mut num, value, denoise)?;
+            return Ok(());
         }
-        write_with_unit(f, num.as_str(), unit_str)
+        write_amount_with_unit(f, self.amount(), &self.unit, denoise, unit_style, thousands)
     }
 }
 
@@ -1508,5 +1835,114 @@ mod tests {
             percent.to(&registry, "m"),
             Err(AbacusError::IncompatibleDimensions)
         );
+    }
+
+    #[test]
+    fn thousands_grouping_formats_correctly() {
+        let fmt = |s: &str| {
+            let mut out = String::new();
+            write_number_with_thousands(&mut out, s).unwrap();
+            out
+        };
+        assert_eq!(fmt("0"), "0");
+        assert_eq!(fmt("999"), "999");
+        assert_eq!(fmt("1000"), "1,000");
+        assert_eq!(fmt("12345"), "12,345");
+        assert_eq!(fmt("123456"), "123,456");
+        assert_eq!(fmt("1234567"), "1,234,567");
+        assert_eq!(fmt("-1234567.89"), "-1,234,567.89");
+        assert_eq!(fmt("+1000.5"), "+1,000.5");
+        assert_eq!(fmt("-0.12345"), "-0.12345");
+        assert_eq!(fmt("1.23e10"), "1.23e10");
+        assert_eq!(fmt("1E6"), "1E6");
+        assert_eq!(fmt("NaN"), "NaN");
+        assert_eq!(fmt("inf"), "inf");
+        assert_eq!(fmt("-inf"), "-inf");
+    }
+
+    #[test]
+    fn write_display_with_thousands_and_units() {
+        let plain = Value::dimensionless(1234567.5);
+        let mut s = String::new();
+        plain.write_display_styled(&mut s, UnitStyle::default(), true).unwrap();
+        assert_eq!(s, "1,234,567.5");
+
+        let usd = Value::new(-12345.67, unit(1.0, Dimensions::CURRENCY, "$"));
+        s.clear();
+        usd.write_display_styled(&mut s, UnitStyle::default(), true).unwrap();
+        assert_eq!(s, "-$12,345.67");
+
+        let meters = Value::new(10000.0, unit(1.0, Dimensions::LENGTH, "m"));
+        s.clear();
+        meters
+            .write_display_with_decimals_styled(&mut s, 2, UnitStyle::default(), true)
+            .unwrap();
+        assert_eq!(s, "10,000.00 m");
+    }
+
+    #[test]
+    fn compound_unit_formatting() {
+        let cm = unit(0.01, Dimensions::LENGTH, "cm");
+        let ft = unit(0.3048, Dimensions::LENGTH, "ft");
+        let inch = unit(0.0254, Dimensions::LENGTH, "in");
+        let h = unit(3600.0, Dimensions::TIME, "h");
+        let m = unit(60.0, Dimensions::TIME, "m");
+        let s = unit(1.0, Dimensions::TIME, "s");
+
+        let v = Value::new(180.0, Arc::clone(&cm));
+        assert_eq!(
+            v.to_compound_units(&[Arc::clone(&ft), Arc::clone(&inch)]).unwrap(),
+            "5 ft 10.866141732283467 in"
+        );
+
+        let neg = Value::new(-180.0, Arc::clone(&cm));
+        assert_eq!(
+            neg.to_compound_units(&[Arc::clone(&ft), Arc::clone(&inch)]).unwrap(),
+            "-5 ft 10.866141732283467 in"
+        );
+
+        let exact_ft = Value::new(60.0, Arc::clone(&inch));
+        assert_eq!(
+            exact_ft.to_compound_units(&[Arc::clone(&ft), Arc::clone(&inch)]).unwrap(),
+            "5 ft 0 in"
+        );
+
+        let zero = Value::new(0.0, Arc::clone(&cm));
+        assert_eq!(
+            zero.to_compound_units(&[Arc::clone(&ft), Arc::clone(&inch)]).unwrap(),
+            "0 in"
+        );
+
+        let dur = Value::new(5000.0, Arc::clone(&s));
+        assert_eq!(
+            dur.to_compound_units(&[Arc::clone(&h), Arc::clone(&m), Arc::clone(&s)]).unwrap(),
+            "1 h 23 m 20 s"
+        );
+
+        assert_eq!(
+            v.to_compound_units(&[Arc::clone(&s)]),
+            Err(AbacusError::IncompatibleDimensions)
+        );
+    }
+
+    #[test]
+    fn radix_formatting() {
+        let fmt = |v: f64, r: u32| -> Result<String, AbacusError> {
+            let mut out = String::new();
+            write_radix(&mut out, v, r)?;
+            Ok(out)
+        };
+        assert_eq!(fmt(255.0, 16).unwrap(), "0xff");
+        assert_eq!(fmt(-255.0, 16).unwrap(), "-0xff");
+        assert_eq!(fmt(10.0, 2).unwrap(), "0b1010");
+        assert_eq!(fmt(8.0, 8).unwrap(), "0o10");
+        assert_eq!(fmt(42.0, 10).unwrap(), "42");
+        assert_eq!(fmt(-0.0, 16).unwrap(), "0x0");
+        assert_eq!(fmt(9_007_199_254_740_992.0, 16).unwrap(), "0x20000000000000");
+        assert!(fmt(3.5, 16).is_err());
+        assert!(fmt(f64::NAN, 16).is_err());
+        assert!(fmt(f64::INFINITY, 16).is_err());
+        assert!(fmt(1e20, 16).is_err());
+        assert!(fmt(10.0, 3).is_err());
     }
 }

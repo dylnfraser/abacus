@@ -1,3 +1,4 @@
+use std::fmt;
 use std::sync::Arc;
 
 #[cfg(feature = "date")]
@@ -183,6 +184,11 @@ impl EvalResult {
         self.to_display_styled(UnitStyle::default())
     }
 
+    /// Formats the result directly into `out` without allocating.
+    pub fn write_display(&self, out: &mut impl fmt::Write) -> fmt::Result {
+        self.write_display_styled(out, UnitStyle::default(), false)
+    }
+
     pub(crate) fn to_display_styled(&self, unit_style: UnitStyle) -> String {
         match self {
             EvalResult::Scalar(v) => v.to_display_styled(unit_style),
@@ -190,6 +196,21 @@ impl EvalResult {
             EvalResult::Hash(h) => h.to_display_styled(unit_style),
             #[cfg(feature = "date")]
             EvalResult::Date(d) => d.to_string(),
+        }
+    }
+
+    pub(crate) fn write_display_styled(
+        &self,
+        out: &mut impl fmt::Write,
+        unit_style: UnitStyle,
+        thousands: bool,
+    ) -> fmt::Result {
+        match self {
+            EvalResult::Scalar(v) => v.write_display_styled(out, unit_style, thousands),
+            EvalResult::Interval(i) => i.write_display_styled(out, unit_style, thousands),
+            EvalResult::Hash(h) => h.write_display_styled(out, unit_style, thousands),
+            #[cfg(feature = "date")]
+            EvalResult::Date(d) => write!(out, "{d}"),
         }
     }
 
@@ -225,6 +246,28 @@ impl EvalResult {
         }
     }
 
+    pub(crate) fn write_display_with_sig_figs_styled(
+        &self,
+        out: &mut impl fmt::Write,
+        sig_figs: usize,
+        unit_style: UnitStyle,
+        thousands: bool,
+    ) -> fmt::Result {
+        match self {
+            EvalResult::Scalar(v) => {
+                v.write_display_with_sig_figs_styled(out, sig_figs, unit_style, thousands)
+            }
+            EvalResult::Interval(i) => {
+                i.write_display_with_sig_figs_styled(out, sig_figs, unit_style, thousands)
+            }
+            EvalResult::Hash(h) => {
+                h.write_display_with_sig_figs_styled(out, sig_figs, unit_style, thousands)
+            }
+            #[cfg(feature = "date")]
+            EvalResult::Date(d) => write!(out, "{d}"),
+        }
+    }
+
     /// Rounds numbers in the result to `decimals` decimal places. Dates are unchanged.
     #[must_use]
     pub fn round_to_decimals(self, decimals: usize) -> Self {
@@ -257,6 +300,28 @@ impl EvalResult {
         }
     }
 
+    pub(crate) fn write_display_with_decimals_styled(
+        &self,
+        out: &mut impl fmt::Write,
+        decimals: usize,
+        unit_style: UnitStyle,
+        thousands: bool,
+    ) -> fmt::Result {
+        match self {
+            EvalResult::Scalar(v) => {
+                v.write_display_with_decimals_styled(out, decimals, unit_style, thousands)
+            }
+            EvalResult::Interval(i) => {
+                i.write_display_with_decimals_styled(out, decimals, unit_style, thousands)
+            }
+            EvalResult::Hash(h) => {
+                h.write_display_with_decimals_styled(out, decimals, unit_style, thousands)
+            }
+            #[cfg(feature = "date")]
+            EvalResult::Date(d) => write!(out, "{d}"),
+        }
+    }
+
     /// Formats the result in scientific notation.
     #[must_use]
     pub fn to_display_scientific(&self) -> String {
@@ -273,6 +338,20 @@ impl EvalResult {
         }
     }
 
+    pub(crate) fn write_display_scientific_styled(
+        &self,
+        out: &mut impl fmt::Write,
+        unit_style: UnitStyle,
+    ) -> fmt::Result {
+        match self {
+            EvalResult::Scalar(v) => v.write_display_scientific_styled(out, unit_style),
+            EvalResult::Interval(i) => i.write_display_scientific_styled(out, unit_style),
+            EvalResult::Hash(h) => h.write_display_scientific_styled(out, unit_style),
+            #[cfg(feature = "date")]
+            EvalResult::Date(d) => write!(out, "{d}"),
+        }
+    }
+
     /// Formats the result in engineering notation.
     #[must_use]
     pub fn to_display_engineering(&self) -> String {
@@ -286,6 +365,20 @@ impl EvalResult {
             EvalResult::Hash(h) => h.to_display_engineering_styled(unit_style),
             #[cfg(feature = "date")]
             EvalResult::Date(d) => d.to_string(),
+        }
+    }
+
+    pub(crate) fn write_display_engineering_styled(
+        &self,
+        out: &mut impl fmt::Write,
+        unit_style: UnitStyle,
+    ) -> fmt::Result {
+        match self {
+            EvalResult::Scalar(v) => v.write_display_engineering_styled(out, unit_style),
+            EvalResult::Interval(i) => i.write_display_engineering_styled(out, unit_style),
+            EvalResult::Hash(h) => h.write_display_engineering_styled(out, unit_style),
+            #[cfg(feature = "date")]
+            EvalResult::Date(d) => write!(out, "{d}"),
         }
     }
 
