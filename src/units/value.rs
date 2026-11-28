@@ -158,6 +158,7 @@ impl Value {
 
     /// In-place version of [`Value::to_derived`], avoiding cloning `Arc<Unit>` on no-ops
     /// and checking the 15-entry derived table before scanning display symbols.
+    #[allow(clippy::wrong_self_convention)]
     pub(crate) fn to_derived_in_place(&mut self, registry: &UnitRegistry) {
         if self.unit.is_dimensionless() || self.unit.display.is_atomic() || self.unit.is_affine() {
             return;

@@ -1652,7 +1652,7 @@ impl Date {
 
         if positive {
             i64::try_from(total).unwrap_or(i64::MAX)
-        } else if total >= (i64::MAX as u64) + 1 {
+        } else if total > (i64::MAX as u64) {
             i64::MIN
         } else {
             -(total as i64)

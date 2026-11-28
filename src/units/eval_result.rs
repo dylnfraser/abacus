@@ -161,6 +161,7 @@ impl EvalResult {
     }
 
     /// In-place derived-unit reduction (zero clones on dimensionless/atomic results and hashes).
+    #[allow(clippy::wrong_self_convention)]
     pub(crate) fn to_derived_in_place(&mut self, registry: &UnitRegistry) {
         match self {
             EvalResult::Scalar(v) => v.to_derived_in_place(registry),

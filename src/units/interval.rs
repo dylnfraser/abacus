@@ -783,6 +783,7 @@ impl Interval {
         Ok(out)
     }
 
+    #[allow(clippy::wrong_self_convention)]
     pub(crate) fn to_derived_in_place(&mut self, registry: &UnitRegistry) {
         self.lo.to_derived_in_place(registry);
         self.hi.to_derived_in_place(registry);

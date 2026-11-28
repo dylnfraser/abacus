@@ -8,7 +8,7 @@ use std::sync::Arc;
 fn ln_fn(args: &[Value]) -> Result<Value, AbacusError> {
     check_dimensionless(args)?;
     let x = args[0].canonical;
-    if !(x > 0.0) {
+    if x <= 0.0 || x.is_nan() {
         return Err(AbacusError::IncompatibleFunctionArguments);
     }
     Ok(Value::dimensionless(x.ln()))
@@ -18,7 +18,7 @@ fn ln_fn(args: &[Value]) -> Result<Value, AbacusError> {
 fn log10_fn(args: &[Value]) -> Result<Value, AbacusError> {
     check_dimensionless(args)?;
     let x = args[0].canonical;
-    if !(x > 0.0) {
+    if x <= 0.0 || x.is_nan() {
         return Err(AbacusError::IncompatibleFunctionArguments);
     }
     Ok(Value::dimensionless(x.log10()))
@@ -28,7 +28,7 @@ fn log10_fn(args: &[Value]) -> Result<Value, AbacusError> {
 fn log2_fn(args: &[Value]) -> Result<Value, AbacusError> {
     check_dimensionless(args)?;
     let x = args[0].canonical;
-    if !(x > 0.0) {
+    if x <= 0.0 || x.is_nan() {
         return Err(AbacusError::IncompatibleFunctionArguments);
     }
     Ok(Value::dimensionless(x.log2()))
@@ -38,7 +38,7 @@ fn log2_fn(args: &[Value]) -> Result<Value, AbacusError> {
 fn log_fn(args: &[Value]) -> Result<Value, AbacusError> {
     check_dimensionless(args)?;
     let x = args[0].canonical;
-    if !(x > 0.0) {
+    if x <= 0.0 || x.is_nan() {
         return Err(AbacusError::IncompatibleFunctionArguments);
     }
 

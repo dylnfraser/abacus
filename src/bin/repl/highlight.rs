@@ -85,6 +85,7 @@ fn token_styles(line: &str, tokens: &[(Token<'_>, Span)]) -> Vec<(Span, Style)> 
             | Token::RelTimeOp(_)
             | Token::PercentChangeFrom
             | Token::PercentTag(_) => Style::Keyword,
+            #[cfg(feature = "date")]
             Token::Date(_) => Style::Date,
             _ => Style::Operator,
         };

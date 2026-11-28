@@ -218,7 +218,7 @@ fn builtin_op_addrs() -> &'static [(usize, OpKind, &'static BinaryOp); 7] {
         let mut i = 0;
         for (builtin, kind) in ops {
             if let Some(k) = *kind {
-                let r: &'static BinaryOp = &**builtin;
+                let r: &'static BinaryOp = builtin;
                 table[i] = (std::ptr::from_ref::<BinaryOp>(r) as usize, k, r);
                 i += 1;
             }

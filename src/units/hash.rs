@@ -96,6 +96,7 @@ impl Hash {
         self.entries.iter().map(|(k, v)| (k.as_ref(), v))
     }
 
+    #[allow(clippy::wrong_self_convention)]
     pub(crate) fn to_derived_in_place(
         &mut self,
         registry: &crate::registry::unit_registry::UnitRegistry,

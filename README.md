@@ -693,10 +693,11 @@ The `release` profile uses `opt-level = 3` and fat LTO. A size-optimised `releas
 cargo build --profile release-small --bin abacus --no-default-features --features launcher
 
 # Nightly build stripping Rust std's panic/backtrace machinery (~260–320 KB):
-cargo +nightly build --profile release-small --bin abacus \
+RUSTFLAGS="-Z unstable-options -C panic=immediate-abort" \
+  cargo +nightly build --profile release-small --bin abacus \
+  --target "$(rustc -vV | awk '/^host:/ {print $2}')" \
   --no-default-features --features launcher \
-  -Z build-std=std,panic_abort \
-  -Z build-std-features=panic_immediate_abort
+  -Z build-std=std,panic_abort
 ```
 
 ---

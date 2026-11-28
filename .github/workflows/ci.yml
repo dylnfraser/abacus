@@ -77,14 +77,15 @@ jobs:
         with:
           key: launcher-nightly
       - name: build launcher binary with panic_immediate_abort
+        env:
+          RUSTFLAGS: "-Z unstable-options -C panic=immediate-abort"
         run: |
           TARGET=$(rustc -vV | awk '/^host:/ {print $2}')
           echo "TARGET=$TARGET" >> "$GITHUB_ENV"
           cargo build --profile release-small --bin abacus \
             --target "$TARGET" \
             --no-default-features --features launcher \
-            -Z build-std=std,panic_abort \
-            -Z build-std-features=panic_immediate_abort
+            -Z build-std=std,panic_abort
       - name: smoke-test and report binary size
         run: |
           ./target/$TARGET/release-small/abacus --demo > /dev/null

@@ -29,8 +29,9 @@ overflow-checks = false
 # `release`; aborts on panic (no unwinding tables) since nothing in the binaries catches panics.
 # To also strip Rust std's panic/backtrace machinery (~260 KB smaller on macOS/Linux), build on
 # nightly with:
-#   cargo +nightly build --profile release-small --no-default-features --features launcher \
-#     -Z build-std=std,panic_abort -Z build-std-features=panic_immediate_abort
+#   RUSTFLAGS="-Z unstable-options -C panic=immediate-abort" \
+#     cargo +nightly build --profile release-small --target <triple> \
+#     --no-default-features --features launcher -Z build-std=std,panic_abort
 [profile.release-small]
 inherits = "release"
 opt-level = "z"

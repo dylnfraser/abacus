@@ -435,21 +435,21 @@ impl FloatProgram {
                 FloatOp::Exp => stack[sp - 1] = stack[sp - 1].exp(),
                 FloatOp::Ln => {
                     let a = stack[sp - 1];
-                    if !(a > 0.0) {
+                    if a <= 0.0 || a.is_nan() {
                         return None;
                     }
                     stack[sp - 1] = a.ln();
                 }
                 FloatOp::Log10 => {
                     let a = stack[sp - 1];
-                    if !(a > 0.0) {
+                    if a <= 0.0 || a.is_nan() {
                         return None;
                     }
                     stack[sp - 1] = a.log10();
                 }
                 FloatOp::Log2 => {
                     let a = stack[sp - 1];
-                    if !(a > 0.0) {
+                    if a <= 0.0 || a.is_nan() {
                         return None;
                     }
                     stack[sp - 1] = a.log2();

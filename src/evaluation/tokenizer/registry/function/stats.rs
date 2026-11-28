@@ -622,7 +622,7 @@ fn iqr_fn(args: &[Value]) -> Result<Value, AbacusError> {
     if len == 1 {
         let v = data.get(0);
         return Ok(spread_value(
-            if v.is_finite() { 0.0 } else { v - v },
+            if v.is_finite() { 0.0 } else { f64::NAN },
             first_unit,
         ));
     }
@@ -712,7 +712,7 @@ fn geomean_fn(args: &[Value]) -> Result<Value, AbacusError> {
     let mut log_sum = 0.0;
     let mut comp = 0.0;
     for v in args {
-        if !(v.canonical > 0.0) {
+        if v.canonical <= 0.0 || v.canonical.is_nan() {
             return Err(AbacusError::IncompatibleFunctionArguments);
         }
         neumaier_add(&mut log_sum, &mut comp, v.canonical.ln());
@@ -728,7 +728,7 @@ fn harmean_fn(args: &[Value]) -> Result<Value, AbacusError> {
     let mut min_val = f64::INFINITY;
     for v in args {
         let x = v.canonical;
-        if !(x > 0.0) {
+        if x <= 0.0 || x.is_nan() {
             return Err(AbacusError::IncompatibleFunctionArguments);
         }
         if x < min_val {
