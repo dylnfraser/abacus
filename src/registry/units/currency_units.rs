@@ -286,26 +286,7 @@ pub fn is_using_fallback_rates(registry: &UnitRegistry) -> bool {
     })
 }
 
-// Minimal JSON reader, enough for the Frankfurter response format.
-
-#[derive(Debug, Clone, PartialEq)]
-enum Json {
-    Null,
-    Bool(bool),
-    Num(f64),
-    Str(String),
-    Arr(Vec<Json>),
-    Obj(Vec<(String, Json)>),
-}
-
-impl Json {
-    fn get(&self, key: &str) -> Option<&Json> {
-        match self {
-            Self::Obj(fields) => fields.iter().find(|(k, _)| k == key).map(|(_, v)| v),
-            _ => None,
-        }
-    }
-}
+// Minimal streaming JSON reader, enough for the Frankfurter response format without building a DOM.
 
 const MAX_JSON_DEPTH: usize = 16;
 
@@ -342,43 +323,17 @@ impl<'a> JsonReader<'a> {
         }
     }
 
-    fn parse_document(mut self) -> Result<Json, AbacusError> {
-        let value = self.parse_value(0)?;
-        self.skip_ws();
-        if self.pos != self.bytes.len() {
-            return Err(json_err("trailing characters"));
-        }
-        Ok(value)
-    }
-
-    fn parse_value(&mut self, depth: usize) -> Result<Json, AbacusError> {
-        if depth > MAX_JSON_DEPTH {
-            return Err(json_err("nesting too deep"));
-        }
-        self.skip_ws();
-        match self.bytes.get(self.pos) {
-            Some(b'{') => self.parse_object(depth),
-            Some(b'[') => self.parse_array(depth),
-            Some(b'"') => self.parse_string().map(Json::Str),
-            Some(b't') => self.parse_literal("true", Json::Bool(true)),
-            Some(b'f') => self.parse_literal("false", Json::Bool(false)),
-            Some(b'n') => self.parse_literal("null", Json::Null),
-            Some(b'-' | b'0'..=b'9') => self.parse_number(),
-            Some(_) => Err(json_err("unexpected character")),
-            None => Err(json_err("unexpected end of input")),
-        }
-    }
-
-    fn parse_literal(&mut self, lit: &str, value: Json) -> Result<Json, AbacusError> {
-        if self.bytes[self.pos..].starts_with(lit.as_bytes()) {
+    fn skip_literal(&mut self, lit: &[u8]) -> Result<(), AbacusError> {
+        if self.bytes[self.pos..].starts_with(lit) {
             self.pos += lit.len();
-            Ok(value)
+            Ok(())
         } else {
             Err(json_err("invalid literal"))
         }
     }
 
-    fn parse_number(&mut self) -> Result<Json, AbacusError> {
+    fn parse_number(&mut self) -> Result<f64, AbacusError> {
+        self.skip_ws();
         let start = self.pos;
         while let Some(b'-' | b'+' | b'.' | b'e' | b'E' | b'0'..=b'9') = self.bytes.get(self.pos) {
             self.pos += 1;
@@ -389,7 +344,7 @@ impl<'a> JsonReader<'a> {
         if !value.is_finite() {
             return Err(json_err("non-finite number"));
         }
-        Ok(Json::Num(value))
+        Ok(value)
     }
 
     fn parse_string(&mut self) -> Result<String, AbacusError> {
@@ -446,48 +401,98 @@ impl<'a> JsonReader<'a> {
         }
     }
 
-    fn parse_array(&mut self, depth: usize) -> Result<Json, AbacusError> {
-        self.expect(b'[')?;
-        let mut items = Vec::new();
-        self.skip_ws();
-        if self.bytes.get(self.pos) == Some(&b']') {
-            self.pos += 1;
-            return Ok(Json::Arr(items));
+    /// Validates and discards an arbitrary JSON value without allocating a DOM.
+    fn skip_value(&mut self, depth: usize) -> Result<(), AbacusError> {
+        if depth > MAX_JSON_DEPTH {
+            return Err(json_err("nesting too deep"));
         }
-        loop {
-            items.push(self.parse_value(depth + 1)?);
-            self.skip_ws();
-            match self.bytes.get(self.pos) {
-                Some(b',') => self.pos += 1,
-                Some(b']') => {
+        self.skip_ws();
+        match self.bytes.get(self.pos) {
+            Some(b'{') => {
+                self.pos += 1;
+                self.skip_ws();
+                if self.bytes.get(self.pos) == Some(&b'}') {
                     self.pos += 1;
-                    return Ok(Json::Arr(items));
+                    return Ok(());
                 }
-                _ => return Err(json_err("expected ',' or ']'")),
+                loop {
+                    self.parse_string()?;
+                    self.expect(b':')?;
+                    self.skip_value(depth + 1)?;
+                    self.skip_ws();
+                    match self.bytes.get(self.pos) {
+                        Some(b',') => self.pos += 1,
+                        Some(b'}') => {
+                            self.pos += 1;
+                            return Ok(());
+                        }
+                        _ => return Err(json_err("expected ',' or '}'")),
+                    }
+                }
             }
+            Some(b'[') => {
+                self.pos += 1;
+                self.skip_ws();
+                if self.bytes.get(self.pos) == Some(&b']') {
+                    self.pos += 1;
+                    return Ok(());
+                }
+                loop {
+                    self.skip_value(depth + 1)?;
+                    self.skip_ws();
+                    match self.bytes.get(self.pos) {
+                        Some(b',') => self.pos += 1,
+                        Some(b']') => {
+                            self.pos += 1;
+                            return Ok(());
+                        }
+                        _ => return Err(json_err("expected ',' or ']'")),
+                    }
+                }
+            }
+            Some(b'"') => self.parse_string().map(|_| ()),
+            Some(b't') => self.skip_literal(b"true"),
+            Some(b'f') => self.skip_literal(b"false"),
+            Some(b'n') => self.skip_literal(b"null"),
+            Some(b'-' | b'0'..=b'9') => self.parse_number().map(|_| ()),
+            Some(_) => Err(json_err("unexpected character")),
+            None => Err(json_err("unexpected end of input")),
         }
     }
 
-    fn parse_object(&mut self, depth: usize) -> Result<Json, AbacusError> {
-        self.expect(b'{')?;
-        let mut fields = Vec::new();
+    fn parse_rates_object(&mut self) -> Result<HashMap<String, f64>, AbacusError> {
+        self.skip_ws();
+        if self.bytes.get(self.pos) != Some(&b'{') {
+            return Err(json_err("missing 'rates' object"));
+        }
+        self.pos += 1;
         self.skip_ws();
         if self.bytes.get(self.pos) == Some(&b'}') {
-            self.pos += 1;
-            return Ok(Json::Obj(fields));
+            return Err(json_err("'rates' object is empty"));
         }
+        let mut rates = HashMap::with_capacity(32);
+        rates.insert("USD".to_string(), 1.0);
         loop {
-            self.skip_ws();
-            let key = self.parse_string()?;
+            let code = self.parse_string()?;
             self.expect(b':')?;
-            let value = self.parse_value(depth + 1)?;
-            fields.push((key, value));
+            if code.len() != 3 || !code.bytes().all(|b| b.is_ascii_uppercase()) {
+                return Err(json_err(&format!("invalid currency code '{code}'")));
+            }
+            self.skip_ws();
+            if !matches!(self.bytes.get(self.pos), Some(b'-' | b'0'..=b'9')) {
+                return Err(json_err(&format!("rate for {code} is not a number")));
+            }
+            let rate = self.parse_number()?;
+            if !(MIN_PLAUSIBLE_RATE..=MAX_PLAUSIBLE_RATE).contains(&rate) {
+                return Err(json_err(&format!("implausible rate for {code}: {rate}")));
+            }
+            rates.insert(code, rate);
             self.skip_ws();
             match self.bytes.get(self.pos) {
                 Some(b',') => self.pos += 1,
                 Some(b'}') => {
                     self.pos += 1;
-                    return Ok(Json::Obj(fields));
+                    return Ok(rates);
                 }
                 _ => return Err(json_err("expected ',' or '}'")),
             }
@@ -502,49 +507,76 @@ struct FrankfurterRates {
 }
 
 fn parse_frankfurter(json: &str) -> Result<FrankfurterRates, AbacusError> {
-    let doc = JsonReader::new(json).parse_document()?;
-    if !matches!(doc, Json::Obj(_)) {
+    let mut reader = JsonReader::new(json);
+    reader.skip_ws();
+    if reader.bytes.get(reader.pos) != Some(&b'{') {
         return Err(json_err("top-level value must be an object"));
     }
+    reader.pos += 1;
+    reader.skip_ws();
 
-    match doc.get("base") {
-        None => {}
-        Some(Json::Str(base)) if base == "USD" => {}
-        Some(_) => return Err(json_err("base currency must be \"USD\"")),
-    }
-    match doc.get("amount") {
-        None => {}
-        Some(Json::Num(amount)) if (*amount - 1.0).abs() < f64::EPSILON => {}
-        Some(_) => return Err(json_err("amount must be 1")),
-    }
-    let date = match doc.get("date") {
-        None => None,
-        Some(Json::Str(d)) if parse_iso_date_days(d).is_some() => Some(d.clone()),
-        Some(_) => return Err(json_err("date must be a YYYY-MM-DD string")),
-    };
+    let mut date: Option<String> = None;
+    let mut rates: Option<HashMap<String, f64>> = None;
 
-    let Some(Json::Obj(entries)) = doc.get("rates") else {
-        return Err(json_err("missing 'rates' object"));
-    };
-    if entries.is_empty() {
-        return Err(json_err("'rates' object is empty"));
-    }
-
-    let mut rates = HashMap::with_capacity(entries.len() + 1);
-    rates.insert("USD".to_string(), 1.0);
-    for (code, value) in entries {
-        if code.len() != 3 || !code.bytes().all(|b| b.is_ascii_uppercase()) {
-            return Err(json_err(&format!("invalid currency code '{code}'")));
+    if reader.bytes.get(reader.pos) == Some(&b'}') {
+        reader.pos += 1;
+    } else {
+        loop {
+            let key = reader.parse_string()?;
+            reader.expect(b':')?;
+            reader.skip_ws();
+            match key.as_str() {
+                "base" => {
+                    if reader.bytes.get(reader.pos) != Some(&b'"') {
+                        return Err(json_err("base currency must be \"USD\""));
+                    }
+                    let base = reader.parse_string()?;
+                    if base != "USD" {
+                        return Err(json_err("base currency must be \"USD\""));
+                    }
+                }
+                "amount" => {
+                    if !matches!(reader.bytes.get(reader.pos), Some(b'-' | b'0'..=b'9')) {
+                        return Err(json_err("amount must be 1"));
+                    }
+                    let amount = reader.parse_number()?;
+                    if (amount - 1.0).abs() >= f64::EPSILON {
+                        return Err(json_err("amount must be 1"));
+                    }
+                }
+                "date" => {
+                    if reader.bytes.get(reader.pos) != Some(&b'"') {
+                        return Err(json_err("date must be a YYYY-MM-DD string"));
+                    }
+                    let d = reader.parse_string()?;
+                    if parse_iso_date_days(&d).is_none() {
+                        return Err(json_err("date must be a YYYY-MM-DD string"));
+                    }
+                    date = Some(d);
+                }
+                "rates" => {
+                    rates = Some(reader.parse_rates_object()?);
+                }
+                _ => reader.skip_value(1)?,
+            }
+            reader.skip_ws();
+            match reader.bytes.get(reader.pos) {
+                Some(b',') => reader.pos += 1,
+                Some(b'}') => {
+                    reader.pos += 1;
+                    break;
+                }
+                _ => return Err(json_err("expected ',' or '}'")),
+            }
         }
-        let Json::Num(rate) = value else {
-            return Err(json_err(&format!("rate for {code} is not a number")));
-        };
-        if !(MIN_PLAUSIBLE_RATE..=MAX_PLAUSIBLE_RATE).contains(rate) {
-            return Err(json_err(&format!("implausible rate for {code}: {rate}")));
-        }
-        rates.insert(code.clone(), *rate);
     }
 
+    reader.skip_ws();
+    if reader.pos != reader.bytes.len() {
+        return Err(json_err("trailing characters"));
+    }
+
+    let rates = rates.ok_or_else(|| json_err("missing 'rates' object"))?;
     Ok(FrankfurterRates { rates, date })
 }
 

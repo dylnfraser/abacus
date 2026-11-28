@@ -99,7 +99,6 @@ pub(crate) fn try_fast_eval(
     config: EvalSettings<'_>,
 ) -> Option<(EvalResult, bool)> {
     if tokens.is_empty()
-        || !config.snap_cancellation
         || config.strict_dimensions
         || tokens.len() >= config.max_recursion_depth
         || !is_standard_arithmetic(token_registry)
@@ -107,9 +106,15 @@ pub(crate) fn try_fast_eval(
         return None;
     }
 
-    match try_eval_f64(tokens, variables, config.max_exponent) {
+    match try_eval_f64(tokens, variables, config.max_exponent, config.snap_cancellation) {
         Tier1::Done(res) => Some((EvalResult::Scalar(Value::dimensionless(res)), false)),
-        Tier1::NeedUnits => try_eval_units(tokens, unit_registry, variables, config.max_exponent),
+        Tier1::NeedUnits => try_eval_units(
+            tokens,
+            unit_registry,
+            variables,
+            config.max_exponent,
+            config.snap_cancellation,
+        ),
         Tier1::Bail => None,
     }
 }
@@ -125,7 +130,13 @@ enum Tier1 {
 }
 
 #[inline]
-fn apply_f64_op(op: u8, vals: &mut [f64; F64_STACK_CAP], vsp: &mut usize, max_exp: f64) -> bool {
+fn apply_f64_op(
+    op: u8,
+    vals: &mut [f64; F64_STACK_CAP],
+    vsp: &mut usize,
+    max_exp: f64,
+    snap: bool,
+) -> bool {
     if op == OP_UNARY_NEG {
         if *vsp == 0 {
             return false;
@@ -140,8 +151,8 @@ fn apply_f64_op(op: u8, vals: &mut [f64; F64_STACK_CAP], vsp: &mut usize, max_ex
     let b = vals[*vsp];
     let a = vals[*vsp - 1];
     let res = match op {
-        OP_ADD => snap_cancellation_if(true, a + b, a, b),
-        OP_SUB => snap_cancellation_if(true, a - b, a, b),
+        OP_ADD => snap_cancellation_if(snap, a + b, a, b),
+        OP_SUB => snap_cancellation_if(snap, a - b, a, b),
         OP_MUL => a * b,
         OP_DIV => {
             if b == 0.0 {
@@ -168,6 +179,7 @@ fn try_eval_f64(
     tokens: &[Token<'_>],
     variables: Option<&HashMap<String, EvalResult>>,
     max_exp: f64,
+    snap: bool,
 ) -> Tier1 {
     let mut vals = [0.0_f64; F64_STACK_CAP];
     let mut ops = [0u8; F64_STACK_CAP];
@@ -229,7 +241,7 @@ fn try_eval_f64(
                         found_lparen = true;
                         break;
                     }
-                    if !apply_f64_op(top, &mut vals, &mut vsp, max_exp) {
+                    if !apply_f64_op(top, &mut vals, &mut vsp, max_exp, snap) {
                         return Tier1::Bail;
                     }
                 }
@@ -273,7 +285,7 @@ fn try_eval_f64(
                             break;
                         }
                         osp -= 1;
-                        if !apply_f64_op(top, &mut vals, &mut vsp, max_exp) {
+                        if !apply_f64_op(top, &mut vals, &mut vsp, max_exp, snap) {
                             return Tier1::Bail;
                         }
                     }
@@ -299,7 +311,7 @@ fn try_eval_f64(
         if top == OP_LPAREN {
             return Tier1::Bail;
         }
-        if !apply_f64_op(top, &mut vals, &mut vsp, max_exp) {
+        if !apply_f64_op(top, &mut vals, &mut vsp, max_exp, snap) {
             return Tier1::Bail;
         }
     }
@@ -313,18 +325,65 @@ fn try_eval_f64(
 // Tier 2: Unit-aware stack-only fast path (zero heap allocations)
 // ============================================================================
 
-#[inline]
-fn apply_val_op(
-    op: u8,
-    vals: &mut [Option<Value>; VAL_STACK_CAP],
-    vsp: &mut usize,
-    max_exp: f64,
-) -> bool {
-    if op == OP_UNARY_NEG {
-        if *vsp == 0 {
+/// Fixed-capacity stack of `Value`s backed by `MaybeUninit`, avoiding zero-initializing
+/// and drop-checking all 24 `Option<Value>` slots on every unit expression.
+struct ValStack {
+    buf: [std::mem::MaybeUninit<Value>; VAL_STACK_CAP],
+    len: usize,
+}
+
+impl ValStack {
+    #[inline]
+    fn new() -> Self {
+        Self {
+            buf: [const { std::mem::MaybeUninit::uninit() }; VAL_STACK_CAP],
+            len: 0,
+        }
+    }
+
+    #[inline]
+    fn push(&mut self, val: Value) -> bool {
+        if self.len >= VAL_STACK_CAP {
             return false;
         }
-        let Some(v) = vals[*vsp - 1].as_mut() else {
+        self.buf[self.len].write(val);
+        self.len += 1;
+        true
+    }
+
+    #[inline]
+    fn pop(&mut self) -> Option<Value> {
+        if self.len == 0 {
+            return None;
+        }
+        self.len -= 1;
+        // SAFETY: `buf[self.len]` was initialized before `self.len` was decremented.
+        Some(unsafe { self.buf[self.len].assume_init_read() })
+    }
+
+    #[inline]
+    fn last_mut(&mut self) -> Option<&mut Value> {
+        if self.len == 0 {
+            return None;
+        }
+        // SAFETY: `buf[self.len - 1]` is initialized.
+        Some(unsafe { self.buf[self.len - 1].assume_init_mut() })
+    }
+}
+
+impl Drop for ValStack {
+    fn drop(&mut self) {
+        for slot in &mut self.buf[..self.len] {
+            // SAFETY: `buf[..self.len]` are initialized.
+            unsafe { slot.assume_init_drop() };
+        }
+    }
+}
+
+#[inline]
+fn apply_val_op(op: u8, vals: &mut ValStack, max_exp: f64, snap: bool) -> bool {
+    if op == OP_UNARY_NEG {
+        let Some(v) = vals.last_mut() else {
             return false;
         };
         if v.unit.is_affine() {
@@ -333,14 +392,13 @@ fn apply_val_op(
         v.canonical = -v.canonical;
         return true;
     }
-    if *vsp < 2 {
+    if vals.len < 2 {
         return false;
     }
-    *vsp -= 1;
-    let Some(r) = vals[*vsp].take() else {
+    let Some(r) = vals.pop() else {
         return false;
     };
-    let Some(l) = vals[*vsp - 1].take() else {
+    let Some(l) = vals.pop() else {
         return false;
     };
 
@@ -357,9 +415,9 @@ fn apply_val_op(
                 return false;
             }
             let out = if op == OP_ADD {
-                l.add_owned(r, true)
+                l.add_owned(r, snap)
             } else {
-                l.sub_owned(r, true)
+                l.sub_owned(r, snap)
             };
             let Ok(v) = out else {
                 return false;
@@ -399,8 +457,7 @@ fn apply_val_op(
     if !res.canonical.is_finite() {
         return false;
     }
-    vals[*vsp - 1] = Some(res);
-    true
+    vals.push(res)
 }
 
 fn try_eval_units(
@@ -408,6 +465,7 @@ fn try_eval_units(
     unit_registry: &UnitRegistry,
     variables: Option<&HashMap<String, EvalResult>>,
     max_exp: f64,
+    snap: bool,
 ) -> Option<(EvalResult, bool)> {
     // Optional trailing `in`/`to`/`as <single unit>`.
     let (expr_tokens, conv_target) = if tokens.len() >= 3
@@ -419,9 +477,8 @@ fn try_eval_units(
         (tokens, None)
     };
 
-    let mut vals: [Option<Value>; VAL_STACK_CAP] = std::array::from_fn(|_| None);
+    let mut vals = ValStack::new();
     let mut ops = [0u8; VAL_STACK_CAP];
-    let mut vsp = 0usize;
     let mut osp = 0usize;
     let mut expect_operand = true;
     let mut lhs_has_unit = false;
@@ -429,36 +486,36 @@ fn try_eval_units(
     for tok in expr_tokens {
         match tok {
             Token::Float(n) => {
-                if !expect_operand || vsp >= VAL_STACK_CAP {
+                if !expect_operand || !vals.push(Value::dimensionless(*n)) {
                     return None;
                 }
-                vals[vsp] = Some(Value::dimensionless(*n));
-                vsp += 1;
                 expect_operand = false;
             }
             Token::Val(v) => {
-                if !expect_operand || vsp >= VAL_STACK_CAP {
+                if !expect_operand {
                     return None;
                 }
                 if !v.unit.is_plain_number() {
                     lhs_has_unit = true;
                 }
-                vals[vsp] = Some(v.clone());
-                vsp += 1;
+                if !vals.push(v.clone()) {
+                    return None;
+                }
                 expect_operand = false;
             }
             Token::Unit(sym) => {
-                if !expect_operand || vsp >= VAL_STACK_CAP {
+                if !expect_operand {
                     return None;
                 }
                 let unit = unit_registry.unit(sym).ok()?;
                 lhs_has_unit = true;
-                vals[vsp] = Some(Value::new(1.0, unit));
-                vsp += 1;
+                if !vals.push(Value::new(1.0, unit)) {
+                    return None;
+                }
                 expect_operand = false;
             }
             Token::Ident(name) => {
-                if !expect_operand || vsp >= VAL_STACK_CAP {
+                if !expect_operand {
                     return None;
                 }
                 let val = if let Some(res) = variables.and_then(|vars| vars.get(*name)) {
@@ -472,8 +529,9 @@ fn try_eval_units(
                 } else {
                     return None;
                 };
-                vals[vsp] = Some(val);
-                vsp += 1;
+                if !vals.push(val) {
+                    return None;
+                }
                 expect_operand = false;
             }
             Token::OpenParen => {
@@ -495,7 +553,7 @@ fn try_eval_units(
                         found_lparen = true;
                         break;
                     }
-                    if !apply_val_op(top, &mut vals, &mut vsp, max_exp) {
+                    if !apply_val_op(top, &mut vals, max_exp, snap) {
                         return None;
                     }
                 }
@@ -539,7 +597,7 @@ fn try_eval_units(
                             break;
                         }
                         osp -= 1;
-                        if !apply_val_op(top, &mut vals, &mut vsp, max_exp) {
+                        if !apply_val_op(top, &mut vals, max_exp, snap) {
                             return None;
                         }
                     }
@@ -564,14 +622,14 @@ fn try_eval_units(
         if top == OP_LPAREN {
             return None;
         }
-        if !apply_val_op(top, &mut vals, &mut vsp, max_exp) {
+        if !apply_val_op(top, &mut vals, max_exp, snap) {
             return None;
         }
     }
-    if vsp != 1 {
+    if vals.len != 1 {
         return None;
     }
-    let mut val = vals[0].take()?;
+    let mut val = vals.pop()?;
 
     if let Some(target_sym) = conv_target {
         let target_unit = unit_registry.unit(target_sym).ok()?;

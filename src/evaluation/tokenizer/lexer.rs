@@ -1,6 +1,6 @@
 #[cfg(feature = "date")]
 use crate::evaluation::tokenizer::date_literal::{
-    DateLexOptions, try_parse_date_literal_with_anchor,
+    DateLexOptions, could_start_date_phrase, try_parse_date_literal_with_anchor,
 };
 use crate::{
     AbacusError, UnitRegistry,
@@ -613,7 +613,6 @@ pub(crate) struct Lexed<'a> {
 }
 
 /// Core single-pass lexing loop shared by [`lex`] and [`lex_lossy`].
-#[inline(always)]
 fn lex_raw<'a>(
     buffers: Lexed<'a>,
     token_registry: &TokenRegistry,
@@ -1002,10 +1001,17 @@ impl<'a> Lexer<'a, '_> {
         let rest = self.rest();
         let candidate = c == '@'
             || (c.is_ascii_digit() && is_numeric_date_candidate(rest))
-            || c.is_ascii_alphabetic();
+            || (c.is_ascii_alphabetic() && could_start_date_phrase(rest));
         if !candidate {
             return Ok(None);
         }
+        self.date_literal_slow(rest)
+    }
+
+    #[cfg(feature = "date")]
+    #[cold]
+    #[inline(never)]
+    fn date_literal_slow(&self, rest: &'a str) -> Result<Option<Lexeme<'a>>, AbacusError> {
         let opts = DateLexOptions {
             anchor: self.options.anchor_date,
             lazy_now: self.options.lazy_now,

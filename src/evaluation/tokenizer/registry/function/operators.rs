@@ -110,6 +110,8 @@ fn dispatch_scalar_target(
     target: &FunctionTarget,
     raw_args: &[EvalResult],
 ) -> Result<EvalResult, AbacusError> {
+    const STACK_CAP: usize = 8;
+
     let invoke = |scalars: &[Value]| -> Result<EvalResult, AbacusError> {
         match target {
             FunctionTarget::Scalar(f) => f(scalars).map(EvalResult::Scalar),
@@ -121,51 +123,33 @@ fn dispatch_scalar_target(
         [] => invoke(&[]),
         [a] => invoke(&[a.as_scalar()?.clone()]),
         [a, b] => invoke(&[a.as_scalar()?.clone(), b.as_scalar()?.clone()]),
-        [a, b, c] => invoke(&[
-            a.as_scalar()?.clone(),
-            b.as_scalar()?.clone(),
-            c.as_scalar()?.clone(),
-        ]),
-        [a, b, c, d] => invoke(&[
-            a.as_scalar()?.clone(),
-            b.as_scalar()?.clone(),
-            c.as_scalar()?.clone(),
-            d.as_scalar()?.clone(),
-        ]),
-        [a, b, c, d, e] => invoke(&[
-            a.as_scalar()?.clone(),
-            b.as_scalar()?.clone(),
-            c.as_scalar()?.clone(),
-            d.as_scalar()?.clone(),
-            e.as_scalar()?.clone(),
-        ]),
-        [a, b, c, d, e, g] => invoke(&[
-            a.as_scalar()?.clone(),
-            b.as_scalar()?.clone(),
-            c.as_scalar()?.clone(),
-            d.as_scalar()?.clone(),
-            e.as_scalar()?.clone(),
-            g.as_scalar()?.clone(),
-        ]),
-        [a, b, c, d, e, g, h] => invoke(&[
-            a.as_scalar()?.clone(),
-            b.as_scalar()?.clone(),
-            c.as_scalar()?.clone(),
-            d.as_scalar()?.clone(),
-            e.as_scalar()?.clone(),
-            g.as_scalar()?.clone(),
-            h.as_scalar()?.clone(),
-        ]),
-        [a, b, c, d, e, g, h, i] => invoke(&[
-            a.as_scalar()?.clone(),
-            b.as_scalar()?.clone(),
-            c.as_scalar()?.clone(),
-            d.as_scalar()?.clone(),
-            e.as_scalar()?.clone(),
-            g.as_scalar()?.clone(),
-            h.as_scalar()?.clone(),
-            i.as_scalar()?.clone(),
-        ]),
+        _ if raw_args.len() <= STACK_CAP => {
+            struct StackValues {
+                buf: [std::mem::MaybeUninit<Value>; STACK_CAP],
+                len: usize,
+            }
+            impl Drop for StackValues {
+                fn drop(&mut self) {
+                    for slot in &mut self.buf[..self.len] {
+                        // SAFETY: `buf[..self.len]` were initialized in order.
+                        unsafe { slot.assume_init_drop() };
+                    }
+                }
+            }
+            let mut stack = StackValues {
+                buf: [const { std::mem::MaybeUninit::uninit() }; STACK_CAP],
+                len: 0,
+            };
+            for arg in raw_args {
+                stack.buf[stack.len].write(arg.as_scalar()?.clone());
+                stack.len += 1;
+            }
+            // SAFETY: `buf[..stack.len]` are all initialized.
+            let slice = unsafe {
+                std::slice::from_raw_parts(stack.buf.as_ptr().cast::<Value>(), stack.len)
+            };
+            invoke(slice)
+        }
         _ => {
             let values = raw_args
                 .iter()

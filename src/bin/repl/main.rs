@@ -928,7 +928,7 @@ fn main() -> std::process::ExitCode {
         Ok(args) if args.help => {
             out!(
                 "Usage: repl [OPTIONS]\n\nOptions:\n{}\n  -h, --help             Print this help\n  -V, --version          Print version\n\nThe colours follow the terminal's background; set ABACUS_THEME=dark or light to choose.\n\n{HELP}",
-                cli_options::OPTIONS_HELP
+                cli_options::options_help()
             );
             return std::process::ExitCode::SUCCESS;
         }

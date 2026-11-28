@@ -438,14 +438,29 @@ impl TokenRegistry {
 
         for candidates in symbolic_by_first_char.values_mut() {
             // Longest match first; equal-length ties resolve Binary < Unary < Func, then by pattern,
-            // so the result never depends on HashMap iteration order.
-            candidates.sort_unstable_by(|a, b| {
-                b.pattern()
-                    .len()
-                    .cmp(&a.pattern().len())
-                    .then_with(|| a.rank().cmp(&b.rank()))
-                    .then_with(|| a.pattern().cmp(b.pattern()))
-            });
+            // so the result never depends on HashMap iteration order. Insertion sort avoids pulling
+            // in the generic `driftsort` machinery (~4.5 KB) for tiny 1-4 element buckets.
+            for i in 1..candidates.len() {
+                let key = candidates[i];
+                let mut j = i;
+                while j > 0 {
+                    let prev = candidates[j - 1];
+                    let ord = key
+                        .pattern()
+                        .len()
+                        .cmp(&prev.pattern().len())
+                        .reverse()
+                        .then_with(|| key.rank().cmp(&prev.rank()))
+                        .then_with(|| key.pattern().cmp(prev.pattern()));
+                    if ord.is_lt() {
+                        candidates[j] = prev;
+                        j -= 1;
+                    } else {
+                        break;
+                    }
+                }
+                candidates[j] = key;
+            }
         }
 
         let mut direct_binop_mask = 0u128;

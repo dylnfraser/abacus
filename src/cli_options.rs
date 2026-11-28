@@ -32,40 +32,43 @@ pub const VALUE_OPTIONS: &[&str] = &[
     "--date-format",
 ];
 
-/// Help text for the options, as shown by `--help`.
+#[cfg(feature = "sig-figs")]
+const SIG_FIGS_HELP: &str =
+    "  --sig-figs N           Round results to N significant figures (1–100)\n";
+#[cfg(not(feature = "sig-figs"))]
+const SIG_FIGS_HELP: &str = "";
+
 #[cfg(feature = "date")]
-pub const OPTIONS_HELP: &str = "  --degrees, --radians, --gradians
-                         Angle unit for bare numbers in trig functions
-                         (default: radians)
-  --decimals N           Round results to N decimal places (0–100)
-  --sig-figs N           Round results to N significant figures (1–100)
-  --notation MODE        standard, scientific or engineering
-  --unit-style STYLE     mixed (m/s, cm^-1), fractional (1/cm) or
-                         exponential (m*s^-1)
+const DATE_HELP: &str = "\
   --timezone TZ          Timezone for dates and times written without one
                          (EST, UTC, +05:30, ...)
   --date-format FORMAT   long (August 7, 2026), iso (2026-08-07),
                          us (08-07-2026) or eu (07-08-2026); us also reads
-                         ambiguous NN-NN-YYYY input month-first
+                         ambiguous NN-NN-YYYY input month-first\n";
+#[cfg(not(feature = "date"))]
+const DATE_HELP: &str = "";
+
+/// Help text for the options, as shown by `--help`.
+pub const OPTIONS_HELP_HEAD: &str = "\
+  --degrees, --radians, --gradians
+                         Angle unit for bare numbers in trig functions
+                         (default: radians)
+  --decimals N           Round results to N decimal places (0–100)\n";
+
+pub const OPTIONS_HELP_MID: &str = "\
+  --notation MODE        standard, scientific or engineering
+  --unit-style STYLE     mixed (m/s, cm^-1), fractional (1/cm) or
+                         exponential (m*s^-1)\n";
+
+pub const OPTIONS_HELP_TAIL: &str = "\
   --strict               Reject adding a bare number to a quantity (5 m + 3)
   --no-implicit          Require an explicit * (reject 2(3), 2 pi)
   --exact                Report floating-point cancellation noise instead of
                          rounding it to 0 (0.1 + 0.2 - 0.3)";
 
-/// Help text for builds without the `date` feature.
-#[cfg(not(feature = "date"))]
-pub const OPTIONS_HELP: &str = "  --degrees, --radians, --gradians
-                         Angle unit for bare numbers in trig functions
-                         (default: radians)
-  --decimals N           Round results to N decimal places (0–100)
-  --sig-figs N           Round results to N significant figures (1–100)
-  --notation MODE        standard, scientific or engineering
-  --unit-style STYLE     mixed (m/s, cm^-1), fractional (1/cm) or
-                         exponential (m*s^-1)
-  --strict               Reject adding a bare number to a quantity (5 m + 3)
-  --no-implicit          Require an explicit * (reject 2(3), 2 pi)
-  --exact                Report floating-point cancellation noise instead of
-                         rounding it to 0 (0.1 + 0.2 - 0.3)";
+pub fn options_help() -> String {
+    format!("{OPTIONS_HELP_HEAD}{SIG_FIGS_HELP}{OPTIONS_HELP_MID}{DATE_HELP}{OPTIONS_HELP_TAIL}")
+}
 
 /// Validated engine option changes parsed from CLI arguments without initializing [`Abacus`].
 #[derive(Debug, Default, PartialEq)]

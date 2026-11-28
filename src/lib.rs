@@ -1214,10 +1214,18 @@ impl Abacus {
             }
             _ => return res,
         };
-        let mut unit_str = crate::units::value::StackStr::new();
-        let _ =
-            std::fmt::Write::write_fmt(&mut unit_str, format_args!("{}", currency_unit.display));
-        let dec = crate::units::value::currency_decimal_places(unit_str.as_str());
+        let dec = if currency_unit.display.denominator.is_empty()
+            && let [sym] = currency_unit.display.numerator.as_slice()
+        {
+            crate::units::value::currency_decimal_places(sym.as_str())
+        } else {
+            let mut unit_str = crate::units::value::StackStr::new();
+            let _ = std::fmt::Write::write_fmt(
+                &mut unit_str,
+                format_args!("{}", currency_unit.display),
+            );
+            crate::units::value::currency_decimal_places(unit_str.as_str())
+        };
         res.round_to_decimals(dec)
     }
 
