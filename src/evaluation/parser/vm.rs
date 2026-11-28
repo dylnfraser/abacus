@@ -316,6 +316,7 @@ impl FloatProgram {
         let mut var_vals = [0.0_f64; MAX_HOISTED_VARS];
         for (slot, name) in self.vars.iter().enumerate() {
             if let Some(val) = variables.and_then(|vars| vars.get(&**name)) {
+                #[allow(irrefutable_let_patterns)]
                 let EvalResult::Scalar(v) = val else {
                     return None;
                 };
@@ -891,6 +892,7 @@ impl ValueProgram {
     ) -> Option<Value> {
         let name = &*self.vars[idx as usize];
         if let Some(res) = variables.and_then(|vars| vars.get(name)) {
+            #[allow(irrefutable_let_patterns)]
             let EvalResult::Scalar(v) = res else {
                 return None;
             };
@@ -1053,7 +1055,8 @@ impl ValueProgram {
                 ValueOp::LoadVar(idx) => {
                     let name = &*self.vars[*idx as usize];
                     let val = if let Some(res) = variables.and_then(|vars| vars.get(name)) {
-                        let EvalResult::Scalar(v) = res else {
+                        #[allow(irrefutable_let_patterns)]
+            let EvalResult::Scalar(v) = res else {
                             return None;
                         };
                         v.clone()

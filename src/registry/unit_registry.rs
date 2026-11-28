@@ -5,8 +5,10 @@ use std::sync::{Arc, PoisonError, RwLock};
 
 #[cfg(feature = "units")]
 use crate::registry::units::metric_units::{
-    match_prefixed_unit, register_core_units, register_niche_units, resolve_standard_prefixed_unit,
+    match_prefixed_unit, register_core_units, resolve_standard_prefixed_unit,
 };
+#[cfg(any(feature = "scientific-units", feature = "humorous-units"))]
+use crate::registry::units::metric_units::register_niche_units;
 use crate::{
     error::AbacusError,
     evaluation::tokenizer::registry::binary::arithmetic::pow_unit_scalar,
@@ -49,7 +51,7 @@ fn standard_core_unit_map() -> &'static Arc<UnitMap> {
 /// Niche unit families (astronomical, CGS/physics, computing-niche, trade/historical,
 /// humorous) are built lazily on first lookup miss or full-table iteration so cold start
 /// only pays for core units.
-#[cfg(feature = "units")]
+#[cfg(any(feature = "scientific-units", feature = "humorous-units"))]
 fn standard_niche_unit_map() -> &'static UnitMap {
     static NICHE: std::sync::OnceLock<UnitMap> = std::sync::OnceLock::new();
     NICHE.get_or_init(register_niche_units)
@@ -67,6 +69,7 @@ pub struct UnitRegistry {
     allow_standard_prefixes: bool,
     /// When `true` (set by [`UnitRegistry::standard`]), niche unit families not in the hot
     /// `units` map are resolved lazily from [`standard_niche_unit_map`] on demand.
+    #[cfg(any(feature = "scientific-units", feature = "humorous-units"))]
     allow_niche_units: bool,
 }
 
@@ -85,6 +88,7 @@ impl UnitRegistry {
             priority_derived_units: Arc::default(),
             max_exponent: 1_000.0,
             allow_standard_prefixes: false,
+            #[cfg(any(feature = "scientific-units", feature = "humorous-units"))]
             allow_niche_units: false,
         }
     }
@@ -107,7 +111,8 @@ impl UnitRegistry {
             priority_derived_units,
             max_exponent: 1_000.0,
             allow_standard_prefixes: cfg!(feature = "units"),
-            allow_niche_units: cfg!(feature = "units"),
+            #[cfg(any(feature = "scientific-units", feature = "humorous-units"))]
+            allow_niche_units: true,
         }
     }
 
@@ -138,7 +143,11 @@ impl UnitRegistry {
     }
 
     pub fn is_empty(&self) -> bool {
-        self.units.is_empty() && !self.allow_niche_units
+        #[cfg(any(feature = "scientific-units", feature = "humorous-units"))]
+        if self.allow_niche_units {
+            return false;
+        }
+        self.units.is_empty()
     }
 
     #[inline]
@@ -147,17 +156,16 @@ impl UnitRegistry {
             return Some(Arc::clone(unit));
         }
         #[cfg(feature = "units")]
+        if self.allow_standard_prefixes
+            && let Some(unit) = resolve_standard_prefixed_unit(symbol)
         {
-            if self.allow_standard_prefixes
-                && let Some(unit) = resolve_standard_prefixed_unit(symbol)
-            {
-                return Some(unit);
-            }
-            if self.allow_niche_units
-                && let Some(unit) = standard_niche_unit_map().get(symbol)
-            {
-                return Some(Arc::clone(unit));
-            }
+            return Some(unit);
+        }
+        #[cfg(any(feature = "scientific-units", feature = "humorous-units"))]
+        if self.allow_niche_units
+            && let Some(unit) = standard_niche_unit_map().get(symbol)
+        {
+            return Some(Arc::clone(unit));
         }
         None
     }
@@ -175,9 +183,9 @@ impl UnitRegistry {
     /// The registered unit symbols and names (`m`, `meter`, `km`, …), in no particular order.
     /// Powers like `m^2` and rare SI/IEC prefixes are understood without being eagerly listed.
     pub fn symbols(&self) -> impl Iterator<Item = &str> {
-        #[cfg(feature = "units")]
+        #[cfg(any(feature = "scientific-units", feature = "humorous-units"))]
         let niche = self.allow_niche_units.then(standard_niche_unit_map);
-        #[cfg(not(feature = "units"))]
+        #[cfg(not(any(feature = "scientific-units", feature = "humorous-units")))]
         let niche: Option<&UnitMap> = None;
 
         self.units.keys().map(Cow::as_ref).chain(
@@ -191,9 +199,9 @@ impl UnitRegistry {
 
     /// Registered `(symbol, unit)` pairs, avoiding repeated lookups during completion scans.
     pub fn entries(&self) -> impl Iterator<Item = (&str, &Unit)> {
-        #[cfg(feature = "units")]
+        #[cfg(any(feature = "scientific-units", feature = "humorous-units"))]
         let niche = self.allow_niche_units.then(standard_niche_unit_map);
-        #[cfg(not(feature = "units"))]
+        #[cfg(not(any(feature = "scientific-units", feature = "humorous-units")))]
         let niche: Option<&UnitMap> = None;
 
         self.units
@@ -215,13 +223,12 @@ impl UnitRegistry {
             return true;
         }
         #[cfg(feature = "units")]
-        {
-            if self.allow_standard_prefixes && match_prefixed_unit(symbol).is_some() {
-                return true;
-            }
-            if self.allow_niche_units && standard_niche_unit_map().contains_key(symbol) {
-                return true;
-            }
+        if self.allow_standard_prefixes && match_prefixed_unit(symbol).is_some() {
+            return true;
+        }
+        #[cfg(any(feature = "scientific-units", feature = "humorous-units"))]
+        if self.allow_niche_units && standard_niche_unit_map().contains_key(symbol) {
+            return true;
         }
         if symbol.contains('^') {
             return self.can_parse_exponent_unit(symbol);
@@ -243,27 +250,35 @@ impl UnitRegistry {
             (u.scalar, u.is_affine(), u.dimensions)
         } else {
             #[cfg(feature = "units")]
+            let resolved = if self.allow_standard_prefixes
+                && let Some((pref, base)) = match_prefixed_unit(base_sym)
             {
-                if self.allow_standard_prefixes
-                    && let Some((pref, base)) = match_prefixed_unit(base_sym)
-                {
-                    (
-                        pref.scale(base.scalar),
-                        false,
-                        Dimensions::from_i8_9(base.dims),
-                    )
-                } else if self.allow_niche_units
+                Some((
+                    pref.scale(base.scalar),
+                    false,
+                    Dimensions::from_i8_9(base.dims),
+                ))
+            } else {
+                #[cfg(any(feature = "scientific-units", feature = "humorous-units"))]
+                if self.allow_niche_units
                     && let Some(u) = standard_niche_unit_map().get(base_sym)
                 {
-                    (u.scalar, u.is_affine(), u.dimensions)
+                    Some((u.scalar, u.is_affine(), u.dimensions))
                 } else {
-                    return false;
+                    None
                 }
-            }
+                #[cfg(not(any(feature = "scientific-units", feature = "humorous-units")))]
+                {
+                    None
+                }
+            };
             #[cfg(not(feature = "units"))]
-            {
+            let resolved: Option<(f64, bool, Dimensions)> = None;
+
+            let Some(resolved) = resolved else {
                 return false;
-            }
+            };
+            resolved
         };
         if base_affine {
             return exp == 1.0;
@@ -475,6 +490,7 @@ mod tests {
         assert_eq!(ml.to_display(), "1000 mL");
     }
 
+    #[cfg(feature = "scientific-units")]
     #[test]
     fn converts_and_adds_volume_units() {
         let registry = UnitRegistry::standard();

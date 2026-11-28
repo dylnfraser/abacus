@@ -1,6 +1,9 @@
 pub mod angle_units;
+#[cfg(feature = "scientific-units")]
 pub mod astronomical_units;
+#[cfg(feature = "scientific-units")]
 pub mod cgs_physics_units;
+#[cfg(feature = "scientific-units")]
 pub mod computing_niche_units;
 #[cfg(feature = "currencies")]
 pub mod currency_units;
@@ -16,6 +19,7 @@ pub mod number_scale_units;
 pub mod speed_units;
 pub mod storage_units;
 pub mod temporal_units;
+#[cfg(feature = "scientific-units")]
 pub mod trade_historical_units;
 pub mod typography_units;
 pub mod volume_units;

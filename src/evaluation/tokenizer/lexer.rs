@@ -1457,7 +1457,7 @@ mod tests {
         assert_eq!(tokens[1], Token::BinaryOp("+"));
         assert!(matches!(tokens[2], Token::Val(_)));
 
-        let tokens2 = tokenize_string(&token_reg, &unit_reg, "1 bbl in m^3").unwrap();
+        let tokens2 = tokenize_string(&token_reg, &unit_reg, "1 L in m^3").unwrap();
         assert_eq!(tokens2.len(), 3);
         assert!(matches!(tokens2[0], Token::Val(_)));
         assert_eq!(tokens2[1], Token::ConversionOp);

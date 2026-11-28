@@ -177,6 +177,7 @@ mod tests {
             ]
         );
         // `5eV` is 5 electronvolts, not scientific notation.
+        #[cfg(feature = "scientific-units")]
         assert_eq!(
             highlighted(&calc, "5eV"),
             [("5".into(), Number), ("eV".into(), Unit)]

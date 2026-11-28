@@ -4,6 +4,7 @@ pub(crate) mod eval;
 mod fast_eval;
 pub mod pratt;
 pub mod range;
+#[cfg(feature = "compiled-vm")]
 pub(crate) mod vm;
 
 pub(crate) use config::EvalSettings;
@@ -30,6 +31,7 @@ pub(crate) struct Compiled {
     ast: ast::Ast,
     root: ast::NodeId,
     /// Optional flat bytecode program built for persistent [`crate::Expr`] instances.
+    #[cfg(feature = "compiled-vm")]
     vm: Option<vm::Bytecode>,
     /// The expression contains an explicit `in`/`to`/`as` conversion.
     explicit_conversion: bool,
@@ -70,7 +72,10 @@ pub(crate) fn compile(
     // and lower it to flat bytecode for fast repeated evaluation.
     compiled.map(|mut compiled| {
         compiled.ast.shrink_to_fit();
-        compiled.vm = vm::Bytecode::compile(&compiled.ast, compiled.root);
+        #[cfg(feature = "compiled-vm")]
+        {
+            compiled.vm = vm::Bytecode::compile(&compiled.ast, compiled.root);
+        }
         compiled
     })
 }
@@ -165,6 +170,7 @@ fn parse_lexed<'a>(
     Ok(Compiled {
         ast,
         root,
+        #[cfg(feature = "compiled-vm")]
         vm: None,
         explicit_conversion,
         depends_on_clock,
@@ -216,6 +222,7 @@ pub(crate) fn run(
     config: EvalSettings<'_>,
     #[cfg(feature = "date")] lexed_now: Option<crate::Date>,
 ) -> Result<EvalResult, Located> {
+    #[cfg(feature = "compiled-vm")]
     if let Some(ref bytecode) = compiled.vm
         && let Some(output) = bytecode.execute(variables, config)
     {
