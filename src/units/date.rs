@@ -189,27 +189,243 @@ impl TimeZone {
         ("Z", 0),
     ];
 
+    /// Major world city and IANA timezone aliases (sorted alphabetically by lowercase key for
+    /// binary search), mapping `alias -> (canonical_label, offset_minutes)`.
+    ///
+    /// Like [`Self::SUPPORTED_TIMEZONES`], aliases resolve to fixed standard offsets.
+    pub const CITY_AND_IANA_TIMEZONES: &'static [(&'static str, &'static str, i16)] = &[
+        ("africa/cairo", "EET", 120),
+        ("africa/johannesburg", "SAST", 120),
+        ("america/anchorage", "AKST", -540),
+        ("america/argentina/buenos_aires", "ART", -180),
+        ("america/chicago", "CST", -360),
+        ("america/denver", "MST", -420),
+        ("america/los_angeles", "PST", -480),
+        ("america/mexico_city", "CST", -360),
+        ("america/new_york", "EST", -300),
+        ("america/sao_paulo", "BRT", -180),
+        ("america/toronto", "EST", -300),
+        ("america/vancouver", "PST", -480),
+        ("amsterdam", "CET", 60),
+        ("anchorage", "AKST", -540),
+        ("asia/bangkok", "ICT", 420),
+        ("asia/dubai", "GST", 240),
+        ("asia/hong_kong", "HKT", 480),
+        ("asia/kolkata", "IST", 330),
+        ("asia/seoul", "KST", 540),
+        ("asia/shanghai", "CST", 480),
+        ("asia/singapore", "SGT", 480),
+        ("asia/taipei", "CST", 480),
+        ("asia/tokyo", "JST", 540),
+        ("athens", "EET", 120),
+        ("auckland", "NZST", 720),
+        ("australia/melbourne", "AEST", 600),
+        ("australia/sydney", "AEST", 600),
+        ("bangalore", "IST", 330),
+        ("bangkok", "ICT", 420),
+        ("beijing", "CST", 480),
+        ("berlin", "CET", 60),
+        ("buenos aires", "ART", -180),
+        ("cairo", "EET", 120),
+        ("chicago", "CST", -360),
+        ("delhi", "IST", 330),
+        ("denver", "MST", -420),
+        ("dubai", "GST", 240),
+        ("dublin", "GMT", 0),
+        ("europe/amsterdam", "CET", 60),
+        ("europe/athens", "EET", 120),
+        ("europe/berlin", "CET", 60),
+        ("europe/dublin", "GMT", 0),
+        ("europe/istanbul", "TRT", 180),
+        ("europe/lisbon", "WET", 0),
+        ("europe/london", "GMT", 0),
+        ("europe/madrid", "CET", 60),
+        ("europe/moscow", "MSK", 180),
+        ("europe/paris", "CET", 60),
+        ("europe/rome", "CET", 60),
+        ("europe/zurich", "CET", 60),
+        ("hong kong", "HKT", 480),
+        ("honolulu", "HST", -600),
+        ("istanbul", "TRT", 180),
+        ("johannesburg", "SAST", 120),
+        ("kolkata", "IST", 330),
+        ("lisbon", "WET", 0),
+        ("london", "GMT", 0),
+        ("los angeles", "PST", -480),
+        ("madrid", "CET", 60),
+        ("melbourne", "AEST", 600),
+        ("mexico city", "CST", -360),
+        ("moscow", "MSK", 180),
+        ("mumbai", "IST", 330),
+        ("new york", "EST", -300),
+        ("nyc", "EST", -300),
+        ("pacific/auckland", "NZST", 720),
+        ("pacific/honolulu", "HST", -600),
+        ("paris", "CET", 60),
+        ("rome", "CET", 60),
+        ("san francisco", "PST", -480),
+        ("sao paulo", "BRT", -180),
+        ("seoul", "KST", 540),
+        ("shanghai", "CST", 480),
+        ("singapore", "SGT", 480),
+        ("sydney", "AEST", 600),
+        ("taipei", "CST", 480),
+        ("tokyo", "JST", 540),
+        ("toronto", "EST", -300),
+        ("vancouver", "PST", -480),
+        ("zurich", "CET", 60),
+    ];
+
     /// Largest accepted absolute UTC offset in minutes (UTC-14:00 ..= UTC+14:00).
     pub const MAX_OFFSET_MINUTES: i32 = 14 * 60;
 
-    /// Parses a timezone abbreviation (`EST`, `utc`) or numeric offset (`+05:30`, `-0400`, `+2`,
-    /// `UTC+5`). Offsets must be within ±14:00 with minutes below 60.
+    /// Looks up a fixed-offset timezone abbreviation (`EST`, `utc`, `Z`) in
+    /// [`Self::SUPPORTED_TIMEZONES`].
+    #[must_use]
+    pub(crate) fn lookup_abbreviation(s: &str) -> Option<Self> {
+        if s.is_empty() || s.len() > 8 || !s.is_ascii() {
+            return None;
+        }
+        let mut buf = [0u8; 8];
+        for (dst, &src) in buf.iter_mut().zip(s.as_bytes()) {
+            *dst = src.to_ascii_uppercase();
+        }
+        let upper = std::str::from_utf8(&buf[..s.len()]).ok()?;
+        let table: &[(&str, i16)] = Self::SUPPORTED_TIMEZONES;
+        let idx = table.binary_search_by_key(&upper, |&(name, _)| name).ok()?;
+        let (name, off) = Self::SUPPORTED_TIMEZONES[idx];
+        Some(Self::new(name, i32::from(off)))
+    }
+
+    /// Looks up a city or IANA timezone alias in [`Self::CITY_AND_IANA_TIMEZONES`] without heap
+    /// allocation during normalization.
+    fn lookup_city_or_iana(s: &str) -> Option<Self> {
+        if s.is_empty() || s.len() > 40 || !s.is_ascii() {
+            return None;
+        }
+        let has_slash = s.as_bytes().contains(&b'/');
+        let mut buf = [0u8; 40];
+        let mut len = 0usize;
+        let mut prev_space = false;
+        for &b in s.as_bytes() {
+            let mut c = b.to_ascii_lowercase();
+            if !has_slash && (c == b'_' || c.is_ascii_whitespace()) {
+                c = b' ';
+                if prev_space {
+                    continue;
+                }
+                prev_space = true;
+            } else {
+                prev_space = false;
+            }
+            buf[len] = c;
+            len += 1;
+        }
+        let key = std::str::from_utf8(&buf[..len]).ok()?;
+        let table: &[(&str, &str, i16)] = Self::CITY_AND_IANA_TIMEZONES;
+        let idx = table.binary_search_by_key(&key, |&(alias, _, _)| alias).ok()?;
+        let (_, label, off) = Self::CITY_AND_IANA_TIMEZONES[idx];
+        Some(Self::new(label, i32::from(off)))
+    }
+
+    /// Whether `rest` begins with an identifier-continuing character (alphanumeric or `_`,
+    /// including Unicode letters/digits).
+    #[inline]
+    fn continues_word(rest: &str) -> bool {
+        let Some(&first) = rest.as_bytes().first() else {
+            return false;
+        };
+        if first < 0x80 {
+            first.is_ascii_alphanumeric() || first == b'_'
+        } else {
+            rest.chars().next().is_some_and(char::is_alphanumeric)
+        }
+    }
+
+    /// Matches a 1- or 2-word city alias or IANA `Area/City` timezone name at the start of `s`,
+    /// followed by a word boundary. Returns `(TimeZone, byte_len)`.
+    #[must_use]
+    pub(crate) fn match_city_tz_prefix(s: &str) -> Option<(Self, usize)> {
+        let bytes = s.as_bytes();
+        let first = *bytes.first()?;
+        if !first.is_ascii_alphabetic() {
+            return None;
+        }
+
+        let word1_end = bytes
+            .iter()
+            .position(|&b| !(b.is_ascii_alphanumeric() || b == b'_'))
+            .unwrap_or(bytes.len());
+        if Self::continues_word(&s[word1_end..]) {
+            return None;
+        }
+
+        // 1. IANA `Area/City` or `Area/SubArea/City` when followed by `/`.
+        if bytes.get(word1_end) == Some(&b'/') {
+            let mut iana_end = word1_end;
+            let mut slashes = 0u8;
+            while slashes < 2 && bytes.get(iana_end) == Some(&b'/') {
+                let seg_start = iana_end + 1;
+                let seg_len = bytes[seg_start..]
+                    .iter()
+                    .take_while(|&&b| b.is_ascii_alphanumeric() || b == b'_')
+                    .count();
+                if seg_len == 0 {
+                    break;
+                }
+                iana_end = seg_start + seg_len;
+                slashes += 1;
+            }
+            if slashes > 0
+                && !Self::continues_word(&s[iana_end..])
+                && bytes.get(iana_end) != Some(&b'/')
+                && let Some(tz) = Self::lookup_city_or_iana(&s[..iana_end])
+            {
+                return Some((tz, iana_end));
+            }
+        }
+
+        // 2. Two-word city alias (`New York`, `Los Angeles`, `Hong Kong`, ...) on the same line.
+        let ws_len = bytes[word1_end..]
+            .iter()
+            .take_while(|&&b| b == b' ' || b == b'\t')
+            .count();
+        if ws_len > 0 {
+            let word2_start = word1_end + ws_len;
+            if bytes
+                .get(word2_start)
+                .is_some_and(u8::is_ascii_alphabetic)
+            {
+                let word2_len = bytes[word2_start..]
+                    .iter()
+                    .take_while(|&&b| b.is_ascii_alphanumeric() || b == b'_')
+                    .count();
+                let word2_end = word2_start + word2_len;
+                if !Self::continues_word(&s[word2_end..])
+                    && let Some(tz) = Self::lookup_city_or_iana(&s[..word2_end])
+                {
+                    return Some((tz, word2_end));
+                }
+            }
+        }
+
+        // 3. Single-word city alias (`Tokyo`, `London`, `NYC`, `new_york`, ...).
+        Self::lookup_city_or_iana(&s[..word1_end]).map(|tz| (tz, word1_end))
+    }
+
+    /// Parses a timezone abbreviation (`EST`, `utc`), city/IANA alias (`Tokyo`, `New York`,
+    /// `America/New_York`), or numeric offset (`+05:30`, `-0400`, `+2`, `UTC+5`). Offsets must
+    /// be within ±14:00 with minutes below 60.
     pub fn parse(s: &str) -> Result<Self, AbacusError> {
         let s = s.trim();
         let invalid = || AbacusError::InvalidDate(format!("invalid timezone offset: '{s}'"));
 
-        if !s.is_empty() && s.len() <= 8 && s.is_ascii() {
-            let mut buf = [0u8; 8];
-            for (dst, &src) in buf.iter_mut().zip(s.as_bytes()) {
-                *dst = src.to_ascii_uppercase();
-            }
-            let table: &[(&str, i16)] = Self::SUPPORTED_TIMEZONES;
-            if let Ok(upper) = std::str::from_utf8(&buf[..s.len()])
-                && let Ok(idx) = table.binary_search_by_key(&upper, |&(name, _)| name)
-            {
-                let (name, off) = Self::SUPPORTED_TIMEZONES[idx];
-                return Ok(Self::new(name, i32::from(off)));
-            }
+        if let Some(tz) = Self::lookup_abbreviation(s) {
+            return Ok(tz);
+        }
+
+        if let Some(tz) = Self::lookup_city_or_iana(s) {
+            return Ok(tz);
         }
 
         let clean = if s.len() >= 3
@@ -1693,6 +1909,78 @@ mod tests {
             let parsed = TimeZone::parse(&name.to_ascii_lowercase()).unwrap();
             assert_eq!(parsed.name, name);
             assert_eq!(parsed.offset_minutes, i32::from(off));
+        }
+    }
+
+    #[test]
+    fn city_and_iana_timezones_are_sorted_and_parseable() {
+        assert!(
+            TimeZone::CITY_AND_IANA_TIMEZONES
+                .windows(2)
+                .all(|w| w[0].0 < w[1].0),
+            "CITY_AND_IANA_TIMEZONES must be strictly sorted"
+        );
+        for &(alias, label, off) in TimeZone::CITY_AND_IANA_TIMEZONES {
+            assert!(alias.is_ascii(), "non-ASCII alias: {alias}");
+            assert_eq!(alias, alias.to_ascii_lowercase(), "non-lowercase: {alias}");
+            assert!(alias.len() <= 40, "alias exceeds stack buffer: {alias}");
+
+            let parsed = TimeZone::parse(alias).unwrap();
+            assert_eq!(parsed.name, label);
+            assert_eq!(parsed.offset_minutes, i32::from(off));
+
+            let upper_parsed = TimeZone::parse(&alias.to_ascii_uppercase()).unwrap();
+            assert_eq!(upper_parsed, parsed);
+
+            let (matched, len) = TimeZone::match_city_tz_prefix(alias).unwrap();
+            assert_eq!(matched, parsed);
+            assert_eq!(len, alias.len());
+        }
+
+        // Underscore form for multi-word cities.
+        let ny = TimeZone::parse("new_york").unwrap();
+        assert_eq!(ny, TimeZone::new("EST", -300));
+        let la = TimeZone::parse("Los_Angeles").unwrap();
+        assert_eq!(la, TimeZone::new("PST", -480));
+        let ba = TimeZone::parse("America/Argentina/Buenos_Aires").unwrap();
+        assert_eq!(ba, TimeZone::new("ART", -180));
+    }
+
+    #[test]
+    fn match_city_tz_prefix_boundaries_and_non_matches() {
+        assert_eq!(
+            TimeZone::match_city_tz_prefix("Tokyo + 1h"),
+            Some((TimeZone::new("JST", 540), 5))
+        );
+        assert_eq!(
+            TimeZone::match_city_tz_prefix("Tokyo+1h"),
+            Some((TimeZone::new("JST", 540), 5))
+        );
+        assert_eq!(
+            TimeZone::match_city_tz_prefix("New York in London"),
+            Some((TimeZone::new("EST", -300), 8))
+        );
+        assert_eq!(
+            TimeZone::match_city_tz_prefix("Europe/London)"),
+            Some((TimeZone::new("GMT", 0), 13))
+        );
+        assert_eq!(
+            TimeZone::match_city_tz_prefix("America/New_York+1h"),
+            Some((TimeZone::new("EST", -300), 16))
+        );
+        assert_eq!(
+            TimeZone::match_city_tz_prefix("America/Argentina/Buenos_Aires "),
+            Some((TimeZone::new("ART", -180), 30))
+        );
+        // Word boundaries and non-matches.
+        assert_eq!(TimeZone::match_city_tz_prefix("Tokyos"), None);
+        assert_eq!(TimeZone::match_city_tz_prefix("Tokyo2"), None);
+        assert_eq!(TimeZone::match_city_tz_prefix("Tokyó"), None);
+        assert_eq!(TimeZone::match_city_tz_prefix("New York2"), None);
+        assert_eq!(TimeZone::match_city_tz_prefix("New\nYork"), None);
+        assert_eq!(TimeZone::match_city_tz_prefix("America/New_York/x"), None);
+        for kw in ["in", "as", "to", "at", "m", "s", "EST", "UTC", ""] {
+            assert_eq!(TimeZone::match_city_tz_prefix(kw), None, "kw={kw:?}");
         }
     }
 

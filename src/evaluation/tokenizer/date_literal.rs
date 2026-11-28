@@ -918,8 +918,15 @@ fn parse_glued_numeric_tz(remaining: &str, end_idx: usize, date: &mut Date) -> u
 /// Parses an optional timezone word following a time at `remaining[end_idx..]`. Alphabetic
 /// abbreviations (`EST`, including before `+`/`-` as in `15:00 EST+1 hour`) and unambiguous
 /// numeric offsets (`+05:30`, `-0400`, `UTC+2`) are accepted; a bare `-3` is left alone so
-/// `10:00 -3 hours` stays arithmetic.
-fn parse_trailing_timezone(remaining: &str, end_idx: usize, date: &mut Date) -> usize {
+/// `10:00 -3 hours` stays arithmetic. When `allow_city_or_iana` is set (after an explicit time
+/// literal), major city and IANA names (`Tokyo`, `New York`, `America/New_York`) are also
+/// accepted.
+fn parse_trailing_timezone(
+    remaining: &str,
+    end_idx: usize,
+    date: &mut Date,
+    allow_city_or_iana: bool,
+) -> usize {
     let after = remaining[end_idx..].trim_start();
     let skipped = remaining[end_idx..].len() - after.len();
     if skipped == 0 {
@@ -943,10 +950,14 @@ fn parse_trailing_timezone(remaining: &str, end_idx: usize, date: &mut Date) -> 
         .count();
     if alpha_len > 0
         && (alpha_len == word_len || matches!(word.as_bytes()[alpha_len], b'+' | b'-'))
-        && let Ok(tz) = TimeZone::parse(&word[..alpha_len])
+        && let Some(tz) = TimeZone::lookup_abbreviation(&word[..alpha_len])
     {
         date.timezone = Some(tz);
         return end_idx + skipped + alpha_len;
+    }
+    if allow_city_or_iana && let Some((tz, tz_len)) = TimeZone::match_city_tz_prefix(after) {
+        date.timezone = Some(tz);
+        return end_idx + skipped + tz_len;
     }
     end_idx
 }
@@ -964,7 +975,12 @@ fn parse_trailing_time(remaining: &str, end_idx: usize, date: &mut Date) -> usiz
         if meridiem {
             date.flags |= FLAG_EXPLICIT_MERIDIEM;
         }
-        parse_trailing_timezone(remaining, end_idx + skipped_ws + at_len + time_len, date)
+        parse_trailing_timezone(
+            remaining,
+            end_idx + skipped_ws + at_len + time_len,
+            date,
+            true,
+        )
     } else {
         end_idx
     }
@@ -1073,7 +1089,7 @@ pub(crate) fn try_parse_date_literal_with_anchor(
                 end_idx = if glued != end_idx {
                     glued
                 } else {
-                    parse_trailing_timezone(remaining, end_idx, &mut date)
+                    parse_trailing_timezone(remaining, end_idx, &mut date, true)
                 };
             }
         } else {
@@ -1081,7 +1097,7 @@ pub(crate) fn try_parse_date_literal_with_anchor(
             end_idx = parse_trailing_time(remaining, end_idx, &mut date);
             if end_idx == before {
                 // A timezone may follow a bare date ("07-08-2026 EST").
-                end_idx = parse_trailing_timezone(remaining, end_idx, &mut date);
+                end_idx = parse_trailing_timezone(remaining, end_idx, &mut date, false);
             }
         }
         return Ok(Some((date, end_idx)));
@@ -1106,7 +1122,7 @@ pub(crate) fn try_parse_date_literal_with_anchor(
         let mut date = ref_date.get().start_of_day();
         date.time = time;
         date.flags = FLAG_TIME_ONLY | if meridiem { FLAG_EXPLICIT_MERIDIEM } else { 0 };
-        let end_idx = parse_trailing_timezone(remaining, time_len, &mut date);
+        let end_idx = parse_trailing_timezone(remaining, time_len, &mut date, true);
         return Ok(Some((date, end_idx)));
     }
 
@@ -1183,5 +1199,54 @@ mod tests {
         assert!(could_start_date_phrase("4th of july"));
         assert!(!could_start_date_phrase("meters"));
         assert!(!could_start_date_phrase("sqrt(2)"));
+    }
+
+    #[test]
+    fn trailing_city_and_iana_timezones_on_time_literals() {
+        let anchor = Date::new(2026, 8, 7);
+        let opts = DateLexOptions {
+            anchor: Some(&anchor),
+            ..DateLexOptions::default()
+        };
+
+        let (d, len) = try_parse_date_literal_with_anchor("3pm Tokyo", opts)
+            .unwrap()
+            .unwrap();
+        assert_eq!(len, "3pm Tokyo".len());
+        assert_eq!(d.time, Time::from_hms(15, 0, 0));
+        assert_eq!(d.timezone, Some(TimeZone::new("JST", 540)));
+
+        let (d, len) = try_parse_date_literal_with_anchor("14:00 London", opts)
+            .unwrap()
+            .unwrap();
+        assert_eq!(len, "14:00 London".len());
+        assert_eq!(d.time, Time::from_hms(14, 0, 0));
+        assert_eq!(d.timezone, Some(TimeZone::new("GMT", 0)));
+
+        let (d, len) = try_parse_date_literal_with_anchor("14:00 America/New_York + 1h", opts)
+            .unwrap()
+            .unwrap();
+        assert_eq!(len, "14:00 America/New_York".len());
+        assert_eq!(d.timezone, Some(TimeZone::new("EST", -300)));
+
+        let (d, len) = try_parse_date_literal_with_anchor("3pm New York+1 hour", opts)
+            .unwrap()
+            .unwrap();
+        assert_eq!(len, "3pm New York".len());
+        assert_eq!(d.timezone, Some(TimeZone::new("EST", -300)));
+
+        // Must NOT swallow conversion keywords (`in`, `to`, `as`).
+        let (d, len) = try_parse_date_literal_with_anchor("3pm in Tokyo", opts)
+            .unwrap()
+            .unwrap();
+        assert_eq!(len, "3pm".len());
+        assert_eq!(d.timezone, None);
+
+        // Bare date without explicit time does not attach city names.
+        let (d, len) = try_parse_date_literal_with_anchor("2026-08-07 Tokyo", opts)
+            .unwrap()
+            .unwrap();
+        assert_eq!(len, "2026-08-07".len());
+        assert_eq!(d.timezone, None);
     }
 }
