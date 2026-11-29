@@ -106,7 +106,12 @@ pub(crate) fn try_fast_eval(
         return None;
     }
 
-    match try_eval_f64(tokens, variables, config.max_exponent, config.snap_cancellation) {
+    match try_eval_f64(
+        tokens,
+        variables,
+        config.max_exponent,
+        config.snap_cancellation,
+    ) {
         Tier1::Done(res) => Some((EvalResult::Scalar(Value::dimensionless(res)), false)),
         Tier1::NeedUnits => try_eval_units(
             tokens,

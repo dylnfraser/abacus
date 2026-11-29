@@ -46,7 +46,10 @@ const USAGE_TAIL: &str = "  --demo                 Print a tour of supported fea
   --                     Treat all following arguments as expressions";
 
 fn usage() -> String {
-    format!("{USAGE_HEAD}\n{}\n{USAGE_TAIL}", cli_options::options_help())
+    format!(
+        "{USAGE_HEAD}\n{}\n{USAGE_TAIL}",
+        cli_options::options_help()
+    )
 }
 
 const DEMO: &[(&str, &[&str])] = &[
