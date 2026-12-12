@@ -122,3 +122,4 @@ serde_json = "1"
 [[bench]]
 name = "eval_bench"
 harness = false
+required-features = ["date"]
