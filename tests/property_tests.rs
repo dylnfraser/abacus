@@ -385,16 +385,47 @@ fn reads_back(calc: &Abacus, v: &Value, shown: &str) -> bool {
 fn displayed_units_read_back_as_the_same_value() {
     let calc = calc();
     let symbols = [
-        "m", "km", "K", "W", "s", "h", "kg", "g", "mol", "N", "J", "Pa", "mi", "in", "ft", "L",
-        "$", "EUR", "€", "£", "picometer", "attosecond", "attometer", "petameter", "Hz", "A",
-        "V", "eV", "B", "°C",
+        "m",
+        "km",
+        "K",
+        "W",
+        "s",
+        "h",
+        "kg",
+        "g",
+        "mol",
+        "N",
+        "J",
+        "Pa",
+        "mi",
+        "in",
+        "ft",
+        "L",
+        "$",
+        "EUR",
+        "€",
+        "£",
+        "picometer",
+        "attosecond",
+        "attometer",
+        "petameter",
+        "Hz",
+        "A",
+        "V",
+        "eV",
+        "B",
+        "°C",
     ];
     let mut rng = Rng::new(17);
     for _ in 0..4000 {
         let factors = 1 + rng.below(3);
         let mut expr = format!("{}", 1.0 + rng.below(9000) as f64 / 7.0);
         for i in 0..factors {
-            let op = if i == 0 || rng.below(2) == 0 { " " } else { " / " };
+            let op = if i == 0 || rng.below(2) == 0 {
+                " "
+            } else {
+                " / "
+            };
             let sym = rng.pick(&symbols);
             let power = match rng.below(6) {
                 0 => "^2",

@@ -755,7 +755,7 @@ cargo test --no-default-features --features stats       # any feature subset als
 cargo clippy --all-targets --all-features -- -D warnings
 ```
 
-`tests/readme_examples_tests.rs` checks every example output in this README against the engine.
+Integration tests are grouped by feature, one test binary each: `tests/dates`, `tests/units`, `tests/math`, `tests/statistics`, `tests/parsing` and `tests/engine` (run one with `cargo test --test dates`). Three suites cover everything at once: `tests/readme_examples_tests.rs` checks every example output in this README (including each `expr -> result` line and `Expression | Result` table row) against the engine; `tests/golden_tests.rs` compares about 3,800 generated expressions with recorded results (`ABACUS_BLESS=1` re-records them); and `tests/property_tests.rs` checks invariants such as display round-trips over seeded random input. `tests/engine/differential.rs` checks that the tree evaluator, the compiled VM and `eval_into` agree on every golden expression.
 
 Fuzzing uses [cargo-fuzz](https://github.com/rust-fuzz/cargo-fuzz) on a nightly toolchain. There are three targets: `fuzz_eval` takes raw expressions, `fuzz_eval_config` also varies the engine settings, and `fuzz_differential` asserts that the tree evaluator, the compiled VM and `eval_into` agree. `fuzz/abacus.dict` lists expression keywords for the fuzzer:
 

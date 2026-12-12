@@ -633,7 +633,8 @@ fn readme_text_blocks_match_the_engine() {
                             common::same_outcome(expected, &actual)
                         };
                         if !ok {
-                            failures.push(format!("`{expr}`: README `{expected}`, engine `{actual}`"));
+                            failures
+                                .push(format!("`{expr}`: README `{expected}`, engine `{actual}`"));
                         }
                     }
                     Err(err) => {
@@ -659,8 +660,11 @@ fn readme_text_blocks_match_the_engine() {
             continue;
         };
         let lhs = lhs.trim();
-        let Some(expr) = (if lhs.is_empty() { pending.take() } else { Some(lhs.to_string()) })
-        else {
+        let Some(expr) = (if lhs.is_empty() {
+            pending.take()
+        } else {
+            Some(lhs.to_string())
+        }) else {
             continue;
         };
         let expected = expected.trim();
@@ -681,5 +685,9 @@ fn readme_text_blocks_match_the_engine() {
         }
     }
     assert!(checked > 40, "only {checked} README examples found");
-    assert!(failures.is_empty(), "README mismatches:\n{}", failures.join("\n"));
+    assert!(
+        failures.is_empty(),
+        "README mismatches:\n{}",
+        failures.join("\n")
+    );
 }
