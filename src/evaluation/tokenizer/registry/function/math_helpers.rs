@@ -58,9 +58,11 @@ const MAX_EXACT_INTEGER_U64: u64 = 1_u64 << 53;
 /// `x` as a non-negative integer. Fractional, negative, non-finite and inexact (> 2^53) input
 /// is rejected with `IncompatibleFunctionArguments`.
 ///
-/// Error convention for the function registry: invalid *arguments* (out of domain, wrong
-/// sign, non-integer) are `IncompatibleFunctionArguments`; failures of the *computation*
-/// (overflow, non-convergence, an undefined result) are `EvaluationError` with a message.
+/// Error convention for the function registry: an argument outside a mathematical function's
+/// domain (`ln(0)`, `asin(2)`, `(-1)!`) is a [`domain_error`] naming the domain, like
+/// `sqrt(-1)`; other invalid arguments (wrong sign, non-integer counts) are
+/// `IncompatibleFunctionArguments`; failures of the *computation* (overflow, non-convergence, an
+/// undefined result) are `EvaluationError` with a message.
 pub fn non_negative_integer(x: f64) -> Result<u64, AbacusError> {
     let rounded = x.round();
     if !x.is_finite() || rounded < 0.0 || (x - rounded).abs() > 1e-9 || rounded > MAX_EXACT_INTEGER
@@ -69,6 +71,11 @@ pub fn non_negative_integer(x: f64) -> Result<u64, AbacusError> {
     }
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     Ok(rounded as u64)
+}
+
+/// The error for an argument outside `func`'s domain: `ln is only defined for positive numbers`.
+pub(crate) fn domain_error(func: &str, domain: &str) -> AbacusError {
+    AbacusError::EvaluationError(format!("{func} is only defined for {domain}"))
 }
 
 /// Validates a dimensionless, non-negative integer argument.

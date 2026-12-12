@@ -260,10 +260,10 @@ fn test_niche_error_handling_and_boundary_conditions() {
     );
 
     // Negative factorial error
-    assert!(matches!(
-        eval("factorial(-3)"),
-        Err(AbacusError::IncompatibleFunctionArguments)
-    ));
+    assert_eq!(
+        eval("factorial(-3)").unwrap_err().to_string(),
+        "factorial is only defined for whole numbers from 0 upward"
+    );
 }
 
 #[cfg(feature = "units")]

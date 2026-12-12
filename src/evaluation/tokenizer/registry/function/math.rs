@@ -1,6 +1,8 @@
 use crate::{
     AbacusError, Value,
-    evaluation::tokenizer::registry::function::{check_dimensionless, operators::FunctionOp},
+    evaluation::tokenizer::registry::function::{
+        check_dimensionless, math_helpers::domain_error, operators::FunctionOp,
+    },
 };
 use std::sync::Arc;
 
@@ -9,7 +11,7 @@ fn ln_fn(args: &[Value]) -> Result<Value, AbacusError> {
     check_dimensionless(args)?;
     let x = args[0].canonical;
     if x <= 0.0 || x.is_nan() {
-        return Err(AbacusError::IncompatibleFunctionArguments);
+        return Err(domain_error("ln", "positive numbers"));
     }
     Ok(Value::dimensionless(x.ln()))
 }
@@ -19,7 +21,7 @@ fn log10_fn(args: &[Value]) -> Result<Value, AbacusError> {
     check_dimensionless(args)?;
     let x = args[0].canonical;
     if x <= 0.0 || x.is_nan() {
-        return Err(AbacusError::IncompatibleFunctionArguments);
+        return Err(domain_error("log10", "positive numbers"));
     }
     Ok(Value::dimensionless(x.log10()))
 }
@@ -29,7 +31,7 @@ fn log2_fn(args: &[Value]) -> Result<Value, AbacusError> {
     check_dimensionless(args)?;
     let x = args[0].canonical;
     if x <= 0.0 || x.is_nan() {
-        return Err(AbacusError::IncompatibleFunctionArguments);
+        return Err(domain_error("log2", "positive numbers"));
     }
     Ok(Value::dimensionless(x.log2()))
 }
@@ -39,7 +41,7 @@ fn log_fn(args: &[Value]) -> Result<Value, AbacusError> {
     check_dimensionless(args)?;
     let x = args[0].canonical;
     if x <= 0.0 || x.is_nan() {
-        return Err(AbacusError::IncompatibleFunctionArguments);
+        return Err(domain_error("log", "positive numbers"));
     }
 
     if args.len() == 1 {
@@ -47,7 +49,9 @@ fn log_fn(args: &[Value]) -> Result<Value, AbacusError> {
     } else {
         let base = args[1].canonical;
         if !(base > 0.0 && base.is_finite()) || base == 1.0 {
-            return Err(AbacusError::IncompatibleFunctionArguments);
+            return Err(AbacusError::EvaluationError(
+                "log base must be a positive number other than 1".to_string(),
+            ));
         }
         let result = if base == 10.0 {
             x.log10()

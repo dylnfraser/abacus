@@ -415,10 +415,13 @@ fn integer_arguments_are_validated_not_rounded() {
         "hypgeompdf(10, 5, 3.5, 1)",
         "factorial(-3)",
     ] {
+        // Factorial and the distributions say what they need (`whole numbers`); the rest are
+        // the generic invalid-argument error.
+        let err = eval(expr).unwrap_err();
         assert!(
-            matches!(eval(expr), Err(AbacusError::IncompatibleFunctionArguments)),
-            "{expr} should be rejected, got {:?}",
-            eval(expr)
+            err == AbacusError::IncompatibleFunctionArguments
+                || err.to_string().contains("whole number"),
+            "{expr} should be rejected, got {err:?}"
         );
     }
 }

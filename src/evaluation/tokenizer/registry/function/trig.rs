@@ -286,29 +286,43 @@ fn tan_ctx(ctx: &FunctionContext<'_>, args: &[EvalResult]) -> Result<EvalResult,
 }
 
 /// Checks that an argument is dimensionless and lies in `domain`.
-fn ranged_arg(val: &Value, domain: impl Fn(f64) -> bool) -> Result<f64, AbacusError> {
+/// `func` and `described` name the function and its domain for the error message.
+fn ranged_arg(
+    val: &Value,
+    func: &str,
+    described: &str,
+    domain: impl Fn(f64) -> bool,
+) -> Result<f64, AbacusError> {
     if !val.unit.is_dimensionless() {
         return Err(AbacusError::IncompatibleDimensions);
     }
     let x = val.canonical;
     if !domain(x) {
-        return Err(AbacusError::IncompatibleFunctionArguments);
+        return Err(
+            crate::evaluation::tokenizer::registry::function::math_helpers::domain_error(
+                func, described,
+            ),
+        );
     }
     Ok(x)
 }
 
 fn asin_ctx(ctx: &FunctionContext<'_>, args: &[EvalResult]) -> Result<EvalResult, AbacusError> {
-    let x = ranged_arg(args[0].as_scalar()?, |x| (-1.0..=1.0).contains(&x))?;
+    let x = ranged_arg(args[0].as_scalar()?, "asin", "values from -1 to 1", |x| {
+        (-1.0..=1.0).contains(&x)
+    })?;
     angle_from_radians(ctx, x.asin())
 }
 
 fn acos_ctx(ctx: &FunctionContext<'_>, args: &[EvalResult]) -> Result<EvalResult, AbacusError> {
-    let x = ranged_arg(args[0].as_scalar()?, |x| (-1.0..=1.0).contains(&x))?;
+    let x = ranged_arg(args[0].as_scalar()?, "acos", "values from -1 to 1", |x| {
+        (-1.0..=1.0).contains(&x)
+    })?;
     angle_from_radians(ctx, x.acos())
 }
 
 fn atan_ctx(ctx: &FunctionContext<'_>, args: &[EvalResult]) -> Result<EvalResult, AbacusError> {
-    let x = ranged_arg(args[0].as_scalar()?, |x| !x.is_nan())?;
+    let x = ranged_arg(args[0].as_scalar()?, "atan", "numbers", |x| !x.is_nan())?;
     angle_from_radians(ctx, x.atan())
 }
 
@@ -345,19 +359,21 @@ fn tanh_fn(args: &[Value]) -> Result<Value, AbacusError> {
 // Inverse hyperbolic functions return plain numbers: their results are not angles.
 #[cfg(feature = "advanced-math")]
 fn asinh_fn(args: &[Value]) -> Result<Value, AbacusError> {
-    let x = ranged_arg(&args[0], |x| !x.is_nan())?;
+    let x = ranged_arg(&args[0], "asinh", "numbers", |x| !x.is_nan())?;
     Ok(Value::dimensionless(x.asinh()))
 }
 
 #[cfg(feature = "advanced-math")]
 fn acosh_fn(args: &[Value]) -> Result<Value, AbacusError> {
-    let x = ranged_arg(&args[0], |x| x >= 1.0)?;
+    let x = ranged_arg(&args[0], "acosh", "values of 1 or more", |x| x >= 1.0)?;
     Ok(Value::dimensionless(x.acosh()))
 }
 
 #[cfg(feature = "advanced-math")]
 fn atanh_fn(args: &[Value]) -> Result<Value, AbacusError> {
-    let x = ranged_arg(&args[0], |x| x > -1.0 && x < 1.0)?;
+    let x = ranged_arg(&args[0], "atanh", "values strictly between -1 and 1", |x| {
+        x > -1.0 && x < 1.0
+    })?;
     Ok(Value::dimensionless(x.atanh()))
 }
 

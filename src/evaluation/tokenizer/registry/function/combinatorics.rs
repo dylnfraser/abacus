@@ -42,9 +42,19 @@ fn parse_n_r(args: &[Value]) -> Result<(u64, u64), AbacusError> {
 
 /// `factorial(n)` for integer 0 ≤ n ≤ 170 (171! overflows f64).
 fn factorial_fn(args: &[Value]) -> Result<Value, AbacusError> {
-    let n = integer_arg(&args[0])?;
+    let n = integer_arg(&args[0]).map_err(|e| match e {
+        AbacusError::IncompatibleFunctionArguments => {
+            crate::evaluation::tokenizer::registry::function::math_helpers::domain_error(
+                "factorial",
+                "whole numbers from 0 upward",
+            )
+        }
+        other => other,
+    })?;
     if n > 170 {
-        return Err(overflow("factorial"));
+        return Err(AbacusError::EvaluationError(
+            "factorial result overflows (170! is the largest that fits)".to_string(),
+        ));
     }
     Ok(Value::dimensionless(factorial(n)))
 }

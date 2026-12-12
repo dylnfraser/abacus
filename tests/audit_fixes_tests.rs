@@ -143,3 +143,21 @@ fn following_significant_figures_keeps_trailing_zeros() {
     assert_eq!(fixed.eval_to_string("1.50 + 1.50").unwrap(), "3.00");
 }
 
+#[test]
+fn math_errors_name_the_domain_or_overflow() {
+    let calc = Abacus::standard();
+    let message = |expr: &str| calc.eval(expr).unwrap_err().to_string();
+    assert_eq!(message("ln(0)"), "ln is only defined for positive numbers");
+    assert_eq!(message("log(0)"), "log is only defined for positive numbers");
+    assert_eq!(message("log(8, 1)"), "log base must be a positive number other than 1");
+    assert_eq!(message("asin(2)"), "asin is only defined for values from -1 to 1");
+    assert_eq!(message("acos(-3)"), "acos is only defined for values from -1 to 1");
+    assert!(message("171!").contains("overflows"));
+    assert!(message("2.5!").contains("whole numbers"));
+    #[cfg(feature = "advanced-math")]
+    {
+        assert!(message("factorial(171)").contains("overflows"));
+        assert!(message("lcm(2^40, 2^40+1)").contains("overflows"));
+    }
+}
+

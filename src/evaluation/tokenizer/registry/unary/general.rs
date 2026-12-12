@@ -82,11 +82,15 @@ fn factorial(a: Value) -> Result<Value, AbacusError> {
     if !a.unit.is_dimensionless() {
         return Err(AbacusError::IncompatibleDimensions);
     }
-    let n = crate::evaluation::tokenizer::registry::function::math_helpers::non_negative_integer(
-        a.canonical,
-    )?;
+    use crate::evaluation::tokenizer::registry::function::math_helpers::{
+        domain_error, non_negative_integer,
+    };
+    let n = non_negative_integer(a.canonical)
+        .map_err(|_| domain_error("factorial", "whole numbers from 0 upward"))?;
     if n > 170 {
-        return Err(AbacusError::IncompatibleFunctionArguments);
+        return Err(AbacusError::EvaluationError(
+            "factorial result overflows (170! is the largest that fits)".to_string(),
+        ));
     }
     Ok(Value::dimensionless(fact_u64(n)))
 }
