@@ -5,7 +5,7 @@ sum(20%5sum + 5sum(1)0)	OK 0	OK 0
 ([$,30])	OK [$1, $30]	ERR IncompatibleDimensions
 -2 -100 m^4 sec	OK -102 m^4*s	ERR IncompatibleDimensions
 14hours  V workdays*3*1 V workday	OK 42 h*V^2*workdays^2	OK 42 h*V^2*workdays^2
-°F quintillion	OK 999999999999977200 °F	OK 999999999999977200 °F
+°F quintillion	OK 999999999999977216 °F	OK 999999999999977216 °F
 invnorm -08-2026	ERR EvaluationError("invnorm(p) or invnorm(p, mean, std): p must be a probability strictly between 0 and 1 and std greater than 0")	ERR EvaluationError("invnorm(p) or invnorm(p, mean, std): p must be a probability strictly between 0 and 1 and std greater than 0")
 as -02-30	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")
 2 feb 22 feb 2929 2 feb 29 feb 20pd	ERR InvalidDate("February 29, 2026 is not a valid calendar date")	ERR InvalidDate("February 29, 2026 is not a valid calendar date")
@@ -1550,7 +1550,7 @@ atanh $5	ERR IncompatibleDimensions	ERR IncompatibleDimensions
 moe(33..2)	OK 3.382150428290752	OK 3.382150428290752
 dozens meters 1e kg	ERR InvalidNumber("1e")	ERR InvalidNumber("1e")
  9995- 9-59-50-50-4	OK 9823	OK 9823
- point m€2m€20^009	OK 8228061256122516000 point^3*EUR^10	OK 8228061256122516000 point^3*EUR^10
+ point m€2m€20^009	OK 8228061256122516480 point^3*EUR^10	OK 8228061256122516480 point^3*EUR^10
 sin [-1,1]	ERR IntervalInFunction	ERR IntervalInFunction
 m$*1 m/mA	OK 1 m^2*USD/mA	OK 1 m^2*USD/mA
 pi $50 + -2 ZTest -16-2010 linreg_predict	ERR UnexpectedEnd	ERR UnexpectedEnd
@@ -3247,7 +3247,7 @@ ln 1ln 1+ln ln 11	OK 0.874591382923689	OK 0.874591382923689
 m^250 thousand + dozens	OK 2 m^250*thousand	ERR IncompatibleDimensions
 ln(exp(1myriad))	OK inf	OK inf
 minute sec m^274	OK 0.016666666666666666 min^2*m^274	OK 0.016666666666666666 min^2*m^274
-1.10e20- .1- 1..1m- .1- ly	OK 109990539269527370000 m..109990539269527420000 m	ERR IncompatibleDimensions
+1.10e20- .1- 1..1m- .1- ly	OK 109990539269527371776 m..109990539269527420928 m	ERR IncompatibleDimensions
 normcdf( kg, kg, 5 /cg)	ERR IncompatibleDimensions	ERR IncompatibleDimensions
 sqrt(4business_days m$P*$$$$d$$s)	OK 0.006804138174397716 business_days^1.5*m^0.5*USD^3.5*P^0.5	OK 0.006804138174397716 business_days^1.5*m^0.5*USD^3.5*P^0.5
 @2       _PropZInt @	ERR InvalidDate("invalid date format: '2       _PropZInt'")	ERR InvalidDate("invalid date format: '2       _PropZInt'")
@@ -3541,7 +3541,7 @@ L%7%%%%%%%%%googol%%%%%%%%%%%..%%%%%%%	OK 1.9999999999999907e-52 L*googol..1.999
 -01-01 + 3 weeks	OK 1 wk	ERR IncompatibleDimensions
 $80 day	OK 80 USD*d	OK 80 USD*d
 [-8, 27]^(1/3)	OK [-2, 3]	OK [-2, 3]
-1.10e20- .1-1..1m- .1-.1	OK 109999999999999950000 m..110000000000000000000 m	ERR IncompatibleDimensions
+1.10e20- .1-1..1m- .1-.1	OK 109999999999999950848 m..110000000000000000000 m	ERR IncompatibleDimensions
 km m/s	OK 0.001 km^2/s	OK 0.001 km^2/s
 thousand hrs  before 	ERR IncompatibleOperatorType("cannot perform operator '*' on scalar and date")	ERR IncompatibleOperatorType("cannot perform operator '*' on scalar and date")
 9/[2,1]m^5(9/deg)	OK [40.49999999999999 m^5/deg, 81 m^5/deg]	OK [40.49999999999999 m^5/deg, 81 m^5/deg]
@@ -3674,7 +3674,7 @@ phi^2m^100000after	ERR ExponentLimitExceeded	ERR ExponentLimitExceeded
 -3  per  PST millions -40	OK -43 million/PST	ERR IncompatibleDimensions
 workdays °^2	OK 1 workdays*°^2	OK 1 workdays*°^2
 iqr(52122..58,4e4..5)	OK 23015	OK 23015
-47409sin- thousands 9007199254740991	OK -353096011049827400000	OK -353096011049827400000
+47409sin- thousands 9007199254740991	OK -353096011049827368960	OK -353096011049827368960
 -40 - N/m^2 m^273 au	OK -41 N*m^271*au	ERR IncompatibleDimensions
 2026-07-1+5 mos	OK December 1, 2026 UTC	OK December 1, 2026 UTC
 °C^1 -01-01 e^2 m^5 s^2 phi^2	ERR IncompatibleDimensions	ERR IncompatibleDimensions

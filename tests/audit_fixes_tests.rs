@@ -219,3 +219,14 @@ fn rankine_is_a_unit() {
     assert_eq!(calc.eval("100 °F in °R").unwrap().to_string(), "559.67 °R");
 }
 
+#[test]
+fn integers_above_2_pow_53_print_exactly() {
+    let calc = Abacus::standard();
+    #[cfg(feature = "advanced-math")]
+    assert_eq!(calc.eval("nCr(60, 30)").unwrap().to_string(), "118264581564861424");
+    assert_eq!(calc.eval("2^60").unwrap().to_string(), "1152921504606846976");
+    assert_eq!(calc.eval("-2^60").unwrap().to_string(), "-1152921504606846976");
+    assert_eq!(calc.eval("1e20").unwrap().to_string(), "100000000000000000000");
+    assert_eq!(calc.eval("1e22").unwrap().to_string(), "1e22");
+}
+

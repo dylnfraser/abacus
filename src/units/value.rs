@@ -858,6 +858,11 @@ fn write_number<W: fmt::Write>(out: &mut W, v: f64, denoise: bool) -> fmt::Resul
     if !(1e-6..1e21).contains(&a) {
         return write!(out, "{v:e}");
     }
+    // Every f64 at or above 2^53 is an integer, but the shortest round-trip form pads it with
+    // zeros (`nCr(60, 30)` shows ...420 for the stored ...424); write its exact digits.
+    if a >= 9_007_199_254_740_992.0 {
+        return write!(out, "{v:.0}");
+    }
     if denoise && is_near_integer(v) {
         let r = v.round();
         write!(out, "{r}")
