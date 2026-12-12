@@ -941,6 +941,17 @@ impl Time {
         }
 
         let bytes = s.as_bytes();
+        // `at noon` / `at midnight` (only after `at`, so a variable named `noon` still works).
+        if has_at {
+            for (word, hour) in [("noon", 12), ("midnight", 0)] {
+                if bytes.len() >= word.len()
+                    && bytes[..word.len()].eq_ignore_ascii_case(word.as_bytes())
+                    && !s[word.len()..].starts_with(|c: char| c.is_alphanumeric() || c == '_')
+                {
+                    return Some((Time::from_hms(hour, 0, 0), word.len(), true));
+                }
+            }
+        }
         let end_num1 = scan_digits(bytes, 0);
         if end_num1 == 0 {
             return None;
@@ -1216,6 +1227,10 @@ pub(crate) const FLAG_EXPLICIT_MERIDIEM: u8 = 1;
 pub(crate) const FLAG_TIME_ONLY: u8 = 2;
 /// The display format was chosen explicitly (via `format_date`) and must not be overridden.
 pub(crate) const FLAG_EXPLICIT_FORMAT: u8 = 4;
+/// A time of day was given (`tomorrow at noon`, `2026-01-01 00:00`, `now`), even if it is midnight.
+pub(crate) const FLAG_HAS_TIME: u8 = 8;
+/// Flags that describe the value itself and so survive arithmetic and timezone conversion.
+const PERSISTENT_FLAGS: u8 = FLAG_EXPLICIT_FORMAT | FLAG_HAS_TIME;
 
 impl Date {
     /// Total-order key used by `Eq`, `Ord` and `Hash`: the instant first, then whether the date
@@ -1279,14 +1294,18 @@ impl Date {
     /// The current instant expressed in UTC (labelled `UTC`).
     #[must_use]
     pub fn now_utc() -> Self {
-        Self::from_epoch_milliseconds(Self::system_epoch_ms()).with_timezone(TimeZone::utc())
+        let mut d = Self::now();
+        d.timezone = Some(TimeZone::utc());
+        d
     }
 
     /// The current wall-clock time in UTC (floating, no timezone label). For a specific
     /// local timezone, configure `Abacus::with_default_timezone` or call [`Date::now_in`].
     #[must_use]
     pub fn now() -> Self {
-        Self::from_epoch_milliseconds(Self::system_epoch_ms())
+        let mut d = Self::from_epoch_milliseconds(Self::system_epoch_ms());
+        d.flags = FLAG_HAS_TIME;
+        d
     }
 
     /// The current instant expressed as wall-clock time in `tz` (labelled with `tz`).
@@ -1365,6 +1384,14 @@ impl Date {
     #[must_use]
     pub fn has_explicit_format(&self) -> bool {
         self.flags & FLAG_EXPLICIT_FORMAT != 0
+    }
+
+    /// Whether this date carries a time of day: one was written (`tomorrow at noon`,
+    /// `2026-01-01 00:00`), it came from the clock (`now`), or arithmetic moved it off midnight
+    /// (`tomorrow + 2 h`). `tomorrow` and `2026-01-01` on their own are whole days.
+    #[must_use]
+    pub fn has_time(&self) -> bool {
+        self.flags & FLAG_HAS_TIME != 0 || self.time != Time::default()
     }
 
     #[must_use]
@@ -1587,7 +1614,7 @@ impl Date {
             time: Time::from_hms(hour, minute, second),
             timezone: None,
             format: DateFormat::default(),
-            flags: 0,
+            flags: FLAG_HAS_TIME,
         }
     }
 
@@ -1608,7 +1635,7 @@ impl Date {
             time: Time::new(hour, minute, second, millisecond),
             timezone: None,
             format: DateFormat::default(),
-            flags: 0,
+            flags: FLAG_HAS_TIME,
         }
     }
 
@@ -1686,7 +1713,7 @@ impl Date {
         let mut d = Self::from_epoch_milliseconds(self.instant_ms());
         d.timezone = Some(TimeZone::utc());
         d.format = self.format;
-        d.flags = self.flags & FLAG_EXPLICIT_FORMAT;
+        d.flags = self.flags & PERSISTENT_FLAGS;
         d
     }
 
@@ -1700,7 +1727,7 @@ impl Date {
         let mut d = Self::from_epoch_milliseconds(target_ms);
         d.timezone = Some(target_tz.clone());
         d.format = self.format;
-        d.flags = self.flags & FLAG_EXPLICIT_FORMAT;
+        d.flags = self.flags & PERSISTENT_FLAGS;
         d
     }
 
@@ -1714,7 +1741,7 @@ impl Date {
             let mut d =
                 Self::from_epoch_milliseconds(self.instant_ms().saturating_add(ms)).to_timezone(tz);
             d.format = self.format;
-            d.flags = self.flags & FLAG_EXPLICIT_FORMAT;
+            d.flags = self.flags & PERSISTENT_FLAGS;
             return d;
         }
         // Wall-clock arithmetic is exact for fixed-offset and floating dates alike.
@@ -1726,7 +1753,7 @@ impl Date {
         );
         d.timezone = self.timezone.clone();
         d.format = self.format;
-        d.flags = self.flags & FLAG_EXPLICIT_FORMAT;
+        d.flags = self.flags & PERSISTENT_FLAGS;
         d
     }
 
@@ -1755,7 +1782,7 @@ impl Date {
             time: self.time,
             timezone: self.timezone.clone(),
             format: self.format,
-            flags: self.flags & FLAG_EXPLICIT_FORMAT,
+            flags: self.flags & PERSISTENT_FLAGS,
         }
     }
 
@@ -1789,7 +1816,7 @@ impl Date {
             time: self.time,
             timezone: self.timezone.clone(),
             format: self.format,
-            flags: self.flags & FLAG_EXPLICIT_FORMAT,
+            flags: self.flags & PERSISTENT_FLAGS,
         }
     }
 
@@ -1943,7 +1970,7 @@ impl Date {
             time: self.time,
             timezone: self.timezone.clone(),
             format: self.format,
-            flags: self.flags & FLAG_EXPLICIT_FORMAT,
+            flags: self.flags & PERSISTENT_FLAGS,
         }
     }
 
@@ -2088,8 +2115,10 @@ impl FromStr for Date {
         } else {
             after_date.trim_start()
         };
+        let mut has_time = false;
         let tz_part = if let Some((parsed_time, time_len)) = Time::parse_time_spec(rem, false) {
             time = parsed_time;
+            has_time = true;
             rem[time_len..].trim()
         } else {
             rem.trim()
@@ -2102,6 +2131,9 @@ impl FromStr for Date {
 
         let mut date = Date::with_time(year, month, day, time);
         date.timezone = timezone;
+        if has_time {
+            date.flags |= FLAG_HAS_TIME;
+        }
 
         if !date.is_valid() {
             return Err(AbacusError::InvalidDate(format!(

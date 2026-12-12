@@ -410,6 +410,7 @@ next friday                        -> September 4, 2026
 
 How dates are read:
 
+- A time can follow a date phrase with `at` (`tomorrow at 9am`, `next friday at noon`, `jan 5 at midnight`). `Date::has_time` tells a whole day (`tomorrow`) from one with a time (`tomorrow at noon`, `now`).
 - `now` is the current instant and `today` is midnight in the engine's configured timezone (`Abacus::with_default_timezone`), defaulting to UTC when none is set.
 - Major world city names (`Tokyo`, `London`, `New York`, `Singapore`, `Sydney`, …) and IANA names (`America/New_York`, `Europe/London`, `Asia/Tokyo`, …) are accepted as timezone targets (`3pm EST in Tokyo`, `14:00 UTC in Europe/London`).
 - `YYYY-MM-DD` is always year-month-day. `NN-NN-YYYY` is day-month-year by default, or month-day-year when the engine uses `DateFormat::MMDDYYYY`, so output can be read back in. Invalid dates such as `2026-02-30` are errors.

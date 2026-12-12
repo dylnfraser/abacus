@@ -170,3 +170,30 @@ fn test_mm_dd_yyyy_and_slash_eval_expressions() {
     let d6 = calc.eval_date("05/16/2010 02:30 PM").unwrap();
     assert_eq!(d6, Date::new_with_hms(2010, 5, 16, 14, 30, 0));
 }
+
+#[test]
+fn dates_report_whether_a_time_was_given() {
+    use abacus::{Abacus, EvalResult};
+    let calc = Abacus::standard();
+    let has_time = |expr: &str| match calc.eval(expr).unwrap() {
+        EvalResult::Date(d) => d.has_time(),
+        other => panic!("{expr} is not a date: {other}"),
+    };
+    for expr in ["tomorrow", "2026-01-01", "next friday", "today + 3 days"] {
+        assert!(!has_time(expr), "{expr}");
+    }
+    for expr in [
+        "tomorrow at 9am",
+        "tomorrow at noon",
+        "tomorrow at midnight",
+        "2026-01-01 00:00",
+        "2026-01-01T00:00Z",
+        "3pm",
+        "now",
+        "tomorrow + 2 h",
+        "tomorrow at 9am + 1 day",
+        "tomorrow at 00:00 in Tokyo",
+    ] {
+        assert!(has_time(expr), "{expr}");
+    }
+}

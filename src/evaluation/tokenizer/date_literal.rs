@@ -2,7 +2,8 @@ use std::cell::OnceCell;
 
 use crate::AbacusError;
 use crate::units::date::{
-    Date, DayOfWeek, FLAG_EXPLICIT_MERIDIEM, FLAG_TIME_ONLY, Time, TimeZone, days_in_month,
+    Date, DayOfWeek, FLAG_EXPLICIT_MERIDIEM, FLAG_HAS_TIME, FLAG_TIME_ONLY, Time, TimeZone,
+    days_in_month,
 };
 
 /// Whether the start of `rest` continues an identifier (alphanumeric or `_`, including Unicode
@@ -1050,6 +1051,7 @@ fn parse_trailing_time(remaining: &str, end_idx: usize, date: &mut Date) -> usiz
     let (has_at, time_rest, at_len) = strip_at(rest);
     if let Some((time, time_len, meridiem)) = Time::parse_time_spec_ext(time_rest, has_at) {
         date.time = time;
+        date.flags |= FLAG_HAS_TIME;
         if meridiem {
             date.flags |= FLAG_EXPLICIT_MERIDIEM;
         }
@@ -1150,6 +1152,7 @@ pub(crate) fn try_parse_date_literal_with_anchor(
                 Time::parse_time_spec_ext(&remaining[end_idx + 1..], false)
         {
             date.time = time;
+            date.flags |= FLAG_HAS_TIME;
             if meridiem {
                 date.flags |= FLAG_EXPLICIT_MERIDIEM;
             }
@@ -1196,7 +1199,8 @@ pub(crate) fn try_parse_date_literal_with_anchor(
     if let Some((time, time_len, meridiem)) = Time::parse_time_spec_ext(remaining, false) {
         let mut date = ref_date.get().start_of_day();
         date.time = time;
-        date.flags = FLAG_TIME_ONLY | if meridiem { FLAG_EXPLICIT_MERIDIEM } else { 0 };
+        date.flags =
+            FLAG_TIME_ONLY | FLAG_HAS_TIME | if meridiem { FLAG_EXPLICIT_MERIDIEM } else { 0 };
         let end_idx = parse_trailing_timezone(remaining, time_len, &mut date, true);
         return Ok(Some((date, end_idx)));
     }
