@@ -615,13 +615,13 @@ The options are `--degrees`/`--radians`/`--gradians`, `--decimals N`, `--sig-fig
 cargo run --bin repl --features=repl
 ```
 
-The REPL takes the same options as `abacus` and saves its history. Highlighting and Tab completion use the engine's own parser, so a name is coloured as a unit, variable or function the same way it will be evaluated, and unknown names are underlined as you type.
+The REPL takes the same options as `abacus` and saves its history. Highlighting and Tab completion use the engine's own parser, so a name is colored as a unit, variable or function the same way it will be evaluated, and unknown names are underlined as you type.
 
 - **Live preview:** the result appears dimly after the cursor as you type, or what is wrong with the line (`✗ cannot perform operation on incompatible dimensions`). Problems that are probably unfinished typing, like `2 +`, are not shown.
 - **Numbered results:** each result is kept as `_1`, `_2`, ... as well as `ans`, so earlier ones can be reused (`_3 * 2`).
 - **Brackets:** the bracket at the cursor and its partner are highlighted (an unmatched one is marked), and a line with an unclosed bracket continues on the next.
 - **Tab completion** says what each name is (`kilogram  unit · mass`, `sqrt  function · 1 arg`), completes `:set` options and their values, and after `to` or `in` offers only the units the value converts to.
-- **Colours** follow the terminal's background (dark or light); choose with `:set theme` or `ABACUS_THEME=dark|light`, or turn them off with `NO_COLOR`.
+- **Colors** follow the terminal's background (dark or light); choose with `:set theme` or `ABACUS_THEME=dark|light`, or turn them off with `NO_COLOR`.
 - **Terminal integration:** the window title is set while it runs, and prompts are marked (OSC 133) so terminals such as iTerm2, WezTerm and Ghostty can jump between results.
 
 ```text
@@ -674,7 +674,7 @@ With the `editor` feature enabled, `abacus::editor::highlight(&calc, expr)` (sin
 
 ### Decimal Commas & Duration Input
 
-Both are opt-in; by default `1.5` is a decimal and `m` is metres.
+Both are opt-in; by default `1.5` is a decimal and `m` is meters.
 
 **Decimal commas** (`with_decimal_separator(DecimalSeparator::Comma)`) read numbers the German way: `1,5 + 2,5` is `4` and `1.234,5` is `1234.5`.
 
@@ -724,17 +724,17 @@ abacus = { git = "https://github.com/dylnfraser/abacus", default-features = fals
 
 ---
 
-## Benchmarks & Size-Optimised Builds
+## Benchmarks & Size-Optimized Builds
 
 ```sh
 cargo bench --bench eval_bench            # full Criterion run
 cargo bench --bench eval_bench -- --test  # smoke test
 ```
 
-The `release` profile uses `opt-level = 3` and fat LTO. A size-optimised `release-small` profile (`opt-level = "z"`, `panic = "abort"`, `strip = true`) is also provided:
+The `release` profile uses `opt-level = 3` and fat LTO. A size-optimized `release-small` profile (`opt-level = "z"`, `panic = "abort"`, `strip = true`) is also provided:
 
 ```sh
-# Stable size-optimised launcher build (~558 KB stripped on macOS ARM64):
+# Stable size-optimized launcher build (~558 KB stripped on macOS ARM64):
 cargo build --profile release-small --bin abacus --no-default-features --features launcher
 
 # Nightly build stripping Rust std's panic/backtrace machinery (~260–320 KB):

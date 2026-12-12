@@ -110,7 +110,7 @@ const OPTIONS: &[(&str, &[&str], &str)] = &[
     ("implicit", &["on", "off"], "allow 2(3), 2 pi"),
     ("exact", &["on", "off"], "keep float noise"),
     ("grouping", &["on", "off"], "show 12,345"),
-    ("theme", &["auto", "dark", "light"], "colours"),
+    ("theme", &["auto", "dark", "light"], "colors"),
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -658,7 +658,7 @@ fn render_error(diagnostic: &Diagnostic, color: bool, echo: bool) -> String {
     out
 }
 
-/// [`HELP`] in colour: headings emphasised, commands picked out and `examples` highlighted.
+/// [`HELP`] in color: headings emphasized, commands picked out and `examples` highlighted.
 fn styled_help(calc: &Abacus) -> String {
     /// Where the descriptions start in the command list.
     const COLUMN: usize = 23;
@@ -726,7 +726,7 @@ struct ReplHelper {
     interactive: bool,
     /// The terminal's width in columns, refreshed before each line.
     width: Cell<usize>,
-    /// The colour shared by the candidates being listed, when they are all alike.
+    /// The color shared by the candidates being listed, when they are all alike.
     list_style: Cell<Option<Style>>,
     /// Per-line highlight/preview cache.
     cache: RefCell<LineCache>,
@@ -923,7 +923,7 @@ fn main() -> std::process::ExitCode {
     let args = match cli_options::parse_cli(std::env::args().skip(1)) {
         Ok(args) if args.help => {
             out!(
-                "Usage: repl [OPTIONS]\n\nOptions:\n{}\n  -h, --help             Print this help\n  -V, --version          Print version\n\nThe colours follow the terminal's background; set ABACUS_THEME=dark or light to choose.\n\n{HELP}",
+                "Usage: repl [OPTIONS]\n\nOptions:\n{}\n  -h, --help             Print this help\n  -V, --version          Print version\n\nThe colors follow the terminal's background; set ABACUS_THEME=dark or light to choose.\n\n{HELP}",
                 cli_options::options_help()
             );
             return std::process::ExitCode::SUCCESS;

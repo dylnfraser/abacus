@@ -1340,10 +1340,10 @@ mod tests {
         // Repeats and written powers combine, and each unit gets its own power.
         let per_area = UnitExpr::dimensionless().divide(&UnitExpr::single("m").powf(2.0));
         assert_eq!(per_area.divide(&UnitExpr::single("m")).render(), "m^-3");
-        let per_metre_second = UnitExpr::dimensionless()
+        let per_meter_second = UnitExpr::dimensionless()
             .divide(&UnitExpr::single("m"))
             .divide(&UnitExpr::single("s"));
-        assert_eq!(per_metre_second.render(), "m^-1*s^-1");
+        assert_eq!(per_meter_second.render(), "m^-1*s^-1");
         let root = UnitExpr::dimensionless().divide(&UnitExpr::single("m").powf(1.0 / 3.0));
         assert_eq!(root.render(), "m^(-1/3)");
         // With a numerator, the slash stays.

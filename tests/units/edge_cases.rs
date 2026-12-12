@@ -33,7 +33,7 @@ fn test_fractional_exponent_dimensions() {
 #[cfg(feature = "units")]
 #[test]
 fn test_mixed_prefix_and_unit_conversion_chains() {
-    // Mixed prefixes (km + m + cm) give metres.
+    // Mixed prefixes (km + m + cm) give meters.
     let res = eval("(1 km + 500 m + 2500 cm) as m").unwrap();
     assert_eq!(res.to_display(), "1525 m");
 

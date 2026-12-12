@@ -292,7 +292,7 @@ fn quantity(dimensions: Dimensions) -> Option<&'static str> {
 }
 
 impl Candidate {
-    /// The colour of the name in the list.
+    /// The color of the name in the list.
     pub fn style(&self) -> Style {
         match self.kind {
             Kind::Command => Style::Command,
@@ -307,7 +307,7 @@ impl Candidate {
 
 /// How the candidates appear in the list: each name, padded to the longest, then what it is.
 /// When they are all the same kind of thing (the lengths after `5 km to`), saying so on every
-/// line is noise, so only the names are listed and the shared colour is returned instead.
+/// line is noise, so only the names are listed and the shared color is returned instead.
 pub fn displays(found: &[Candidate]) -> (Vec<String>, Option<Style>) {
     let shared = found.len() > 1 && found.iter().all(|c| c.detail == found[0].detail);
     if shared || found.iter().all(|c| c.detail.is_empty()) {
@@ -326,7 +326,7 @@ pub fn displays(found: &[Candidate]) -> (Vec<String>, Option<Style>) {
     (lines, None)
 }
 
-/// A [`displays`] line in colour: the name in the colour of its kind, the detail muted.
+/// A [`displays`] line in color: the name in the color of its kind, the detail muted.
 /// rustyline hands back only the text, so the kind is read from the detail, or is `shared`.
 pub fn paint_display(display: &str, shared: Option<Style>) -> String {
     let (name, rest) = display.split_at(display.find("  ").unwrap_or(display.len()));
@@ -436,7 +436,7 @@ mod tests {
             "{painted:?}"
         );
         assert!(painted.contains("    "), "{painted:?}");
-        // All alike: just the names, in their shared colour.
+        // All alike: just the names, in their shared color.
         let g = Candidate::new("g", Kind::Unit, "unit · mass");
         let (lines, shared) = displays(&[kg, g]);
         assert_eq!(

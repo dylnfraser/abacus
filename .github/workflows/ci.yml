@@ -33,7 +33,7 @@ jobs:
         with:
           key: ${{ matrix.features }}
       - run: cargo test ${{ matrix.features }}
-      # Some limits (recursion depth, overflow handling) behave differently with optimisations.
+      # Some limits (recursion depth, overflow handling) behave differently with optimizations.
       - if: matrix.features == '--all-features'
         run: cargo test --all-features --release
 

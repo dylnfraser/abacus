@@ -2,7 +2,7 @@
 //! results. `tests/data/golden.tsv` holds one expression per line followed by its expected
 //! results under the standard engine and under degrees + strict dimensions (tab-separated).
 //!
-//! After an intended change in behaviour, regenerate the file and review its diff:
+//! After an intended change in behavior, regenerate the file and review its diff:
 //!
 //! ```text
 //! ABACUS_BLESS=1 cargo test --test golden_tests

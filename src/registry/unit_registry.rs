@@ -147,7 +147,7 @@ impl UnitRegistry {
     }
 
     /// Duration input, for timers and other fields that only take durations: `m` denotes
-    /// minutes instead of metres (`1h 30m` is 90 minutes), and adjacent durations add in any
+    /// minutes instead of meters (`1h 30m` is 90 minutes), and adjacent durations add in any
     /// order (`30m 1h` is also 90 minutes). Off by default.
     pub fn set_duration_input(&mut self, enabled: bool) {
         if self.duration_input != enabled {

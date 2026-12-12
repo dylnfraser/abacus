@@ -1,5 +1,5 @@
-//! Colours: two muted palettes, one for dark backgrounds and one for light, each in 24-bit
-//! colour or its nearest 256-colour equivalent.
+//! Colors: two muted palettes, one for dark backgrounds and one for light, each in 24-bit
+//! color or its nearest 256-color equivalent.
 
 use std::cell::Cell;
 use std::sync::OnceLock;
@@ -51,7 +51,7 @@ pub fn theme() -> Theme {
     THEME.get()
 }
 
-/// Whether the terminal says it shows 24-bit colour; otherwise the nearest of the 256 colours
+/// Whether the terminal says it shows 24-bit color; otherwise the nearest of the 256 colors
 /// is used, which every modern terminal (and macOS Terminal) supports.
 fn truecolor() -> bool {
     static TRUECOLOR: OnceLock<bool> = OnceLock::new();
@@ -80,7 +80,7 @@ impl Style {
             (Theme::Dark, true, Style::Muted) => "\x1b[38;2;107;112;121m",
             (Theme::Dark, true, Style::Strong) => "\x1b[1m",
 
-            // Dark palette, 256-colour
+            // Dark palette, 256-color
             (Theme::Dark, false, Style::Number) => "\x1b[38;5;180m",
             (Theme::Dark, false, Style::Unit) => "\x1b[38;5;146m",
             (Theme::Dark, false, Style::Function | Style::Accent) => "\x1b[38;5;110m",
@@ -114,7 +114,7 @@ impl Style {
             (Theme::Light, true, Style::Muted) => "\x1b[38;2;138;143;153m",
             (Theme::Light, true, Style::Strong) => "\x1b[1m",
 
-            // Light palette, 256-colour
+            // Light palette, 256-color
             (Theme::Light, false, Style::Number) => "\x1b[38;5;130m",
             (Theme::Light, false, Style::Unit) => "\x1b[38;5;97m",
             (Theme::Light, false, Style::Function | Style::Accent) => "\x1b[38;5;25m",
@@ -134,7 +134,7 @@ impl Style {
     }
 }
 
-/// `text` in `style`, or as it is when colour is off.
+/// `text` in `style`, or as it is when color is off.
 pub fn paint(color: bool, style: Style, text: &str) -> String {
     if color {
         let ansi = style.ansi();

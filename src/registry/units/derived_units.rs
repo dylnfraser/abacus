@@ -323,7 +323,7 @@ const DERIVED_UNIT_DEFS: &[UnitDefinition] = &[
         scalar: 1e-9,
         dims: [0; 9],
     },
-    // The speed of light in vacuum, exact by definition of the metre.
+    // The speed of light in vacuum, exact by definition of the meter.
     UnitDefinition {
         keys: "speed_of_light|lightspeed",
         display: "speed_of_light",

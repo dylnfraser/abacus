@@ -150,7 +150,7 @@ fn only_unitless_expressions_take_on_a_conversion_unit() {
     assert_eq!(display("1 as inches"), "1 in");
     assert_eq!(display("[1, 2] to m"), "[1 m, 2 m]");
     assert_eq!(display("0.5 to %"), "50%");
-    // Written units that cancelled, percentages and angles are not bare numbers.
+    // Written units that canceled, percentages and angles are not bare numbers.
     for expr in [
         "10 m / 5 m in kg",
         "[1 m, 2 m] / 1 m to s",

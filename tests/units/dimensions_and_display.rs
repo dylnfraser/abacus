@@ -80,7 +80,7 @@ fn consolidation_has_no_float_noise() {
 
 #[cfg(feature = "units")]
 #[test]
-fn ambiguous_dimensions_are_not_relabelled() {
+fn ambiguous_dimensions_are_not_relabeled() {
     assert_eq!(show("(10 m/s)^2"), "100 m^2/s^2");
     assert_eq!(show("10 rad/s"), "10 rad/s");
     assert_eq!(show("5 cd"), "5 cd");

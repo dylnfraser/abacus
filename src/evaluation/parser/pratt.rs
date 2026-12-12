@@ -771,7 +771,7 @@ impl<'t, 'a> Parser<'t, 'a> {
             return Ok(convert(Target::Radix(radix)));
         }
 
-        // Targets that only make sense after a date are recognised from the tokens alone, when
+        // Targets that only make sense after a date are recognized from the tokens alone, when
         // the left side may be a date; the evaluator falls back to the general meaning if it
         // turns out not to be one.
         #[cfg(feature = "date")]

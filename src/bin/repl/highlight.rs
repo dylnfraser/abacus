@@ -14,7 +14,7 @@ fn is_bare_command(trimmed: &str) -> bool {
 }
 
 /// Styled byte ranges of `line` (sorted, non-overlapping), from the engine's own reading of
-/// it: a name is coloured as a unit, variable or function exactly when the engine sees it so.
+/// it: a name is colored as a unit, variable or function exactly when the engine sees it so.
 pub fn styles(calc: &Abacus, line: &str) -> Vec<(Span, Style)> {
     // Continuation lines are read as one; a space is the same length as the newline.
     if line.contains('\n') {
@@ -113,7 +113,7 @@ fn style_val_span(out: &mut Vec<(Span, Style)>, span: Span, text: &str) {
             continue;
         }
         // Only treat `e`/`E` as part of scientific notation if followed by a digit or `[+-]<digit>`,
-        // so `5eV` colours `5` as Number and `eV` as Unit.
+        // so `5eV` colors `5` as Number and `eV` as Unit.
         let is_sci_e = in_number
             && matches!(c, 'e' | 'E')
             && match bytes.get(i + 1) {
@@ -263,7 +263,7 @@ fn overlay(mut spans: Vec<(Span, Style)>, marks: &[(usize, Style)]) -> Vec<(Span
     spans
 }
 
-/// Renders `line` with ANSI colours from precomputed `spans` and optional bracket matching at `cursor`.
+/// Renders `line` with ANSI colors from precomputed `spans` and optional bracket matching at `cursor`.
 pub fn render_highlighted(line: &str, spans: &[(Span, Style)], cursor: Option<usize>) -> String {
     let marks = cursor
         .map(|pos| bracket_marks(line, pos))
@@ -292,15 +292,15 @@ pub fn render_highlighted(line: &str, spans: &[(Span, Style)], cursor: Option<us
     out
 }
 
-/// `line` with ANSI colours; with the cursor at byte `cursor`, the bracket there and its
+/// `line` with ANSI colors; with the cursor at byte `cursor`, the bracket there and its
 /// partner stand out.
 pub fn highlight(calc: &Abacus, line: &str, cursor: Option<usize>) -> String {
     let spans = styles(calc, line);
     render_highlighted(line, &spans, cursor)
 }
 
-/// A result in colour: highlighted as the engine reads it if it reads as an expression (`45.9 ft`,
-/// `3.33`), otherwise just emphasised. With `group`, numbers get thousands separators.
+/// A result in color: highlighted as the engine reads it if it reads as an expression (`45.9 ft`,
+/// `3.33`), otherwise just emphasized. With `group`, numbers get thousands separators.
 pub fn paint_result(calc: &Abacus, shown: &str, group: bool) -> String {
     let regroup = |text: &str| {
         if group {
@@ -428,7 +428,7 @@ mod tests {
         assert_eq!(s(&calc, "h")[0].1, Unit);
         calc.set_variable("h", 2.0);
         assert_eq!(s(&calc, "h")[0].1, Variable);
-        // Unknown names are marked; what came before is still coloured.
+        // Unknown names are marked; what came before is still colored.
         assert_eq!(
             s(&calc, "1 + foo"),
             [

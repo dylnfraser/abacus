@@ -112,7 +112,7 @@ fn system_clock_helpers_are_consistent() {
     assert_eq!(
         Date::now_utc().timezone.unwrap().offset_minutes(),
         0,
-        "now_utc is labelled UTC"
+        "now_utc is labeled UTC"
     );
 }
 

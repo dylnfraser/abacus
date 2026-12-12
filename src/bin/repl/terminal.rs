@@ -1,5 +1,5 @@
-//! Talking to the terminal beyond colour: the window title, shell-integration marks, the
-//! clipboard, and asking what colour the background is. Terminals ignore sequences they do
+//! Talking to the terminal beyond color: the window title, shell-integration marks, the
+//! clipboard, and asking what color the background is. Terminals ignore sequences they do
 //! not know, so all of this is harmless where unsupported.
 
 use std::io::Write;
@@ -106,12 +106,12 @@ fn base64(bytes: &[u8]) -> String {
     out
 }
 
-/// Interprets the background colour index from `COLORFGBG` (both 16-colour and 256-colour).
+/// Interprets the background color index from `COLORFGBG` (both 16-color and 256-color).
 fn ansi_bg_is_light(bg: u8) -> bool {
     match bg {
-        // Standard 16-colour palette: 7 (light gray) and 9..=15 (bright colours) are light.
+        // Standard 16-color palette: 7 (light gray) and 9..=15 (bright colors) are light.
         0..=15 => bg == 7 || bg >= 9,
-        // 6x6x6 RGB colour cube (indices 16..=231): compute perceptual luminance.
+        // 6x6x6 RGB color cube (indices 16..=231): compute perceptual luminance.
         16..=231 => {
             let idx = bg - 16;
             let r = f64::from(idx / 36) / 5.0;
@@ -135,7 +135,7 @@ pub fn background_is_light() -> Option<bool> {
     Some(0.2126 * r + 0.7152 * g + 0.0722 * b > 0.5)
 }
 
-/// The background colour as fractions of full intensity, as the terminal reports it.
+/// The background color as fractions of full intensity, as the terminal reports it.
 #[cfg(unix)]
 fn query_background() -> Option<(f64, f64, f64)> {
     use std::fs::{File, OpenOptions};

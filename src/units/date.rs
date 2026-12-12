@@ -294,8 +294,8 @@ impl TimeZone {
         Self::with_dst(name, offset_minutes, DstRule::None, String::new())
     }
 
-    /// A timezone with standard offset `offset_minutes` labelled `name`, observing `dst` (one hour
-    /// ahead, labelled `dst_name`). Validated as in [`Self::new`]; the daylight offset must also be
+    /// A timezone with standard offset `offset_minutes` labeled `name`, observing `dst` (one hour
+    /// ahead, labeled `dst_name`). Validated as in [`Self::new`]; the daylight offset must also be
     /// in range, and `dst_name` must be non-empty when `dst` is not [`DstRule::None`].
     pub fn with_dst(
         name: impl Into<String>,
@@ -1291,7 +1291,7 @@ impl Date {
         i64::try_from(since_epoch.as_millis()).unwrap_or(i64::MAX)
     }
 
-    /// The current instant expressed in UTC (labelled `UTC`).
+    /// The current instant expressed in UTC (labeled `UTC`).
     #[must_use]
     pub fn now_utc() -> Self {
         let mut d = Self::now();
@@ -1308,7 +1308,7 @@ impl Date {
         d
     }
 
-    /// The current instant expressed as wall-clock time in `tz` (labelled with `tz`).
+    /// The current instant expressed as wall-clock time in `tz` (labeled with `tz`).
     #[must_use]
     pub fn now_in(tz: &TimeZone) -> Self {
         Self::now_utc().to_timezone(tz)
@@ -1340,7 +1340,7 @@ impl Date {
     }
 
     /// Resolves the reference "now" used for relative expressions: the anchor if given (converted
-    /// into / labelled with `default_tz` when one is configured), otherwise the current instant in
+    /// into / labeled with `default_tz` when one is configured), otherwise the current instant in
     /// `default_tz`, or the floating local wall-clock time when no default timezone is set.
     #[must_use]
     pub(crate) fn reference_now(anchor: Option<&Date>, default_tz: Option<&TimeZone>) -> Self {

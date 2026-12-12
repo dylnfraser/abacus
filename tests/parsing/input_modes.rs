@@ -70,7 +70,7 @@ fn duration_input_reads_m_as_minutes() {
     assert_eq!(show(&timer, "1 km"), "1 km");
     assert_eq!(show(&timer, "5 ft 3 in"), "5.25 ft");
 
-    // Switching back restores metres, including for compiled expressions.
+    // Switching back restores meters, including for compiled expressions.
     let mut calc = Abacus::standard().with_duration_input(true);
     let expr = calc.compile("2 m").unwrap();
     assert_eq!(calc.eval_compiled(&expr).unwrap().to_string(), "2 min");

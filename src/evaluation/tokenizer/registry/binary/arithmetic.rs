@@ -245,7 +245,7 @@ pub(crate) fn builtin_op_ref(op: &BinaryOp) -> Option<(OpKind, &'static BinaryOp
 
 /// The built-in kind of `op`, or `None` for custom operators.
 ///
-/// Built-ins are recognised by the identity of the shared instances installed by
+/// Built-ins are recognized by the identity of the shared instances installed by
 /// `TokenRegistry::standard()`, not by function pointer, so user-registered operators are
 /// always custom.
 #[inline]

@@ -609,7 +609,7 @@ impl Value {
                     body.push(' ');
                 }
                 let final_amt = snap_float_noise(remaining / u.scalar);
-                // `+ 0.0` normalises a negative zero.
+                // `+ 0.0` normalizes a negative zero.
                 let final_amt = final_amt.max(0.0) + 0.0;
                 any_nonzero |= final_amt != 0.0;
                 write_amount_with_unit(&mut body, final_amt, u, true, unit_style, thousands)

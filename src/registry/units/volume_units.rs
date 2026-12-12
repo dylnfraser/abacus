@@ -49,7 +49,7 @@ const VOLUME_AND_AREA_UNITS: &[UnitDefinition] = &[
         scalar: 100.0,
         dims: AREA,
     },
-    // Cubic centimetre (1 cc = 1 mL)
+    // Cubic centimeter (1 cc = 1 mL)
     UnitDefinition {
         keys: "cc",
         display: "cc",

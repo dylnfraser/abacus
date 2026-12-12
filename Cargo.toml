@@ -27,7 +27,7 @@ incremental = false
 # arithmetic; overflow checks remain enabled in `dev`, test, and fuzz profiles.
 overflow-checks = false
 
-# Size-optimised build: `cargo build --profile release-small`. Roughly half the speed of
+# Size-optimized build: `cargo build --profile release-small`. Roughly half the speed of
 # `release`; aborts on panic (no unwinding tables) since nothing in the binaries catches panics.
 # To also strip Rust std's panic/backtrace machinery (~260 KB smaller on macOS/Linux), build on
 # nightly with:

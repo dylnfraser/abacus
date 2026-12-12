@@ -893,7 +893,7 @@ fn try_parse_event_date(
 /// * `next/last week|month|year`: the reference date shifted by one unit (calendar-aware).
 ///
 /// When `after_quantity` is set (the previous token is a number or quantity) bare weekdays are
-/// not recognised, so `1 sun` can refer to a unit.
+/// not recognized, so `1 sun` can refer to a unit.
 fn try_parse_relative_date_keyword(
     s: &str,
     ref_date: &LazyRefDate<'_>,

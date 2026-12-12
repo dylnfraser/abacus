@@ -197,7 +197,7 @@ fn business_day_functions_use_the_configured_weekend() {
 }
 
 #[test]
-fn overriding_builtin_arithmetic_is_honoured() {
+fn overriding_builtin_arithmetic_is_honored() {
     fn concat_digits(a: Value, b: Value) -> Result<Value, AbacusError> {
         Ok(Value::dimensionless(a.canonical * 10.0 + b.canonical))
     }

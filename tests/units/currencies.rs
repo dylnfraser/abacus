@@ -283,7 +283,7 @@ fn test_a_million_dollars_and_articles() {
 
     assert_eq!(eval("50% of a million").unwrap().to_display(), "500000");
 
-    // Capitalised article
+    // Capitalized article
     assert_eq!(eval("A million dollars").unwrap().to_display(), "$1000000");
 }
 

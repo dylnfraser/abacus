@@ -394,7 +394,7 @@ impl Abacus {
     parse_settings! {
         /// Allow implicit multiplication (`2(3)`, `2 pi`).
         implicit_multiplication: bool => with_implicit_multiplication, set_implicit_multiplication;
-        /// Recognise scale words (`million`, `dozen`, ...) as multipliers.
+        /// Recognize scale words (`million`, `dozen`, ...) as multipliers.
         number_scales: bool => with_number_scales, set_number_scales;
         /// How decimals are written in input: `1.5` (the default) or `1,5` (see
         /// [`DecimalSeparator::Comma`] for how this interacts with argument separators).
@@ -403,8 +403,8 @@ impl Abacus {
     }
 
     /// Duration input, for timers and other fields that only take durations: `m` denotes
-    /// minutes instead of metres (`1h 30m` is 90 minutes, `1h 30m in s` is 5400 s), and adjacent
-    /// durations add in any order (`30m 1h`). Off by default, so `m` is metres.
+    /// minutes instead of meters (`1h 30m` is 90 minutes, `1h 30m in s` is 5400 s), and adjacent
+    /// durations add in any order (`30m 1h`). Off by default, so `m` is meters.
     #[must_use]
     pub fn with_duration_input(mut self, enabled: bool) -> Self {
         self.set_duration_input(enabled);

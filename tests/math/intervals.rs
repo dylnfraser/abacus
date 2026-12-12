@@ -46,7 +46,7 @@ fn test_basic_interval_construction() {
 #[cfg(feature = "units")]
 #[test]
 fn test_interval_auto_normalizes_order() {
-    // `[hi, lo]` is normalised to `[lo, hi]`.
+    // `[hi, lo]` is normalized to `[lo, hi]`.
     let result = eval("[10 m, 2 m]").unwrap();
     assert_eq!(result.to_display(), "[2 m, 10 m]");
 }

@@ -402,7 +402,7 @@ impl<'r> RegisteredOps<'r> {
 
 /// Applies the context rules for an operator `pattern` found at the start of the input, with
 /// `rest` the text after it and `prev` the last emitted token. Returns `false` when this
-/// candidate must be skipped in favour of a shorter one (or none).
+/// candidate must be skipped in favor of a shorter one (or none).
 fn accept_operator_candidate(
     pattern: &str,
     kind: MatchedOpKind,

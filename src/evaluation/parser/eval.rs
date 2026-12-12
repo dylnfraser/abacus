@@ -858,7 +858,7 @@ impl<'a> Evaluator<'a> {
         }
         let target_unit = Arc::clone(target.unit());
         // Only a unitless expression may take on the target unit (`15 to kg`, `x in h`). When
-        // the units were written and cancelled (`10 m / 5 m in kg`, `sin(30 deg) to m`), the
+        // the units were written and canceled (`10 m / 5 m in kg`, `sin(30 deg) to m`), the
         // conversion makes no dimensional sense.
         #[cfg(feature = "intervals")]
         let lhs_convertible = matches!(lhs, EvalResult::Scalar(_) | EvalResult::Interval(_));

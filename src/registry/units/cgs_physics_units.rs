@@ -33,7 +33,7 @@ const CGS_UNITS: &[UnitDefinition] = &[
         scalar: 101_325.0 * 1000.0 / 760.0,
         dims: PRESSURE,
     },
-    // Conventional millimetre of mercury: 133.322387415 Pa (differs from torr by ~1.4e-7)
+    // Conventional millimeter of mercury: 133.322387415 Pa (differs from torr by ~1.4e-7)
     UnitDefinition {
         keys: "mmHg",
         display: "mmHg",
@@ -140,7 +140,7 @@ const CGS_UNITS: &[UnitDefinition] = &[
         scalar: 1e-4,
         dims: ENERGY,
     },
-    // Conventional inch and centimetre of mercury (from the conventional mmHg, 133.322387415 Pa).
+    // Conventional inch and centimeter of mercury (from the conventional mmHg, 133.322387415 Pa).
     UnitDefinition {
         keys: "inHg",
         display: "inHg",

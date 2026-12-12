@@ -18,7 +18,7 @@ pub enum HighlightKind {
 /// Highlighted byte ranges of `expr` (sorted, non-overlapping), from the engine's own reading
 /// of it: a name is classified as a unit, variable or function exactly when the engine sees it so.
 ///
-/// Uses a single lossy lex pass so partial or errored expressions still colour everything before
+/// Uses a single lossy lex pass so partial or errored expressions still color everything before
 /// the error and mark the offending span as [`HighlightKind::Error`].
 #[must_use]
 pub fn highlight(calc: &Abacus, expr: &str) -> Vec<(Span, HighlightKind)> {

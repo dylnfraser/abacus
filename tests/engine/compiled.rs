@@ -68,11 +68,11 @@ fn stale_compiled_expressions_are_reread() {
     // `h` is the hour when compiled ...
     let expr = calc.compile("2 h").unwrap();
     assert_eq!(calc.eval_compiled(&expr).unwrap().to_display(), "2 h");
-    // ... and a variable shadowing it afterwards is honoured, as `eval` would.
+    // ... and a variable shadowing it afterwards is honored, as `eval` would.
     calc.set_variable("h", 3.0);
     assert_eq!(calc.eval_compiled(&expr).unwrap().to_display(), "6");
 
-    // Settings that change how input is read are honoured too.
+    // Settings that change how input is read are honored too.
     let implicit = calc.compile("2(3)").unwrap();
     calc.set_implicit_multiplication(false);
     assert!(calc.eval_compiled(&implicit).is_err());
