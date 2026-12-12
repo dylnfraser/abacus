@@ -647,10 +647,23 @@ fn today_utc_days() -> Option<i64> {
 #[cfg(feature = "live-rates")]
 fn curl_fetch_body() -> Result<String, AbacusError> {
     // Prefer the system curl over whatever happens to be first on PATH.
+    #[cfg(not(windows))]
     let curl = ["/usr/bin/curl", "/bin/curl"]
         .into_iter()
         .find(|p| Path::new(p).is_file())
         .unwrap_or("curl");
+    // Windows 10 1803+ ships curl in System32. Never fall back to PATH there: the current
+    // directory and user-writable PATH entries are searched, so any `curl.exe` could run.
+    #[cfg(windows)]
+    let curl = {
+        const SYSTEM_CURL: &str = r"C:\Windows\System32\curl.exe";
+        if !Path::new(SYSTEM_CURL).is_file() {
+            return Err(AbacusError::CurrencyRateError(format!(
+                "live rates need {SYSTEM_CURL}, which was not found"
+            )));
+        }
+        SYSTEM_CURL
+    };
 
     let output = std::process::Command::new(curl)
         .args([
