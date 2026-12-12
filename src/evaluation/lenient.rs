@@ -20,7 +20,11 @@ const LEADING_FILLERS: &[&str] = &[
 ];
 
 /// Trailing keywords stripped case-insensitively when preceded by whitespace or start of input.
-const TRAILING_KEYWORDS: &[&str] = &["from", "per", "and", "mod", "in", "to", "as", "of", "or"];
+///
+/// `of` is not one of them: dropping it changes the meaning of what came before rather than
+/// just ignoring an unfinished tail (`$50 + 20% of` would become `$50 + 20%` = `$60`, while
+/// `$50 + 20% of $30` is `$56`), so an expression ending in `of` stays an error.
+const TRAILING_KEYWORDS: &[&str] = &["from", "per", "and", "mod", "in", "to", "as", "or"];
 
 /// Maximum number of incomplete trailing tokens trimmed in Step 4.
 const MAX_TRIM_ITERATIONS: usize = 4;

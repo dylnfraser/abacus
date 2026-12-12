@@ -261,3 +261,12 @@ fn completion_cursor_inside_a_multibyte_character_snaps_back() {
     assert!(!items.is_empty());
 }
 
+#[cfg(feature = "currencies")]
+#[test]
+fn lenient_mode_does_not_drop_a_trailing_of() {
+    let calc = Abacus::standard();
+    assert!(calc.eval_lenient("$50 + 20% of").is_err());
+    assert_eq!(calc.eval_lenient("$50 + 20% of $30").unwrap().to_string(), "$56");
+    assert_eq!(calc.eval_lenient("5 km in").unwrap().to_string(), "5 km");
+}
+
