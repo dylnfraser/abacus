@@ -139,8 +139,23 @@ fn bench_construction(c: &mut Criterion) {
     group.finish();
 }
 
+/// Long products of repeated units (`1 m m m …`) must scale linearly with their length.
+fn bench_repeated_units(c: &mut Criterion) {
+    let abacus = Abacus::standard();
+    let mut group = c.benchmark_group("repeated_units");
+    for n in [4_000usize, 16_000] {
+        let expr = format!("1{}", " m".repeat(n));
+        group.throughput(Throughput::Elements(n as u64));
+        group.bench_function(format!("m_x{n}"), |b| {
+            b.iter(|| black_box(abacus.eval(black_box(&expr)).expect("evaluation succeeds")));
+        });
+    }
+    group.finish();
+}
+
 criterion_group!(
     benches,
+    bench_repeated_units,
     bench_tokenizer,
     bench_basic_arithmetic,
     bench_complex_expressions,

@@ -477,6 +477,10 @@ impl PartialEq<Sym> for String {
 /// larger or fractional exponents as a single `base^exp` entry.
 const MAX_REPEATED_EXPONENT: f64 = 8.0;
 
+/// Longest numerator + denominator symbol list kept as written by [`UnitExpr::multiply`] and
+/// [`UnitExpr::divide`] before repeated bases are merged into powers.
+const MAX_UNCOMPACTED_SYMBOLS: usize = 16;
+
 /// Parses a unit exponent: a plain number (`2`, `-1.5`, `0.5`) or a parenthesized
 /// rational (`(1/3)`, `(-2/7)`). Returns `None` for NaN, infinite or unparseable input.
 #[must_use]
@@ -608,6 +612,7 @@ impl UnitExpr {
             numerator: SymList::concat(&self.numerator, &rhs.numerator),
             denominator: SymList::concat(&self.denominator, &rhs.denominator),
         }
+        .compacted_if_long()
     }
 
     #[must_use]
@@ -616,6 +621,36 @@ impl UnitExpr {
             numerator: SymList::concat(&self.numerator, &rhs.denominator),
             denominator: SymList::concat(&self.denominator, &rhs.numerator),
         }
+        .compacted_if_long()
+    }
+
+    /// Keeps long products (`m m m m …`, `x * m * m * …`) bounded: once the symbol lists exceed
+    /// [`MAX_UNCOMPACTED_SYMBOLS`], identical bases are merged into a single `base^n` entry.
+    /// Without this every `*`/`/` copies the whole growing list, making `n` repeated units
+    /// O(n²); with it each step copies at most a constant number of symbols per distinct base.
+    fn compacted_if_long(self) -> Self {
+        if self.numerator.len() + self.denominator.len() <= MAX_UNCOMPACTED_SYMBOLS {
+            return self;
+        }
+        let exps = self.exponents();
+        let mut expr = Self::dimensionless();
+        for &(base, e) in exps.as_slice() {
+            if e.abs() < 1e-9 {
+                continue;
+            }
+            let target = if e > 0.0 {
+                &mut expr.numerator
+            } else {
+                &mut expr.denominator
+            };
+            let mag = e.abs();
+            if (mag - 1.0).abs() < 1e-9 {
+                target.push(Sym::from(base));
+            } else {
+                target.push(format!("{base}^{}", ExponentDisplay(mag)).into());
+            }
+        }
+        expr
     }
 
     /// Whether this expression is exactly the single symbol `sym`.
@@ -1317,6 +1352,24 @@ mod tests {
         assert_eq!(merged.simplified().render(), "m^10");
         let halves = UnitExpr::single("m^0.5").multiply(&UnitExpr::single("m^0.5"));
         assert_eq!(halves.simplified().render(), "m");
+    }
+
+    #[test]
+    fn long_products_stay_compact() {
+        let m = UnitExpr::single("m");
+        let s = UnitExpr::single("s");
+        let mut expr = UnitExpr::single("kg");
+        for _ in 0..10_000 {
+            expr = expr.multiply(&m).divide(&s);
+            assert!(expr.numerator.len() + expr.denominator.len() <= MAX_UNCOMPACTED_SYMBOLS + 2);
+        }
+        assert_eq!(expr.simplified().render(), "kg*m^10000/s^10000");
+        let short = m.multiply(&m).multiply(&m);
+        assert_eq!(
+            short.numerator.len(),
+            3,
+            "short products are left as written"
+        );
     }
 
     #[test]
