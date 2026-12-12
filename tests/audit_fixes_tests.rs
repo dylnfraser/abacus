@@ -175,3 +175,20 @@ fn conversions_and_unit_literals_report_overflow() {
     assert_eq!(calc.eval("5 / 0").unwrap().to_string(), "inf");
 }
 
+#[test]
+fn engineering_notation_handles_extreme_magnitudes() {
+    let calc = Abacus::standard().with_notation(abacus::Notation::Engineering);
+    for (expr, shown) in [
+        ("1e-310", "100e-312"),
+        ("5e-324", "5e-324"),
+        ("1.5e-307", "150e-309"),
+        ("1e308", "100e306"),
+        ("0.000123", "123e-6"),
+        ("-1234567.89", "-1.23456789e6"),
+        ("0.5", "500e-3"),
+        ("12", "12"),
+    ] {
+        assert_eq!(calc.eval_to_string(expr).unwrap(), shown, "{expr}");
+    }
+}
+

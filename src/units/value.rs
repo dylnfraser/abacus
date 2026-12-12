@@ -962,26 +962,43 @@ fn write_engineering<W: fmt::Write>(out: &mut W, val: f64) -> fmt::Result {
     if !val.is_finite() || val == 0.0 {
         return write!(out, "{val}");
     }
-    let abs_val = val.abs();
-    #[allow(clippy::cast_possible_truncation)]
-    let exp = abs_val.log10().floor() as i32;
-    let eng_exp = if exp >= 0 {
-        (exp / 3) * 3
-    } else {
-        ((exp - 2) / 3) * 3
+    // Work on the shortest decimal digits (`d.ddd e X`) and move the decimal point, so tiny and
+    // huge values never divide by a power of ten that underflows or overflows (`1e-310`).
+    let mut sci = StackStr::new();
+    write!(sci, "{:e}", denoised(val))?;
+    let Some((mantissa, exp)) = sci.as_str().split_once('e') else {
+        return write!(out, "{val}");
     };
-    let mantissa = val / 10.0f64.powi(eng_exp);
-    let mantissa_clean = denoised(mantissa);
-    let mantissa_clean = if is_near_integer(mantissa_clean) {
-        mantissa_clean.round()
-    } else {
-        mantissa_clean
+    let Ok(exp) = exp.parse::<i32>() else {
+        return write!(out, "{val}");
     };
-    if eng_exp == 0 {
-        write!(out, "{mantissa_clean}")
-    } else {
-        write!(out, "{mantissa_clean}e{eng_exp}")
+    let (sign, mantissa) = match mantissa.strip_prefix('-') {
+        Some(rest) => ("-", rest),
+        None => ("", mantissa),
+    };
+    let mut digits = StackStr::new();
+    for c in mantissa.chars().filter(char::is_ascii_digit) {
+        digits.write_char(c)?;
     }
+    let digits = digits.as_str();
+    let eng_exp = exp - exp.rem_euclid(3);
+    // Digits before the decimal point: 1 to 3.
+    let int_len = usize::try_from(exp - eng_exp).unwrap_or(0) + 1;
+    out.write_str(sign)?;
+    if digits.len() <= int_len {
+        out.write_str(digits)?;
+        for _ in digits.len()..int_len {
+            out.write_char('0')?;
+        }
+    } else {
+        out.write_str(&digits[..int_len])?;
+        out.write_char('.')?;
+        out.write_str(&digits[int_len..])?;
+    }
+    if eng_exp != 0 {
+        write!(out, "e{eng_exp}")?;
+    }
+    Ok(())
 }
 
 /// Snaps a value that is within float noise of a 12-significant-figure value
