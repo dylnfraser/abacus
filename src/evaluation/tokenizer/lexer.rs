@@ -1311,6 +1311,24 @@ impl<'a> Lexer<'a, '_> {
 
     fn classify_word(&mut self, sym: &'a str, after: &'a str) -> Result<Token<'a>, AbacusError> {
         if CONVERSION_KEYWORDS.contains(&sym) {
+            // Unlike `in` (`in 3 days`), `to`/`as` never start a relative date: they need a
+            // left-hand side to convert (`to days`, `as EST` on their own are errors).
+            if !(sym == "to" && self.in_percent_change)
+                && matches!(
+                    self.last(),
+                    None | Some(
+                        Token::OpenParen
+                            | Token::OpenBracket
+                            | Token::Comma
+                            | Token::BinaryOp(_)
+                            | Token::ConversionOp
+                    )
+                )
+            {
+                return Err(AbacusError::UnexpectedToken(format!(
+                    "'{sym}' needs a value to convert (e.g. '90 min {sym} h')"
+                )));
+            }
             if sym == "to" && self.in_percent_change {
                 // `% change from A to B`: `B` is a normal expression, not a unit conversion target.
                 self.in_percent_change = false;
