@@ -208,3 +208,14 @@ fn distribution_errors_name_the_argument_order() {
     assert!(calc.eval("tcdf(2.5, 1)").is_ok());
 }
 
+#[cfg(feature = "units")]
+#[test]
+fn rankine_is_a_unit() {
+    let calc = Abacus::standard();
+    assert_eq!(calc.eval("30 °F - 20 °F").unwrap().to_string(), "10 °R");
+    assert_eq!(calc.eval("(30 °F - 20 °F) in K").unwrap().to_string(), calc.eval("10 °R in K").unwrap().to_string());
+    assert_eq!(calc.eval("491.67 degR in degC").unwrap().to_string(), "0 °C");
+    assert_eq!(calc.eval("0 rankine in degF").unwrap().to_string(), "-459.67 °F");
+    assert_eq!(calc.eval("100 °F in °R").unwrap().to_string(), "559.67 °R");
+}
+

@@ -125,7 +125,13 @@ impl Value {
     #[inline]
     #[must_use]
     pub fn amount(&self) -> f64 {
-        (self.canonical - self.unit.offset) / self.unit.scalar
+        let diff = self.canonical - self.unit.offset;
+        // Removing an affine offset can leave rounding noise where the reading is exactly the
+        // zero point (`491.67 °R in °C` is 273.15000000000006 K - 273.15 K): that is 0.
+        if self.unit.offset != 0.0 && diff.abs() <= 4.0 * f64::EPSILON * self.unit.offset.abs() {
+            return 0.0;
+        }
+        diff / self.unit.scalar
     }
 
     /// Builds a `Value` from a magnitude that is already canonical.

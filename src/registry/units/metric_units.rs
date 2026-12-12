@@ -815,6 +815,7 @@ pub(crate) fn resolve_standard_prefixed_unit(symbol: &str) -> Option<Arc<Unit>> 
 
 const CELSIUS_ALIASES: &[&str] = &["celsius", "degC", "°C"];
 const FAHRENHEIT_ALIASES: &[&str] = &["fahrenheit", "degF", "°F"];
+const RANKINE_ALIASES: &[&str] = &["rankine", "degR", "°R"];
 
 // Builds the core standard unit table directly into a pre-sized `FxHashMap` with `'static`
 // borrowed keys: all core base/non-prefixable units plus hot prefixed units (all remaining
@@ -842,6 +843,18 @@ pub(crate) fn register_core_units() -> UnitMap {
     });
     for &alias in FAHRENHEIT_ALIASES {
         map.insert(Cow::Borrowed(alias), Arc::clone(&fahrenheit));
+    }
+
+    // Rankine: absolute temperature in Fahrenheit-sized degrees. Also the unit of a
+    // difference between °F readings (`30 °F - 20 °F` = `10 °R`), so that result reads back.
+    let rankine = Arc::new(Unit {
+        scalar: 5.0 / 9.0,
+        offset: 0.0,
+        dimensions: Dimensions::TEMPERATURE,
+        display: UnitExpr::single("°R"),
+    });
+    for &alias in RANKINE_ALIASES {
+        map.insert(Cow::Borrowed(alias), Arc::clone(&rankine));
     }
 
     let percent = Arc::new(Unit {
