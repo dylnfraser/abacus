@@ -39,8 +39,7 @@ const SIG_FIGS_HELP: &str =
 const SIG_FIGS_HELP: &str = "";
 
 #[cfg(feature = "date")]
-const DATE_HELP: &str = "\
-  --timezone TZ          Timezone for dates and times written without one
+const DATE_HELP: &str = "  --timezone TZ          Timezone for dates and times written without one
                          (EST, UTC, +05:30, ...)
   --date-format FORMAT   long (August 7, 2026), iso (2026-08-07),
                          us (08-07-2026) or eu (07-08-2026); us also reads
@@ -49,19 +48,17 @@ const DATE_HELP: &str = "\
 const DATE_HELP: &str = "";
 
 /// Help text for the options, as shown by `--help`.
-pub const OPTIONS_HELP_HEAD: &str = "\
-  --degrees, --radians, --gradians
+pub const OPTIONS_HELP_HEAD: &str = "  --degrees, --radians, --gradians
                          Angle unit for bare numbers in trig functions
                          (default: radians)
   --decimals N           Round results to N decimal places (0–100)\n";
 
-pub const OPTIONS_HELP_MID: &str = "\
-  --notation MODE        standard, scientific or engineering
+pub const OPTIONS_HELP_MID: &str = "  --notation MODE        standard, scientific or engineering
   --unit-style STYLE     mixed (m/s, cm^-1), fractional (1/cm) or
                          exponential (m*s^-1)\n";
 
-pub const OPTIONS_HELP_TAIL: &str = "\
-  --strict               Reject adding a bare number to a quantity (5 m + 3)
+pub const OPTIONS_HELP_TAIL: &str =
+    "  --strict               Reject adding a bare number to a quantity (5 m + 3)
   --no-implicit          Require an explicit * (reject 2(3), 2 pi)
   --exact                Report floating-point cancellation noise instead of
                          rounding it to 0 (0.1 + 0.2 - 0.3)";
@@ -324,4 +321,17 @@ pub fn parse_args(
     let parsed = parse_cli(args)?;
     parsed.options.apply(calc);
     Ok(parsed)
+}
+
+#[cfg(test)]
+mod help_tests {
+    #[test]
+    fn every_help_line_is_indented() {
+        for line in super::options_help().lines() {
+            assert!(
+                line.starts_with("  --") || line.starts_with(&" ".repeat(25)),
+                "badly indented help line: {line:?}"
+            );
+        }
+    }
 }
