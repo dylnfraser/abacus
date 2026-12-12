@@ -37,7 +37,7 @@ fn hash_value(expr: &str, key: &str) -> f64 {
 
 fn interval(expr: &str) -> (f64, f64) {
     match eval(expr).unwrap_or_else(|e| panic!("{expr} failed: {e:?}")) {
-        EvalResult::Interval(i) => (i.lo.canonical, i.hi.canonical),
+        EvalResult::Interval(i) => (i.lo().canonical, i.hi().canonical),
         other => panic!("{expr}: expected interval, got {other}"),
     }
 }
@@ -240,7 +240,7 @@ fn distribution_parameters_treat_sigma_as_a_difference() {
         .unwrap();
     assert!((x.amount() - 13.919_927_969_080_108).abs() < 1e-12);
     let (lo, hi) = match eval("ZInterval(20 degC, 2 degC, 4)").unwrap() {
-        EvalResult::Interval(i) => (i.lo.amount(), i.hi.amount()),
+        EvalResult::Interval(i) => (i.lo().amount(), i.hi().amount()),
         _ => panic!(),
     };
     assert!((lo - 18.040_036_015_459_947).abs() < 1e-12);

@@ -9,6 +9,7 @@ dependencies = [
  "criterion",
  "rustyline",
  "serde",
+ "serde_json",
 ]
 
 [[package]]

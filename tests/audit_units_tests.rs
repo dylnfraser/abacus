@@ -208,8 +208,8 @@ fn inexact_bounds_are_rounded_outward() {
     let EvalResult::Interval(i) = r else {
         panic!("expected interval")
     };
-    assert!(i.lo.canonical < i.hi.canonical);
-    assert!(i.lo.canonical <= 0.3 && i.hi.canonical >= 0.30000000000000004);
+    assert!(i.lo().canonical < i.hi().canonical);
+    assert!(i.lo().canonical <= 0.3 && i.hi().canonical >= 0.30000000000000004);
     // Exact operations are not widened.
     assert_eq!(show("1..10 + 5"), "6..15");
     assert_eq!(show("[10 N, 20 N] * [2 m, 5 m]"), "[20 J, 100 J]");
@@ -221,8 +221,8 @@ fn percent_intervals_with_negative_endpoints() {
     let EvalResult::Interval(i) = eval("[-1,2] + [5%,10%]").unwrap() else {
         panic!("expected interval")
     };
-    assert!(i.lo.canonical <= -1.1);
-    assert!(i.hi.canonical >= 2.2);
+    assert!(i.lo().canonical <= -1.1);
+    assert!(i.hi().canonical >= 2.2);
 }
 
 // Percent arithmetic

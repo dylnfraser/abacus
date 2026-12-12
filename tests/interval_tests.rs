@@ -98,8 +98,8 @@ fn test_interval_division_the_flagship_example() {
     );
 
     if let EvalResult::Interval(interval) = result {
-        let lo_val = (interval.lo.canonical - interval.lo.unit.offset) / interval.lo.unit.scalar;
-        let hi_val = (interval.hi.canonical - interval.hi.unit.offset) / interval.hi.unit.scalar;
+        let lo_val = (interval.lo().canonical - interval.lo().unit.offset) / interval.lo().unit.scalar;
+        let hi_val = (interval.hi().canonical - interval.hi().unit.offset) / interval.hi().unit.scalar;
         assert!(
             (lo_val - 4.666666).abs() < 0.01,
             "lo should be ~4.666, got {}",

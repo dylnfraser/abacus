@@ -166,7 +166,7 @@ fn interval_soundness_and_strict_mode() {
     let calc = Abacus::standard();
     assert_eq!(display(&calc, "[-2, 0] ^ -1"), "[-inf, -0.5]");
     match calc.eval("[-2, -2] ^ [2, 4]").unwrap() {
-        EvalResult::Interval(iv) => assert!(iv.lo.canonical.is_nan() && iv.hi.canonical.is_nan()),
+        EvalResult::Interval(iv) => assert!(iv.lo().canonical.is_nan() && iv.hi().canonical.is_nan()),
         other => panic!("expected NaN interval, got {other:?}"),
     }
     assert!(calc.eval("[-10 degC, -5 degC] / [0, 2]").is_err());
@@ -176,9 +176,9 @@ fn interval_soundness_and_strict_mode() {
     );
     match calc.eval("[1e-200, 1e-200] * [1e-200, 1e-200]").unwrap() {
         EvalResult::Interval(iv) => {
-            assert_eq!(iv.lo.canonical, 0.0);
+            assert_eq!(iv.lo().canonical, 0.0);
             assert!(
-                iv.hi.canonical > 0.0,
+                iv.hi().canonical > 0.0,
                 "subnormal underflow lost upper bound"
             );
         }
@@ -187,7 +187,7 @@ fn interval_soundness_and_strict_mode() {
     match calc.eval("[23, 23]!").unwrap() {
         EvalResult::Interval(iv) => {
             // 23! = 25852016738884976640000 is not exact in f64, so lo < hi must straddle it.
-            assert!(iv.lo.canonical < iv.hi.canonical);
+            assert!(iv.lo().canonical < iv.hi().canonical);
         }
         other => panic!("expected interval, got {other:?}"),
     }

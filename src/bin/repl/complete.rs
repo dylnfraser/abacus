@@ -243,8 +243,8 @@ fn conversion_target(calc: &Abacus, head: &str) -> Option<Dimensions> {
             Some(value.unit.dimensions)
         }
         #[cfg(feature = "intervals")]
-        EvalResult::Interval(interval) if !interval.lo.unit.dimensions.is_dimensionless() => {
-            Some(interval.lo.unit.dimensions)
+        EvalResult::Interval(interval) if !interval.lo().unit.dimensions.is_dimensionless() => {
+            Some(interval.lo().unit.dimensions)
         }
         _ => None,
     }

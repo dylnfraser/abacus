@@ -114,6 +114,8 @@ path = "src/main.rs"
 
 [dev-dependencies]
 criterion = { version = "0.5", default-features = false }
+# Only for checking that deserialization validates `TimeZone` and `Interval`.
+serde_json = "1"
 
 [[bench]]
 name = "eval_bench"

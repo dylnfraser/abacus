@@ -41,8 +41,8 @@ fn test_section3_confidence_intervals_expanded() {
     // Wald interval, as on the TI-84.
     let prop_int = calc.eval("1-PropZInt(45, 100)").unwrap();
     if let EvalResult::Interval(interval) = prop_int {
-        assert!((interval.lo.canonical - 0.352_493_022_910_060_6).abs() < 1e-14);
-        assert!((interval.hi.canonical - 0.547_506_977_089_939_5).abs() < 1e-14);
+        assert!((interval.lo().canonical - 0.352_493_022_910_060_6).abs() < 1e-14);
+        assert!((interval.hi().canonical - 0.547_506_977_089_939_5).abs() < 1e-14);
     } else {
         panic!("Expected interval result");
     }
@@ -65,8 +65,8 @@ fn test_ti84_t_interval_sample_data() {
     );
 
     if let EvalResult::Interval(interval) = result {
-        let lo = (interval.lo.canonical - interval.lo.unit.offset) / interval.lo.unit.scalar;
-        let hi = (interval.hi.canonical - interval.hi.unit.offset) / interval.hi.unit.scalar;
+        let lo = (interval.lo().canonical - interval.lo().unit.offset) / interval.lo().unit.scalar;
+        let hi = (interval.hi().canonical - interval.hi().unit.offset) / interval.hi().unit.scalar;
         assert!(
             (lo - 9.032_469_116_203_982).abs() < 1e-12,
             "lo should be ~9.03 m, got {}",
@@ -94,8 +94,8 @@ fn test_ti84_t_interval_summary_stats() {
     );
 
     if let EvalResult::Interval(interval) = result {
-        let lo = (interval.lo.canonical - interval.lo.unit.offset) / interval.lo.unit.scalar;
-        let hi = (interval.hi.canonical - interval.hi.unit.offset) / interval.hi.unit.scalar;
+        let lo = (interval.lo().canonical - interval.lo().unit.offset) / interval.lo().unit.scalar;
+        let hi = (interval.hi().canonical - interval.hi().unit.offset) / interval.hi().unit.scalar;
         assert!(
             (lo - 93.808_304_315_115_92).abs() < 1e-11,
             "lo should be ~93.81, got {}",
@@ -118,8 +118,8 @@ fn test_ti84_t_interval_summary_stats() {
 fn test_ti84_z_interval_summary_stats() {
     let result = eval("ZInterval(100 m, 15 m, 100)").unwrap();
     if let EvalResult::Interval(interval) = result {
-        let lo = (interval.lo.canonical - interval.lo.unit.offset) / interval.lo.unit.scalar;
-        let hi = (interval.hi.canonical - interval.hi.unit.offset) / interval.hi.unit.scalar;
+        let lo = (interval.lo().canonical - interval.lo().unit.offset) / interval.lo().unit.scalar;
+        let hi = (interval.hi().canonical - interval.hi().unit.offset) / interval.hi().unit.scalar;
         assert!(
             (lo - 97.060_054_023_189_92).abs() < 1e-11,
             "lo should be ~97.06, got {}",
@@ -146,8 +146,8 @@ fn test_ti84_1_prop_z_int() {
     assert_eq!(result1.to_display(), result2.to_display());
 
     if let EvalResult::Interval(interval) = result1 {
-        let lo = interval.lo.canonical;
-        let hi = interval.hi.canonical;
+        let lo = interval.lo().canonical;
+        let hi = interval.hi().canonical;
         assert!(
             (lo - 0.352_493_022_910_060_6).abs() < 1e-14,
             "lo should be ~0.3525, got {}",
@@ -177,8 +177,8 @@ fn test_ti84_2_samp_t_int() {
     );
 
     if let EvalResult::Interval(interval) = result {
-        let lo = (interval.lo.canonical - interval.lo.unit.offset) / interval.lo.unit.scalar;
-        let hi = (interval.hi.canonical - interval.hi.unit.offset) / interval.hi.unit.scalar;
+        let lo = (interval.lo().canonical - interval.lo().unit.offset) / interval.lo().unit.scalar;
+        let hi = (interval.hi().canonical - interval.hi().unit.offset) / interval.hi().unit.scalar;
         // mean diff = 10 m, Welch df ≈ 41.3, SE ≈ 3.51 m, t*(95%) ≈ 2.02, MoE ≈ 7.09 m -> [2.91 m, 17.09 m]
         assert!(
             (lo - 2.904_810_776_916_694).abs() < 1e-11,
@@ -202,8 +202,8 @@ fn test_ti84_2_samp_t_int() {
 fn test_ti84_2_samp_z_int() {
     let result = eval("2-SampZInt(100 m, 15 m, 50, 90 m, 10 m, 50)").unwrap();
     if let EvalResult::Interval(interval) = result {
-        let lo = (interval.lo.canonical - interval.lo.unit.offset) / interval.lo.unit.scalar;
-        let hi = (interval.hi.canonical - interval.hi.unit.offset) / interval.hi.unit.scalar;
+        let lo = (interval.lo().canonical - interval.lo().unit.offset) / interval.lo().unit.scalar;
+        let hi = (interval.hi().canonical - interval.hi().unit.offset) / interval.hi().unit.scalar;
         // mean diff = 10 m, SE = sqrt(2.25 + 2.0) ≈ 2.55 m, z*(95%) ≈ 1.96, MoE ≈ 5.0 m -> [5.0 m, 15.0 m]
         assert!(
             (lo - 5.003_052_698_445_598).abs() < 1e-11,
@@ -227,8 +227,8 @@ fn test_ti84_2_samp_z_int() {
 fn test_ti84_2_prop_z_int() {
     let result = eval("2-PropZInt(45, 100, 30, 100)").unwrap();
     if let EvalResult::Interval(interval) = result {
-        let lo = interval.lo.canonical;
-        let hi = interval.hi.canonical;
+        let lo = interval.lo().canonical;
+        let hi = interval.hi().canonical;
         // p1 = 0.45, p2 = 0.30, diff = 0.15, SE ≈ 0.0676, z*(95%) ≈ 1.96, MoE ≈ 0.132 -> [0.018, 0.282]
         assert!(
             (lo - 0.017_430_493_307_564_77).abs() < 1e-14,

@@ -40,12 +40,62 @@ pub enum IntervalStyle {
 /// assert_eq!(range.to_display(), "6..15");
 /// # }
 /// ```
+///
+/// The endpoints are always compatible and ordered (`lo <= hi`, or both NaN); build intervals
+/// with [`Interval::new`] or [`Interval::new_with_style`]. Deserializing checks the same.
 #[derive(Debug, Clone)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(try_from = "IntervalRepr", into = "IntervalRepr")
+)]
 pub struct Interval {
-    pub lo: Value,
-    pub hi: Value,
-    pub style: IntervalStyle,
+    pub(crate) lo: Value,
+    pub(crate) hi: Value,
+    pub(crate) style: IntervalStyle,
+}
+
+/// Unvalidated serde form of [`Interval`].
+#[cfg(feature = "serde")]
+#[derive(serde::Serialize, serde::Deserialize)]
+struct IntervalRepr {
+    lo: Value,
+    hi: Value,
+    #[serde(default)]
+    style: IntervalStyle,
+}
+
+#[cfg(feature = "serde")]
+impl TryFrom<IntervalRepr> for Interval {
+    type Error = AbacusError;
+    fn try_from(r: IntervalRepr) -> Result<Self, Self::Error> {
+        if r.lo.canonical > r.hi.canonical {
+            return Err(AbacusError::EvaluationError(
+                "interval lower bound is above its upper bound".to_string(),
+            ));
+        }
+        if r.lo.canonical.is_nan() != r.hi.canonical.is_nan()
+            || !r.lo.unit.is_compatible_with(&r.hi.unit)
+        {
+            return Err(AbacusError::IncompatibleDimensions);
+        }
+        Ok(Self {
+            lo: r.lo,
+            hi: r.hi,
+            style: r.style,
+        })
+    }
+}
+
+#[cfg(feature = "serde")]
+impl From<Interval> for IntervalRepr {
+    fn from(i: Interval) -> Self {
+        Self {
+            lo: i.lo,
+            hi: i.hi,
+            style: i.style,
+        }
+    }
 }
 
 /// Threshold below which FMA error terms (`a*b - p` or `a - q*b`) can underflow into
@@ -200,6 +250,24 @@ fn check_interval_overflow(lo: f64, hi: f64, finite_operands: bool) -> Result<()
 impl Interval {
     /// An interval between two values, which must have compatible dimensions. The endpoints
     /// are ordered so `lo.canonical <= hi.canonical`.
+    /// The lower endpoint.
+    #[must_use]
+    pub fn lo(&self) -> &Value {
+        &self.lo
+    }
+
+    /// The upper endpoint.
+    #[must_use]
+    pub fn hi(&self) -> &Value {
+        &self.hi
+    }
+
+    /// How the interval is displayed.
+    #[must_use]
+    pub fn style(&self) -> IntervalStyle {
+        self.style
+    }
+
     pub fn new(a: Value, b: Value) -> Result<Self, AbacusError> {
         Self::new_with_style(a, b, IntervalStyle::Bracket)
     }
