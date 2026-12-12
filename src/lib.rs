@@ -1385,8 +1385,26 @@ impl Abacus {
     /// an intermediate `String` (reusing `out`'s buffer across keystrokes in live UIs).
     pub fn eval_into(&self, expr: &str, out: &mut String) -> Result<(), AbacusError> {
         let res = self.eval(expr)?;
-        let _ = self.format_result_into(&res, out);
+        let _ = self.format_result_with(&res, out, self.effective_sig_figs(expr));
         Ok(())
+    }
+
+    /// Significant figures to display for a result of `expr`: the fixed setting, or with
+    /// [`Abacus::follow_significant_figures`] the fewest written in `expr`.
+    fn effective_sig_figs(&self, expr: &str) -> Option<usize> {
+        #[cfg(feature = "sig-figs")]
+        {
+            self.significant_figures.or_else(|| {
+                self.follow_significant_figures
+                    .then(|| min_significant_figures_in_expr(expr))
+                    .flatten()
+            })
+        }
+        #[cfg(not(feature = "sig-figs"))]
+        {
+            let _ = expr;
+            None
+        }
     }
 
     /// Lenient "as-you-type" evaluation for live launcher/calculator UIs: strips leading
@@ -1434,6 +1452,23 @@ impl Abacus {
         res: &EvalResult,
         out: &mut impl std::fmt::Write,
     ) -> std::fmt::Result {
+        #[cfg(feature = "sig-figs")]
+        let sig_figs = self.significant_figures;
+        #[cfg(not(feature = "sig-figs"))]
+        let sig_figs = None;
+        self.format_result_with(res, out, sig_figs)
+    }
+
+    /// [`Abacus::format_result_into`] showing `sig_figs` significant figures, trailing zeros
+    /// included (`3.00`).
+    fn format_result_with(
+        &self,
+        res: &EvalResult,
+        out: &mut impl std::fmt::Write,
+        sig_figs: Option<usize>,
+    ) -> std::fmt::Result {
+        #[cfg(not(feature = "sig-figs"))]
+        let _ = sig_figs;
         let needs_interval_override = {
             #[cfg(feature = "intervals")]
             {
@@ -1468,7 +1503,7 @@ impl Abacus {
                     res.write_display_with_decimals_styled(out, decimals, unit_style, thousands)
                 } else {
                     #[cfg(feature = "sig-figs")]
-                    if let Some(sig_figs) = self.significant_figures {
+                    if let Some(sig_figs) = sig_figs {
                         return res.write_display_with_sig_figs_styled(
                             out, sig_figs, unit_style, thousands,
                         );

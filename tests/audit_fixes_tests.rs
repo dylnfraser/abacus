@@ -128,3 +128,18 @@ fn halves_round_away_from_zero_on_the_written_digits() {
     }
 }
 
+#[cfg(feature = "sig-figs")]
+#[test]
+fn following_significant_figures_keeps_trailing_zeros() {
+    let follow = Abacus::standard().with_follow_significant_figures(true);
+    assert_eq!(follow.eval_to_string("1.50 + 1.50").unwrap(), "3.00");
+    assert_eq!(follow.eval_to_string("2.0 * 3.0").unwrap(), "6.0");
+    assert_eq!(follow.eval_to_string("12.3 * 4.567").unwrap(), "56.2");
+    let mut out = String::new();
+    follow.eval_into("1.50 m + 1.50 m", &mut out).unwrap();
+    assert_eq!(out, "3.00 m");
+    // Matches the fixed setting.
+    let fixed = Abacus::standard().with_significant_figures(3);
+    assert_eq!(fixed.eval_to_string("1.50 + 1.50").unwrap(), "3.00");
+}
+
