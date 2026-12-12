@@ -99,7 +99,7 @@ fn articles_still_mean_one_or_per() {
     assert_eq!(display("A million dollars"), "$1000000");
     assert_eq!(display("an hour in minutes"), "60 min");
     assert_eq!(display("40 as a % of 200"), "20%");
-    assert_eq!(display("5 usd a second"), "5 $/s");
+    assert_eq!(display("5 usd a second"), "5 USD/s");
     assert_eq!(display("$50 an hour"), display("$50 / hour"));
 }
 

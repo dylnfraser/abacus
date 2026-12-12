@@ -224,7 +224,7 @@ fn test_currency_with_number_scales() {
 #[test]
 fn test_dimensional_currency_arithmetic() {
     let hourly = eval("$100 / 2 hours").unwrap();
-    assert_eq!(hourly.to_display(), "50 $/h");
+    assert_eq!(hourly.to_display(), "50 USD/h");
 
     let fuel = eval("(10 EUR / L) * 5 L").unwrap();
     assert_eq!(fuel.to_display(), "50 EUR");
@@ -348,7 +348,7 @@ fn test_update_rates_from_json_and_daily_caching() {
 #[test]
 fn test_per_division_operator() {
     let daily_rate = eval("a thousand dollars per day").unwrap();
-    assert_eq!(daily_rate.to_display(), "1000 $/d");
+    assert_eq!(daily_rate.to_display(), "1000 USD/d");
 
     let total = eval("(a thousand dollars per day) * 3 days").unwrap();
     assert_eq!(total.to_display(), "$3000");
@@ -405,17 +405,17 @@ fn test_rate_accumulation_in_duration() {
 fn test_a_and_an_as_rate_division() {
     // `a second` divides: 5 usd/s, not 5 usd*s.
     let rate1 = eval("5 usd a second").unwrap();
-    assert_eq!(rate1.to_display(), "5 $/s");
+    assert_eq!(rate1.to_display(), "5 USD/s");
 
     let rate2 = eval("$5 a second").unwrap();
-    assert_eq!(rate2.to_display(), "5 $/s");
+    assert_eq!(rate2.to_display(), "5 USD/s");
 
     let speed = eval("60 miles an hour").unwrap();
     assert_eq!(speed.to_display(), "60 mi/h");
 
     let wage = eval("$50 an hour").unwrap();
-    assert_eq!(wage.to_display(), "50 $/h");
+    assert_eq!(wage.to_display(), "50 USD/h");
 
     let daily = eval("a thousand dollars a day").unwrap();
-    assert_eq!(daily.to_display(), "1000 $/d");
+    assert_eq!(daily.to_display(), "1000 USD/d");
 }

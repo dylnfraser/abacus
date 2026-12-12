@@ -365,3 +365,64 @@ fn diagnostic_spans_lie_within_the_source() {
         assert!(d.to_string().starts_with(&d.error().to_string()), "{src:?}");
     }
 }
+
+/// Whether `shown` evaluates back to the same quantity as `v`.
+fn reads_back(calc: &Abacus, v: &Value, shown: &str) -> bool {
+    match calc.eval(shown) {
+        Ok(EvalResult::Scalar(w)) => {
+            w.unit.dimensions == v.unit.dimensions
+                && (w.canonical - v.canonical).abs() <= 1e-9 * v.canonical.abs()
+        }
+        _ => false,
+    }
+}
+
+/// Every displayed result can be typed back in and means the same quantity: compound
+/// denominators are grouped (`W/(m*K)`), `$` inside a compound unit is `USD`, and symbols that
+/// read as keywords (`pm`, `as`) are spelled out. Percentages are left out: `%` is not a unit
+/// that composes (`5%/%`).
+#[test]
+fn displayed_units_read_back_as_the_same_value() {
+    let calc = calc();
+    let symbols = [
+        "m", "km", "K", "W", "s", "h", "kg", "g", "mol", "N", "J", "Pa", "mi", "in", "ft", "L",
+        "$", "EUR", "€", "£", "picometer", "attosecond", "attometer", "petameter", "Hz", "A",
+        "V", "eV", "B", "°C",
+    ];
+    let mut rng = Rng::new(17);
+    for _ in 0..4000 {
+        let factors = 1 + rng.below(3);
+        let mut expr = format!("{}", 1.0 + rng.below(9000) as f64 / 7.0);
+        for i in 0..factors {
+            let op = if i == 0 || rng.below(2) == 0 { " " } else { " / " };
+            let sym = rng.pick(&symbols);
+            let power = match rng.below(6) {
+                0 => "^2",
+                1 => "^-1",
+                _ => "",
+            };
+            expr.push_str(&format!("{op}{sym}{power}"));
+        }
+        let Ok(EvalResult::Scalar(v)) = calc.eval(&expr) else {
+            continue;
+        };
+        if v.canonical == 0.0 || !v.canonical.is_finite() {
+            continue;
+        }
+        let shown = v.to_string();
+        assert!(reads_back(&calc, &v, &shown), "{expr} -> {shown}");
+    }
+    // Every unit the registry knows, on its own.
+    for sym in calc.units().symbols() {
+        let Ok(v) = calc.units().value(2.0, sym) else {
+            continue;
+        };
+        let shown = v.to_string();
+        assert!(reads_back(&calc, &v, &shown), "{sym} -> {shown}");
+    }
+    // Prefixed units that clash with keywords.
+    for name in ["picometer", "petameter", "attometer", "attosecond"] {
+        let v = calc.eval_scalar(&format!("3 {name}")).unwrap();
+        assert_eq!(v.to_string(), format!("3 {name}"));
+    }
+}

@@ -267,7 +267,7 @@ Abacus has 30 currencies. Symbols print as prefixes (`$100`), and each currency 
 | `$50 + €20 in USD`          | `$72.43`    | Mixed currency addition converted to USD              |
 | `50 EUR in JPY`             | `8867 JPY`  | 0-decimal display for zero-cent currencies            |
 | `20 pounds sterling in USD` | `$26.69`    | Multi-word currency names                             |
-| `$100 / 2 hours`            | `50 $/h`    | Dimensional currency rate                             |
+| `$100 / 2 hours`            | `50 USD/h`    | Dimensional currency rate                             |
 | `(10 EUR / L) * 5 L`        | `50 EUR`    | Volumetric price cancellation                         |
 
 ### Number Scales, Natural Articles & Division ("per")
@@ -282,8 +282,8 @@ Scale words, `a`/`an` and `per` are understood:
 | `a dozen`                               | `12`            | Dozen multiplier                        |
 | `a dollar`                              | `$1`            | Singular currency unit                  |
 | `an hour in minutes`                    | `60 min`        | Indefinite article `"an"` as `1`        |
-| `a thousand dollars per day`            | `1000 $/d`      | `"per"` as division operator `/`        |
-| `5 usd a second`                        | `5 $/s`         | `"a"` as rate division operator         |
+| `a thousand dollars per day`            | `1000 USD/d`      | `"per"` as division operator `/`        |
+| `5 usd a second`                        | `5 USD/s`         | `"a"` as rate division operator         |
 | `60 miles an hour`                      | `60 mi/h`       | `"an"` as rate division operator        |
 | `5 usd per second in 20 days`           | `$8640000`      | Rate accumulation over time duration    |
 | `5 usd a second in 20 days`             | `$8640000`      | Accumulation with `"a"` rate syntax     |
@@ -356,7 +356,7 @@ let calc = Abacus::standard().with_common_speed_overrides();
 | `100 km / 1 h`               | `100 km/h`           | `100 kmph`         | Metric road speed abbreviation                 |
 | `60 miles per hour in km/h`  | `96.56064 km/h`      | `96.56064 kmph`    | Speed conversion with target override          |
 | `[50 mi/h, 70 mi/h]`         | `[50 mi/h, 70 mi/h]` | `[50 mph, 70 mph]` | Interval endpoints formatting                  |
-| `a thousand dollars per day` | `1000 $/d`           | `1000 $/day`       | Custom rate override (`"$/d"` $\to$ `"$/day"`) |
+| `a thousand dollars per day` | `1000 USD/d`           | `1000 $/day`       | Custom rate override (`"$/d"` $\to$ `"$/day"`) |
 
 ### Interval Arithmetic
 

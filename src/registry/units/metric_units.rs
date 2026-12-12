@@ -767,6 +767,12 @@ pub(crate) fn match_prefixed_unit(
     None
 }
 
+/// Whether a prefixed unit symbol would be read back as a keyword: `am`/`pm` (any case) after a
+/// number are times of day, and `as` converts.
+fn clashes_with_keyword(symbol: &str) -> bool {
+    symbol.eq_ignore_ascii_case("am") || symbol.eq_ignore_ascii_case("pm") || symbol == "as"
+}
+
 /// Resolves and caches an immutable standard SI/IEC prefixed unit (`fm`, `μWh`, `YiB`, …) in a
 /// process-wide cache keyed by inline `Sym` (zero key heap allocation).
 pub(crate) fn resolve_standard_prefixed_unit(symbol: &str) -> Option<Arc<Unit>> {
@@ -787,11 +793,19 @@ pub(crate) fn resolve_standard_prefixed_unit(symbol: &str) -> Option<Arc<Unit>> 
         return Some(Arc::clone(cached));
     }
 
+    // Symbols that read back as something else (`pm`/`am`/`Pm` are times of day, `as` is the
+    // conversion keyword) are displayed by name (`picometer`) so results can be re-entered.
+    let display = if clashes_with_keyword(key.as_str()) {
+        let name = base.names.split('|').next().unwrap_or(base.alias);
+        UnitExpr::single(format!("{}{name}", pref.name))
+    } else {
+        UnitExpr::single(key.clone())
+    };
     let unit = Arc::new(Unit {
         scalar: pref.scale(base.scalar),
         offset: 0.0,
         dimensions: Dimensions::from_i8_9(base.dims),
-        display: UnitExpr::single(key.clone()),
+        display,
     });
 
     let mut guard = lock.write().unwrap_or_else(PoisonError::into_inner);

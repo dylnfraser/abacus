@@ -808,10 +808,20 @@ impl UnitExpr {
             style,
         ) {
             (true, true, _) => Ok(()),
+            // A lone `$` is written before the amount (`$5`); everywhere else it is `USD`.
+            (false, true, _) if self.is_single("$") => f.write_str("$"),
             (false, true, _) => write!(f, "{numerator}"),
+            // `/` binds only to the next symbol, so a denominator of several units is grouped
+            // (`W/(m*K)`, not `W/m*K`, which reads back as `W*K/m`).
+            (true, false, UnitStyle::Fractional) if denominator.has_several_bases() => {
+                write!(f, "1/({denominator})")
+            }
             (true, false, UnitStyle::Fractional) => write!(f, "1/{denominator}"),
             (true, false, _) => write!(f, "{reciprocal}"),
             (false, false, UnitStyle::Exponential) => write!(f, "{numerator}*{reciprocal}"),
+            (false, false, _) if denominator.has_several_bases() => {
+                write!(f, "{numerator}/({denominator})")
+            }
             (false, false, _) => write!(f, "{numerator}/{denominator}"),
         }
     }
@@ -831,8 +841,24 @@ impl std::fmt::Display for UnitExpr {
     }
 }
 
+/// A symbol as written inside a compound unit or power. `$` is only read as a currency directly
+/// before an amount (`$5`), so `$^2` or `m*$` would read back as `($5)^2`; those use `USD`.
+fn in_compound(sym: &str) -> std::borrow::Cow<'_, str> {
+    match sym.strip_prefix('$') {
+        Some(rest) if rest.is_empty() || rest.starts_with('^') => format!("USD{rest}").into(),
+        _ => sym.into(),
+    }
+}
+
 /// Renders a list of unit symbols, collapsing repeats into exponents (`m*m` → `m^2`).
 struct UnitList<'a>(&'a [Sym]);
+
+impl UnitList<'_> {
+    /// Whether this list renders as more than one factor (`m*K`, not `m^2`).
+    fn has_several_bases(&self) -> bool {
+        self.0.iter().any(|u| *u != self.0[0])
+    }
+}
 
 impl std::fmt::Display for UnitList<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -846,6 +872,7 @@ impl std::fmt::Display for UnitList<'_> {
                 write!(f, "*")?;
             }
             let count = units[i..].iter().filter(|u| *u == unit).count();
+            let unit = in_compound(unit.as_str());
             if count == 1 {
                 write!(f, "{unit}")?;
             } else {
@@ -879,7 +906,7 @@ impl std::fmt::Display for ReciprocalList<'_> {
                 write!(f, "*")?;
             }
             first = false;
-            write!(f, "{base}^{}", ExponentDisplay(-total))?;
+            write!(f, "{}^{}", in_compound(base), ExponentDisplay(-total))?;
         }
         Ok(())
     }
@@ -1337,8 +1364,8 @@ mod tests {
             .divide(&UnitExpr::single("s").powf(2.0));
         let area = UnitExpr::single("m").powf(2.0);
         let cases = [
-            (UnitStyle::Fractional, ["1/cm", "m/s", "kg/m*s^2", "m^2"]),
-            (UnitStyle::Mixed, ["cm^-1", "m/s", "kg/m*s^2", "m^2"]),
+            (UnitStyle::Fractional, ["1/cm", "m/s", "kg/(m*s^2)", "m^2"]),
+            (UnitStyle::Mixed, ["cm^-1", "m/s", "kg/(m*s^2)", "m^2"]),
             (
                 UnitStyle::Exponential,
                 ["cm^-1", "m*s^-1", "kg*m^-1*s^-2", "m^2"],

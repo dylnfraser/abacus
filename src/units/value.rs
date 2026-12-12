@@ -611,7 +611,12 @@ impl Value {
             return self.clone();
         }
         let current_unit_str = self.unit.display.render();
-        if let Some(replacement) = overrides.get(&current_unit_str) {
+        let replacement = overrides.get(&current_unit_str).or_else(|| {
+            // Patterns written for the older rendering (`$/d`, `W/m*K`) still match.
+            let legacy = legacy_unit_rendering(&current_unit_str)?;
+            overrides.get(&legacy)
+        });
+        if let Some(replacement) = replacement {
             let mut new_unit = (*self.unit).clone();
             new_unit.display = UnitExpr::single(replacement);
             Self {
@@ -622,6 +627,30 @@ impl Value {
             self.clone()
         }
     }
+}
+
+/// `unit` as rendered before compound denominators were grouped and `$` was written `USD`
+/// inside compound units (`USD/(m*K)` -> `$/m*K`), or `None` if that is the same text.
+fn legacy_unit_rendering(unit: &str) -> Option<String> {
+    let mut out = String::with_capacity(unit.len());
+    let mut rest = unit;
+    while let Some(i) = rest.find("USD") {
+        let before = &rest[..i];
+        let after = &rest[i + 3..];
+        let bounded = |c: Option<char>| c.is_none_or(|c| !c.is_alphanumeric() && c != '_');
+        out.push_str(before);
+        out.push_str(
+            if bounded(before.chars().last()) && bounded(after.chars().next()) {
+                "$"
+            } else {
+                "USD"
+            },
+        );
+        rest = after;
+    }
+    out.push_str(rest);
+    let out = out.replace("/(", "/").replace(')', "");
+    (out != unit).then_some(out)
 }
 
 /// Whether `sym` is written before the number, as with `$` and `€`.

@@ -213,7 +213,7 @@ fn currencies() {
             ("$50 + €20 in USD", "$72.43"),
             ("50 EUR in JPY", "8867 JPY"),
             ("20 pounds sterling in USD", "$26.69"),
-            ("$100 / 2 hours", "50 $/h"),
+            ("$100 / 2 hours", "50 USD/h"),
             ("(10 EUR / L) * 5 L", "50 EUR"),
         ],
     );
@@ -230,8 +230,8 @@ fn number_scales_articles_and_per() {
             ("a dozen", "12"),
             ("a dollar", "$1"),
             ("an hour in minutes", "60 min"),
-            ("a thousand dollars per day", "1000 $/d"),
-            ("5 usd a second", "5 $/s"),
+            ("a thousand dollars per day", "1000 USD/d"),
+            ("5 usd a second", "5 USD/s"),
             ("60 miles an hour", "60 mi/h"),
             ("5 usd per second in 20 days", "$8640000"),
             ("5 usd a second in 20 days", "$8640000"),
@@ -322,7 +322,7 @@ fn display_overrides() {
             "[50 mi/h, 70 mi/h]",
             "[50 mph, 70 mph]",
         ),
-        ("a thousand dollars per day", "1000 $/d", "1000 $/day"),
+        ("a thousand dollars per day", "1000 USD/d", "1000 $/day"),
     ];
     for (expr, plain, overridden) in rows {
         assert_eq!(std.eval(expr).unwrap().to_display(), plain, "{expr}");

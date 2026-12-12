@@ -1831,7 +1831,7 @@ mod tests {
             crate::eval("100 km/h / 5 s to km/h/s")
                 .unwrap()
                 .to_display(),
-            "20 km/h*s"
+            "20 km/(h*s)"
         );
     }
 
@@ -1905,7 +1905,7 @@ mod tests {
     fn currencies_and_business_days_are_not_consolidated() {
         assert_eq!(
             crate::eval("5 USD * 3 EUR").unwrap().to_display(),
-            "15 $*EUR"
+            "15 USD*EUR"
         );
         assert_eq!(
             crate::eval("1 h * 2 bdays").unwrap().to_display(),
