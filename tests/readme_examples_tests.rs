@@ -597,3 +597,89 @@ fn compiled_expressions_and_diagnostics() {
         "cannot perform operation on incompatible dimensions\n  5 m + 3 s\n      ^\n  note: m + s"
     );
 }
+
+/// Every `expr -> result` line in the README's `text` blocks (including a result on the next
+/// line, as the hash examples use) and every row of its `| Expression | Result |` tables, so
+/// example outputs can't drift unnoticed. Set
+/// `ABACUS_README_EXACT=1` to also report results that only match within the libm tolerance.
+#[test]
+fn readme_text_blocks_match_the_engine() {
+    let readme = include_str!("../README.md");
+    let calc = anchored();
+    let exact = std::env::var_os("ABACUS_README_EXACT").is_some();
+    let mut failures = Vec::new();
+    let mut checked = 0;
+    let mut in_text = false;
+    let mut pending: Option<String> = None;
+    let mut in_table = false;
+    for line in readme.lines() {
+        // `| Expression | Result | … |` tables: each row's first two cells.
+        let cells: Vec<&str> = line.split('|').map(str::trim).collect();
+        if cells.len() > 3 && cells[0].is_empty() {
+            if cells[1] == "Expression" {
+                in_table = cells[2] == "Result";
+                continue;
+            }
+            if in_table && cells[1].starts_with('`') {
+                let expr = cells[1].trim_matches('`');
+                let expected = cells[2].trim_matches('`');
+                checked += 1;
+                match calc.eval(expr) {
+                    Ok(res) => {
+                        let actual = res.to_display();
+                        let ok = if exact {
+                            actual == expected
+                        } else {
+                            common::same_outcome(expected, &actual)
+                        };
+                        if !ok {
+                            failures.push(format!("`{expr}`: README `{expected}`, engine `{actual}`"));
+                        }
+                    }
+                    Err(err) => {
+                        failures.push(format!("`{expr}`: README `{expected}`, engine error {err}"));
+                    }
+                }
+            }
+            continue;
+        }
+        in_table = false;
+        if let Some(fence) = line.strip_prefix("```") {
+            in_text = !in_text && fence == "text";
+            pending = None;
+            continue;
+        }
+        let line = line.trim();
+        // Skip prose, comments and REPL transcripts (`› …`).
+        if !in_text || line.is_empty() || line.starts_with("//") || line.starts_with('›') {
+            continue;
+        }
+        let Some((lhs, expected)) = line.split_once("->") else {
+            pending = Some(line.to_string());
+            continue;
+        };
+        let lhs = lhs.trim();
+        let Some(expr) = (if lhs.is_empty() { pending.take() } else { Some(lhs.to_string()) })
+        else {
+            continue;
+        };
+        let expected = expected.trim();
+        checked += 1;
+        match calc.eval(&expr) {
+            Ok(res) => {
+                let actual = res.to_display();
+                let ok = if exact {
+                    actual == expected
+                } else {
+                    common::same_outcome(expected, &actual)
+                };
+                if !ok {
+                    failures.push(format!("`{expr}`: README `{expected}`, engine `{actual}`"));
+                }
+            }
+            Err(err) => failures.push(format!("`{expr}`: README `{expected}`, engine error {err}")),
+        }
+    }
+    assert!(checked > 40, "only {checked} README examples found");
+    assert!(failures.is_empty(), "README mismatches:\n{}", failures.join("\n"));
+}

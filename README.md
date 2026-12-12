@@ -460,13 +460,13 @@ mean(10 degC, 20 degC)             -> 15 °C
 std(10 degC, 20 degC)              -> 7.0710678118654755 K
 
 // Distributions
-normpdf(0, 0, 1)                   -> 0.39894228040143265
-normcdf(1.96, 0, 1)                -> 0.9750021048517794
+normpdf(0, 0, 1)                   -> 0.3989422804014327
+normcdf(1.96, 0, 1)                -> 0.9750021048517795
 invnorm(0.975, 0, 1)               -> 1.9599639845400538
 poissonpdf(3, 2)                   -> 0.22404180765538775
-poissonpdf(200, 180)               -> 0.010556778614080506
+poissonpdf(200, 180)               -> 0.010556778614080504
 binompdf(2000, 0.5, 1000)          -> 0.017839011145854337
-chisqcdf(1e6, 1e6)                 -> 0.5001880631966019
+chisqcdf(1e6, 1e6)                 -> 0.5001880631966055
 ```
 
 Distribution signatures. The probability comes first in the inverse functions (`invt(p, df)`) and the parameters come first in the others (`tcdf(df, t)`), as on the TI-84:
@@ -522,11 +522,11 @@ The confidence level defaults to 95%. Stats forms accept `0.9` or `90%`. Data fo
 
 ```text
 ZTestData(10 m, 2 m, 12 m, 14 m, 10 m, 16 m)
-  -> { mean: 13 m, n: 4, p: 0.0026997960632601905, p_value: 0.0026997960632601905, z: 3 }
+  -> { mean: 13 m, n: 4, p: 0.0026997960632601918, p_value: 0.0026997960632601918, z: 3 }
 
-ZTestData(10 m, 2 m, 12 m, 14 m, 10 m, 16 m).p_value -> 0.0026997960632601905
-TTest(100 m, 105 m, 15 m, 25).p                      -> 0.10858012302472296
-TInterval(10 m, 12 m, 11 m, 14 m)                    -> [9.032469116203984 m, 14.467530883796016 m]
+ZTestData(10 m, 2 m, 12 m, 14 m, 10 m, 16 m).p_value -> 0.0026997960632601918
+TTest(100 m, 105 m, 15 m, 25).p                      -> 0.10858012302472288
+TInterval(10 m, 12 m, 11 m, 14 m)                    -> [9.032469116203986 m, 14.467530883796014 m]
 TInterval(10 m, 12 m, 11 m, 14 m, 90%)               -> [9.74043339576468 m, 13.75956660423532 m]
 ZInterval(100 m, 15 m, 100)                          -> [97.06005402318992 m, 102.93994597681008 m]
 1-PropZInt(45, 100)                                  -> [0.3524930229100607, 0.5475069770899393]
@@ -551,9 +551,9 @@ predict(5, 1, 2, 3, 2, 4, 6)                                       -> 10
 These use Excel's sign conventions. Like Excel's `NPV`, `npv` discounts the first cash flow.
 
 ```text
-pmt(0.05/12, 360, 200000)          -> -1073.6432460242781
-npv(0.1, -100, 50, 60)             -> -4.507888805409458
-irr(-100, 60, 60)                  -> 0.13066238629180754
+pmt(0.05/12, 360, 200000)          -> -1073.643246024278
+npv(0.1, -100, 50, 60)             -> -4.507888805409485
+irr(-100, 60, 60)                  -> 0.1306623862918075
 ```
 
 `irr` reports an error when the cash flows have no sign change or the solver does not converge; with several roots it returns the one reached from a 10% starting guess.
