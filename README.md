@@ -579,6 +579,9 @@ $ abacus "10 N * 5 m" "1 km in m"
 50 J
 1000 m
 
+$ abacus 5 km in m        # unquoted words that aren't expressions alone are joined
+5000 m
+
 $ printf '2+2\n5 ft 3 in\n' | abacus
 4
 5.25 ft

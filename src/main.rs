@@ -33,10 +33,12 @@ mod cli_options;
 const USAGE_HEAD: &str = "\
 Usage: abacus [OPTIONS] [EXPRESSION]...
 
-Evaluates each EXPRESSION (quote expressions containing spaces or shell
-metacharacters). With no expressions, reads one expression per line from
-stdin; blank lines and lines starting with '#' are skipped. Variables
-assigned with `name = expr` persist across expressions.
+Evaluates each EXPRESSION. Unquoted words that are not expressions on their
+own are joined into one (abacus 5 m + 3 m); otherwise, and whenever a word
+starts with '-', each argument is a separate expression. Quote expressions that
+contain shell metacharacters (*, (, ), <, >). With no expressions, reads one
+expression per line from stdin; blank lines and lines starting with '#' are
+skipped. Variables assigned with `name = expr` persist across expressions.
 
 Options:";
 
@@ -162,6 +164,19 @@ fn run_demo(calc: &Abacus) -> bool {
     ok
 }
 
+/// The arguments joined into one expression, when there are several, none starts with `-` (as
+/// in `abacus 5 -3`), and some are not expressions on their own (`+`, `km`, `in`: no number,
+/// or an error): the shell split one unquoted expression into words. Separately quoted complete expressions
+/// (`abacus "5 km" "3 m"`) are left alone.
+fn joined_expression(calc: &Abacus, exprs: &[String]) -> Option<String> {
+    (exprs.len() > 1
+        && !exprs.iter().any(|e| e.starts_with('-'))
+        && exprs
+            .iter()
+            .any(|e| !e.contains(|c: char| c.is_ascii_digit()) || calc.eval(e).is_err()))
+    .then(|| exprs.join(" "))
+}
+
 /// Evaluates one expression, printing the result to stdout or the error to stderr.
 fn eval_one(calc: &mut Abacus, expr: &str) -> bool {
     match calc.eval_mut_detailed(expr) {
@@ -231,7 +246,14 @@ fn main() -> ExitCode {
                 }
             }
         }
+    } else if let Some(joined) = joined_expression(&calc, &args.exprs)
+        && let Ok(res) = calc.eval_mut(&joined)
+    {
+        // `abacus 5 m + 3 m` without quotes: the shell splits one expression into words.
+        out!("{}", calc.format_result(&res));
     } else {
+        // Separately quoted expressions (`abacus "x = 5" "x * 2"`), or words that don't form
+        // one expression together.
         for expr in &args.exprs {
             ok &= eval_one(&mut calc, expr);
         }
