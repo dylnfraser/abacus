@@ -800,7 +800,7 @@ fn needs_private_dir(cache_path: &Path) -> bool {
 /// that is not accessible to group/other (or create one with mode `0700`).
 #[cfg(unix)]
 fn check_private_dir(dir: &Path, create: bool) -> Result<(), AbacusError> {
-    use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+    use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
 
     if create && std::fs::symlink_metadata(dir).is_err() {
         std::fs::DirBuilder::new()
@@ -814,13 +814,27 @@ fn check_private_dir(dir: &Path, create: bool) -> Result<(), AbacusError> {
     let meta = std::fs::symlink_metadata(dir).map_err(|e| {
         AbacusError::EvaluationError(format!("currency cache dir unavailable: {e}"))
     })?;
-    if !meta.is_dir() || meta.permissions().mode() & 0o077 != 0 {
+    // Another user could create the directory first (with mode 0700, so the mode check alone
+    // passes) and plant a rates file; it must belong to us.
+    if !meta.is_dir() || meta.permissions().mode() & 0o077 != 0 || meta.uid() != current_uid() {
         return Err(AbacusError::EvaluationError(format!(
-            "refusing to use shared currency cache dir {} (must be a private 0700 directory)",
+            "refusing to use shared currency cache dir {} (must be a private 0700 directory \
+             owned by the current user)",
             dir.display()
         )));
     }
     Ok(())
+}
+
+/// The real user id of this process.
+#[cfg(unix)]
+fn current_uid() -> u32 {
+    unsafe extern "C" {
+        // POSIX `getuid` always succeeds and has no preconditions. `uid_t` is a `u32` on every
+        // Unix Rust supports.
+        safe fn getuid() -> u32;
+    }
+    getuid()
 }
 
 #[cfg(not(unix))]
@@ -1033,5 +1047,20 @@ mod tests {
         assert_eq!(parse_iso_date_days("2023-02-29"), None);
         assert_eq!(parse_iso_date_days("2026-13-01"), None);
         assert_eq!(parse_iso_date_days("26-10-20"), None);
+    }
+}
+
+#[cfg(all(test, unix))]
+mod private_dir_tests {
+    use super::{check_private_dir, current_uid};
+    use std::os::unix::fs::MetadataExt;
+
+    #[test]
+    fn our_own_private_dir_is_accepted() {
+        let dir = std::env::temp_dir().join(format!("abacus-owner-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        check_private_dir(&dir, true).unwrap();
+        assert_eq!(std::fs::metadata(&dir).unwrap().uid(), current_uid());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }
