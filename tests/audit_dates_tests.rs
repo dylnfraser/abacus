@@ -89,7 +89,7 @@ fn default_timezone_converts_the_reference_instant() {
         .with_default_timezone(est.clone());
     let now = date(&c, "now");
     assert_eq!(ymd_hm(&now), (2026, 10, 21, 10, 0));
-    assert_eq!(now.timezone.as_ref().unwrap().name, "EST");
+    assert_eq!(now.timezone.as_ref().unwrap().name(), "EST");
     assert_eq!(ymd_hm(&date(&c, "in 1 hour")), (2026, 10, 21, 11, 0));
     assert_eq!(ymd_hm(&date(&c, "today")), (2026, 10, 21, 0, 0));
 
@@ -102,13 +102,13 @@ fn default_timezone_converts_the_reference_instant() {
 #[test]
 fn system_clock_helpers_are_consistent() {
     let local = TimeZone::local();
-    assert!(local.offset_minutes.abs() <= TimeZone::MAX_OFFSET_MINUTES);
+    assert!(local.offset_minutes().abs() <= TimeZone::MAX_OFFSET_MINUTES);
     let now = Date::now();
     let today = Date::today();
     assert_eq!(today.time, abacus::Time::default());
     assert!((now.to_epoch_days() - today.to_epoch_days()).abs() <= 1);
     assert_eq!(
-        Date::now_utc().timezone.unwrap().offset_minutes,
+        Date::now_utc().timezone.unwrap().offset_minutes(),
         0,
         "now_utc is labelled UTC"
     );
@@ -234,9 +234,9 @@ fn spaced_meridiem_times() {
 #[cfg(feature = "units")]
 #[test]
 fn timezone_offsets_are_validated() {
-    assert_eq!(TimeZone::parse("+0530").unwrap().offset_minutes, 330);
-    assert_eq!(TimeZone::parse("-04:00").unwrap().offset_minutes, -240);
-    assert_eq!(TimeZone::parse("UTC+2").unwrap().offset_minutes, 120);
+    assert_eq!(TimeZone::parse("+0530").unwrap().offset_minutes(), 330);
+    assert_eq!(TimeZone::parse("-04:00").unwrap().offset_minutes(), -240);
+    assert_eq!(TimeZone::parse("UTC+2").unwrap().offset_minutes(), 120);
     for bad in ["+99", "+05:-30", "+15:00", "+05:60", "+5:3", "+123"] {
         assert!(TimeZone::parse(bad).is_err(), "{bad}");
     }
@@ -261,7 +261,11 @@ fn additional_timezone_abbreviations() {
         ("CST", -360),
         ("BST", 60),
     ] {
-        assert_eq!(TimeZone::parse(name).unwrap().offset_minutes, off, "{name}");
+        assert_eq!(
+            TimeZone::parse(name).unwrap().offset_minutes(),
+            off,
+            "{name}"
+        );
     }
 }
 
@@ -272,14 +276,14 @@ fn from_str_rejects_trailing_garbage_and_bad_times() {
     assert!(Date::from_str("2026-01-01 25:00").is_err());
     assert!(Date::from_str("2026-01-01 10:61").is_err());
     let tz_only = Date::from_str("2026-01-01 EST").unwrap();
-    assert_eq!(tz_only.timezone.unwrap().name, "EST");
+    assert_eq!(tz_only.timezone.unwrap().name(), "EST");
     let c = calc();
     assert!(c.eval("@2026-08-07 10:00 garbage@").is_err());
     let d = date(&c, "07-08-2026 EST");
-    assert_eq!(d.timezone.unwrap().name, "EST");
+    assert_eq!(d.timezone.unwrap().name(), "EST");
     let iso = date(&c, "2026-08-07T10:00:00Z");
     assert_eq!(ymd_hm(&iso), (2026, 8, 7, 10, 0));
-    assert_eq!(iso.timezone.unwrap().offset_minutes, 0);
+    assert_eq!(iso.timezone.unwrap().offset_minutes(), 0);
 }
 
 // No silent truncation/saturation

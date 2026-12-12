@@ -158,7 +158,7 @@ fn test_notation_modes() {
 fn test_default_timezone_configuration() {
     let est = TimeZone::parse("EST").unwrap();
     let calc = Abacus::standard().with_default_timezone(est);
-    assert_eq!(calc.default_timezone().as_ref().unwrap().name, "EST");
+    assert_eq!(calc.default_timezone().as_ref().unwrap().name(), "EST");
 
     // A bare date takes the default timezone.
     let res = calc.eval("07-08-2026").unwrap();
@@ -243,7 +243,7 @@ fn test_in_place_mutator_methods() {
     assert_eq!(calc.notation(), Notation::Engineering);
 
     calc.set_default_timezone(Some(TimeZone::parse("EST").unwrap()));
-    assert_eq!(calc.default_timezone().as_ref().unwrap().name, "EST");
+    assert_eq!(calc.default_timezone().as_ref().unwrap().name(), "EST");
 
     calc.set_weekend(WeekendDays::FridaySaturday);
     assert_eq!(calc.weekend(), WeekendDays::FridaySaturday);

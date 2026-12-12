@@ -406,7 +406,7 @@ How dates are read:
 - Adding `month(s)`/`mo` or `year(s)`/`yr` to a date moves by calendar months, clamped to the end of the month. Converted to fixed units, they use Gregorian averages (year = 365.2425 d, month = year / 12). Subtracting two dates gives whole days in `d` when exact, otherwise `h`, `min` or `s`.
 - `workdays(a, b)` counts business days after `a` up to and including `b`, matching `a + n business days`. It is negative when `b` is before `a`.
 - `next X` and `last X` are the nearest occurrence strictly after or before today. `this X` is X in the current Monday-to-Sunday week.
-- Timezone abbreviations are fixed offsets and DST is not inferred, so write `EDT` for US Eastern summer time. IST is India (+05:30), CST is US Central (−06:00) and BST is British Summer Time (+01:00). Numeric offsets (`+02:00`, `-0400`) must be within ±14:00.
+- City and IANA names follow daylight saving (US/Canada, EU/UK, south-eastern Australia, New Zealand and Egypt rules), so `12:00 UTC in New York` is `08:00 EDT` in July and `07:00 EST` in January. The current rules are applied to every year. Abbreviations are fixed offsets and DST is not inferred from them, so `EST` is always −05:00; write `EDT` for US Eastern summer time. IST is India (+05:30), CST is US Central (−06:00) and BST is British Summer Time (+01:00). Numeric offsets (`+02:00`, `-0400`) must be within ±14:00.
 
 ### Events and Named Dates
 

@@ -61,7 +61,7 @@ use std::sync::Arc;
 pub use error::{AbacusError, Diagnostic};
 pub use registry::unit_registry::UnitRegistry;
 #[cfg(feature = "date")]
-pub use units::date::{Date, DateFormat, DayOfWeek, Time, TimeZone, WeekendDays};
+pub use units::date::{Date, DateFormat, DayOfWeek, DstRule, Time, TimeZone, WeekendDays};
 #[cfg(feature = "hash-results")]
 pub use units::hash::Hash;
 #[cfg(feature = "intervals")]

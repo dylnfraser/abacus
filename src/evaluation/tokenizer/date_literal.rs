@@ -1294,26 +1294,26 @@ mod tests {
             .unwrap();
         assert_eq!(len, "3pm Tokyo".len());
         assert_eq!(d.time, Time::from_hms(15, 0, 0));
-        assert_eq!(d.timezone, Some(TimeZone::new("JST", 540)));
+        assert_eq!(d.timezone, Some(TimeZone::new("JST", 540).unwrap()));
 
         let (d, len) = try_parse_date_literal_with_anchor("14:00 London", opts)
             .unwrap()
             .unwrap();
         assert_eq!(len, "14:00 London".len());
         assert_eq!(d.time, Time::from_hms(14, 0, 0));
-        assert_eq!(d.timezone, Some(TimeZone::new("GMT", 0)));
+        assert_eq!(d.timezone, Some(TimeZone::parse("London").unwrap()));
 
         let (d, len) = try_parse_date_literal_with_anchor("14:00 America/New_York + 1h", opts)
             .unwrap()
             .unwrap();
         assert_eq!(len, "14:00 America/New_York".len());
-        assert_eq!(d.timezone, Some(TimeZone::new("EST", -300)));
+        assert_eq!(d.timezone, Some(TimeZone::parse("New York").unwrap()));
 
         let (d, len) = try_parse_date_literal_with_anchor("3pm New York+1 hour", opts)
             .unwrap()
             .unwrap();
         assert_eq!(len, "3pm New York".len());
-        assert_eq!(d.timezone, Some(TimeZone::new("EST", -300)));
+        assert_eq!(d.timezone, Some(TimeZone::parse("New York").unwrap()));
 
         // Must NOT swallow conversion keywords (`in`, `to`, `as`).
         let (d, len) = try_parse_date_literal_with_anchor("3pm in Tokyo", opts)

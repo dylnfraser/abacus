@@ -109,25 +109,305 @@ impl WeekendDays {
     }
 }
 
-/// A named timezone with a fixed offset from UTC, in minutes.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+/// A daylight-saving rule attached to a [`TimeZone`].
+///
+/// The current rule of each region is applied to every year (except [`DstRule::Egypt`], which
+/// only applies from 2023, when Egypt reinstated daylight saving), so instants before the rule was
+/// adopted may be off by an hour.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[non_exhaustive]
+pub enum DstRule {
+    /// No daylight saving: the standard offset applies all year.
+    #[default]
+    None,
+    /// United States and Canada: from 02:00 local time on the second Sunday in March to 02:00
+    /// local time on the first Sunday in November.
+    UnitedStates,
+    /// European Union, United Kingdom, Ireland and Portugal: from 01:00 UTC on the last Sunday in
+    /// March to 01:00 UTC on the last Sunday in October.
+    Europe,
+    /// South-eastern Australia (southern hemisphere): from 02:00 standard time on the first Sunday
+    /// in October to 03:00 daylight time on the first Sunday in April.
+    Australia,
+    /// New Zealand (southern hemisphere): from 02:00 standard time on the last Sunday in September
+    /// to 03:00 daylight time on the first Sunday in April.
+    NewZealand,
+    /// Egypt (2023 onward): from 00:00 on the last Friday in April to 24:00 on the last Thursday
+    /// in October.
+    Egypt,
+}
+
+/// The epoch day of the `n`th (1-based, or -1 for the last) ISO weekday `dow` of a month.
+fn nth_weekday_epoch_day(year: i32, month: u32, dow: u32, n: i8) -> i64 {
+    // 1970-01-01 (epoch day 0) was a Thursday (ISO 4).
+    let iso_dow = |day: i64| (day + 3).rem_euclid(7) + 1;
+    if n > 0 {
+        let first = date_to_epoch_days(year, month, 1);
+        let delta = (i64::from(dow) - iso_dow(first)).rem_euclid(7);
+        first + delta + 7 * i64::from(n - 1)
+    } else {
+        let last = date_to_epoch_days(year, month, days_in_month(year, month));
+        last - (iso_dow(last) - i64::from(dow)).rem_euclid(7)
+    }
+}
+
+impl DstRule {
+    /// Every rule that observes daylight saving.
+    pub const OBSERVING: [Self; 5] = [
+        Self::UnitedStates,
+        Self::Europe,
+        Self::Australia,
+        Self::NewZealand,
+        Self::Egypt,
+    ];
+
+    /// The rule whose daylight-saving period in `year`, for a zone with standard offset
+    /// `std_minutes`, starts at `start_utc_ms` and ends at `end_utc_ms` (for southern-hemisphere
+    /// zones the start falls after the end), if any.
+    ///
+    /// Lets callers that have a full tz database (such as Foundation on Apple platforms) map an
+    /// IANA zone the engine doesn't list by name onto one of its rules.
+    #[must_use]
+    pub fn matching(
+        year: i32,
+        std_minutes: i32,
+        start_utc_ms: i64,
+        end_utc_ms: i64,
+    ) -> Option<Self> {
+        Self::OBSERVING.into_iter().find(|rule| {
+            rule.transitions_utc(year, std_minutes) == Some((start_utc_ms, end_utc_ms))
+        })
+    }
+
+    /// The `[start, end)` UTC instants (ms) of daylight saving in `year` for a zone whose standard
+    /// offset is `std_minutes`. For southern-hemisphere rules `start` falls after `end`.
+    #[must_use]
+    pub fn transitions_utc(self, year: i32, std_minutes: i32) -> Option<(i64, i64)> {
+        const HOUR: i64 = 3_600_000;
+        const SUN: u32 = 7;
+        let std = i64::from(std_minutes) * 60_000;
+        let at = |day: i64, local_ms: i64| {
+            day.saturating_mul(86_400_000)
+                .saturating_add(local_ms)
+                .saturating_sub(std)
+        };
+        match self {
+            Self::None => None,
+            Self::UnitedStates => Some((
+                at(nth_weekday_epoch_day(year, 3, SUN, 2), 2 * HOUR),
+                at(nth_weekday_epoch_day(year, 11, SUN, 1), HOUR),
+            )),
+            Self::Europe => Some((
+                at(nth_weekday_epoch_day(year, 3, SUN, -1), HOUR + std),
+                at(nth_weekday_epoch_day(year, 10, SUN, -1), HOUR + std),
+            )),
+            Self::Australia => Some((
+                at(nth_weekday_epoch_day(year, 10, SUN, 1), 2 * HOUR),
+                at(nth_weekday_epoch_day(year, 4, SUN, 1), 2 * HOUR),
+            )),
+            Self::NewZealand => Some((
+                at(nth_weekday_epoch_day(year, 9, SUN, -1), 2 * HOUR),
+                at(nth_weekday_epoch_day(year, 4, SUN, 1), 2 * HOUR),
+            )),
+            Self::Egypt if year >= 2023 => Some((
+                at(nth_weekday_epoch_day(year, 4, 5, -1), 0),
+                at(nth_weekday_epoch_day(year, 10, 4, -1), 23 * HOUR),
+            )),
+            Self::Egypt => None,
+        }
+    }
+
+    /// Whether daylight saving is in effect at the UTC instant `utc_ms`.
+    fn in_effect(self, std_minutes: i32, utc_ms: i64) -> bool {
+        if self == Self::None {
+            return false;
+        }
+        let local_std = utc_ms.saturating_add(i64::from(std_minutes) * 60_000);
+        let (year, _, _) = epoch_days_to_date(local_std.div_euclid(86_400_000));
+        match self.transitions_utc(year, std_minutes) {
+            None => false,
+            Some((start, end)) if start < end => (start..end).contains(&utc_ms),
+            Some((start, end)) => utc_ms < end || utc_ms >= start,
+        }
+    }
+}
+
+/// A named timezone: a standard offset from UTC in minutes, plus an optional daylight-saving rule.
+///
+/// Abbreviations (`EST`, `CEST`) and numeric offsets are fixed; city and IANA aliases
+/// (`New York`, `Europe/Paris`) follow their region's [`DstRule`], so the offset and label depend
+/// on the instant (see [`TimeZone::offset_at_utc`] and [`TimeZone::name_at_utc`]).
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(try_from = "TimeZoneRepr", into = "TimeZoneRepr")
+)]
 pub struct TimeZone {
-    pub name: String,
-    pub offset_minutes: i32,
+    name: String,
+    offset_minutes: i32,
+    dst: DstRule,
+    dst_name: String,
+}
+
+/// Unvalidated serde form of [`TimeZone`].
+#[cfg(feature = "serde")]
+#[derive(serde::Serialize, serde::Deserialize)]
+struct TimeZoneRepr {
+    name: String,
+    offset_minutes: i32,
+    #[serde(default)]
+    dst: DstRule,
+    #[serde(default)]
+    dst_name: String,
+}
+
+#[cfg(feature = "serde")]
+impl TryFrom<TimeZoneRepr> for TimeZone {
+    type Error = AbacusError;
+    fn try_from(r: TimeZoneRepr) -> Result<Self, Self::Error> {
+        Self::with_dst(r.name, r.offset_minutes, r.dst, r.dst_name)
+    }
+}
+
+#[cfg(feature = "serde")]
+impl From<TimeZone> for TimeZoneRepr {
+    fn from(tz: TimeZone) -> Self {
+        Self {
+            name: tz.name,
+            offset_minutes: tz.offset_minutes,
+            dst: tz.dst,
+            dst_name: tz.dst_name,
+        }
+    }
 }
 
 impl TimeZone {
-    pub fn new(name: impl Into<String>, offset_minutes: i32) -> Self {
-        Self {
-            name: name.into(),
+    /// Longest accepted timezone name, in bytes.
+    pub const MAX_NAME_LEN: usize = 64;
+
+    /// A fixed-offset timezone. Fails unless `offset_minutes` is within
+    /// ±[`Self::MAX_OFFSET_MINUTES`] and `name` is non-empty and at most
+    /// [`Self::MAX_NAME_LEN`] bytes.
+    pub fn new(name: impl Into<String>, offset_minutes: i32) -> Result<Self, AbacusError> {
+        Self::with_dst(name, offset_minutes, DstRule::None, String::new())
+    }
+
+    /// A timezone with standard offset `offset_minutes` labelled `name`, observing `dst` (one hour
+    /// ahead, labelled `dst_name`). Validated as in [`Self::new`]; the daylight offset must also be
+    /// in range, and `dst_name` must be non-empty when `dst` is not [`DstRule::None`].
+    pub fn with_dst(
+        name: impl Into<String>,
+        offset_minutes: i32,
+        dst: DstRule,
+        dst_name: impl Into<String>,
+    ) -> Result<Self, AbacusError> {
+        let name = name.into();
+        let dst_name = if dst == DstRule::None {
+            String::new()
+        } else {
+            dst_name.into()
+        };
+        let bad_name = |n: &str| n.is_empty() || n.len() > Self::MAX_NAME_LEN;
+        if bad_name(&name) || (dst != DstRule::None && bad_name(&dst_name)) {
+            return Err(AbacusError::InvalidDate(format!(
+                "invalid timezone name: '{name}'"
+            )));
+        }
+        let max_offset = offset_minutes.saturating_add(if dst == DstRule::None { 0 } else { 60 });
+        // `unsigned_abs`, not `abs`: `i32::MIN.abs()` overflows (and wraps to a negative number
+        // when overflow checks are off, which would pass this check).
+        let max = Self::MAX_OFFSET_MINUTES.unsigned_abs();
+        if offset_minutes.unsigned_abs() > max || max_offset.unsigned_abs() > max {
+            return Err(AbacusError::InvalidDate(format!(
+                "timezone offset out of range: {offset_minutes} minutes"
+            )));
+        }
+        Ok(Self {
+            name,
             offset_minutes,
+            dst,
+            dst_name,
+        })
+    }
+
+    /// Builds a zone from trusted, in-range table data.
+    fn known(name: &str, offset_minutes: i16, dst: DstRule, dst_name: &str) -> Self {
+        Self {
+            name: name.to_owned(),
+            offset_minutes: i32::from(offset_minutes),
+            dst,
+            dst_name: if dst == DstRule::None {
+                String::new()
+            } else {
+                dst_name.to_owned()
+            },
         }
     }
 
     #[must_use]
     pub fn utc() -> Self {
-        Self::new("UTC", 0)
+        Self::known("UTC", 0, DstRule::None, "")
+    }
+
+    /// The standard-time label (`EST`, `CET`, `+05:30`).
+    #[must_use]
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// The standard offset from UTC, in minutes (ignoring daylight saving).
+    #[must_use]
+    pub fn offset_minutes(&self) -> i32 {
+        self.offset_minutes
+    }
+
+    /// The daylight-saving rule this zone follows.
+    #[must_use]
+    pub fn dst_rule(&self) -> DstRule {
+        self.dst
+    }
+
+    /// Whether daylight saving is in effect at the UTC instant `utc_ms`.
+    #[must_use]
+    pub fn is_dst_at_utc(&self, utc_ms: i64) -> bool {
+        self.dst.in_effect(self.offset_minutes, utc_ms)
+    }
+
+    /// The offset from UTC in minutes at the UTC instant `utc_ms`.
+    #[must_use]
+    pub fn offset_at_utc(&self, utc_ms: i64) -> i32 {
+        if self.is_dst_at_utc(utc_ms) {
+            self.offset_minutes + 60
+        } else {
+            self.offset_minutes
+        }
+    }
+
+    /// The label in effect at the UTC instant `utc_ms` (`EDT` in summer, `EST` in winter).
+    #[must_use]
+    pub fn name_at_utc(&self, utc_ms: i64) -> &str {
+        if self.is_dst_at_utc(utc_ms) {
+            &self.dst_name
+        } else {
+            &self.name
+        }
+    }
+
+    /// The UTC instant (ms) of the wall-clock time `local_ms` (ms since the epoch, read as if
+    /// it were UTC) in this zone. A time repeated when clocks go back resolves to the earlier
+    /// (daylight) instant; a time skipped when clocks go forward is read with the standard offset.
+    #[must_use]
+    pub fn local_to_utc(&self, local_ms: i64) -> i64 {
+        let std = i64::from(self.offset_minutes) * 60_000;
+        if self.dst != DstRule::None {
+            let as_daylight = local_ms.saturating_sub(std + 3_600_000);
+            if self.is_dst_at_utc(as_daylight) {
+                return as_daylight;
+            }
+        }
+        local_ms.saturating_sub(std)
     }
 
     /// Supported fixed-offset timezone abbreviations (sorted alphabetically for binary search).
@@ -181,6 +461,7 @@ impl TimeZone {
         ("PST", -480),
         ("SAST", 120),
         ("SGT", 480),
+        ("TRT", 180),
         ("UTC", 0),
         ("WAT", 60),
         ("WEST", 60),
@@ -190,90 +471,134 @@ impl TimeZone {
     ];
 
     /// Major world city and IANA timezone aliases (sorted alphabetically by lowercase key for
-    /// binary search), mapping `alias -> (canonical_label, offset_minutes)`.
+    /// binary search), mapping `alias -> (standard_label, standard_offset_minutes, dst_rule,
+    /// daylight_label)`.
     ///
-    /// Like [`Self::SUPPORTED_TIMEZONES`], aliases resolve to fixed standard offsets.
-    pub const CITY_AND_IANA_TIMEZONES: &'static [(&'static str, &'static str, i16)] = &[
-        ("africa/cairo", "EET", 120),
-        ("africa/johannesburg", "SAST", 120),
-        ("america/anchorage", "AKST", -540),
-        ("america/argentina/buenos_aires", "ART", -180),
-        ("america/chicago", "CST", -360),
-        ("america/denver", "MST", -420),
-        ("america/los_angeles", "PST", -480),
-        ("america/mexico_city", "CST", -360),
-        ("america/new_york", "EST", -300),
-        ("america/sao_paulo", "BRT", -180),
-        ("america/toronto", "EST", -300),
-        ("america/vancouver", "PST", -480),
-        ("amsterdam", "CET", 60),
-        ("anchorage", "AKST", -540),
-        ("asia/bangkok", "ICT", 420),
-        ("asia/dubai", "GST", 240),
-        ("asia/hong_kong", "HKT", 480),
-        ("asia/kolkata", "IST", 330),
-        ("asia/seoul", "KST", 540),
-        ("asia/shanghai", "CST", 480),
-        ("asia/singapore", "SGT", 480),
-        ("asia/taipei", "CST", 480),
-        ("asia/tokyo", "JST", 540),
-        ("athens", "EET", 120),
-        ("auckland", "NZST", 720),
-        ("australia/melbourne", "AEST", 600),
-        ("australia/sydney", "AEST", 600),
-        ("bangalore", "IST", 330),
-        ("bangkok", "ICT", 420),
-        ("beijing", "CST", 480),
-        ("berlin", "CET", 60),
-        ("buenos aires", "ART", -180),
-        ("cairo", "EET", 120),
-        ("chicago", "CST", -360),
-        ("delhi", "IST", 330),
-        ("denver", "MST", -420),
-        ("dubai", "GST", 240),
-        ("dublin", "GMT", 0),
-        ("europe/amsterdam", "CET", 60),
-        ("europe/athens", "EET", 120),
-        ("europe/berlin", "CET", 60),
-        ("europe/dublin", "GMT", 0),
-        ("europe/istanbul", "TRT", 180),
-        ("europe/lisbon", "WET", 0),
-        ("europe/london", "GMT", 0),
-        ("europe/madrid", "CET", 60),
-        ("europe/moscow", "MSK", 180),
-        ("europe/paris", "CET", 60),
-        ("europe/rome", "CET", 60),
-        ("europe/zurich", "CET", 60),
-        ("hong kong", "HKT", 480),
-        ("honolulu", "HST", -600),
-        ("istanbul", "TRT", 180),
-        ("johannesburg", "SAST", 120),
-        ("kolkata", "IST", 330),
-        ("lisbon", "WET", 0),
-        ("london", "GMT", 0),
-        ("los angeles", "PST", -480),
-        ("madrid", "CET", 60),
-        ("melbourne", "AEST", 600),
-        ("mexico city", "CST", -360),
-        ("moscow", "MSK", 180),
-        ("mumbai", "IST", 330),
-        ("new york", "EST", -300),
-        ("nyc", "EST", -300),
-        ("pacific/auckland", "NZST", 720),
-        ("pacific/honolulu", "HST", -600),
-        ("paris", "CET", 60),
-        ("rome", "CET", 60),
-        ("san francisco", "PST", -480),
-        ("sao paulo", "BRT", -180),
-        ("seoul", "KST", 540),
-        ("shanghai", "CST", 480),
-        ("singapore", "SGT", 480),
-        ("sydney", "AEST", 600),
-        ("taipei", "CST", 480),
-        ("tokyo", "JST", 540),
-        ("toronto", "EST", -300),
-        ("vancouver", "PST", -480),
-        ("zurich", "CET", 60),
+    /// Unlike [`Self::SUPPORTED_TIMEZONES`], aliases follow their region's daylight-saving rule.
+    #[allow(clippy::type_complexity)]
+    pub const CITY_AND_IANA_TIMEZONES: &'static [(
+        &'static str,
+        &'static str,
+        i16,
+        DstRule,
+        &'static str,
+    )] = &[
+        ("africa/cairo", "EET", 120, DstRule::Egypt, "EEST"),
+        ("africa/johannesburg", "SAST", 120, DstRule::None, ""),
+        (
+            "america/anchorage",
+            "AKST",
+            -540,
+            DstRule::UnitedStates,
+            "AKDT",
+        ),
+        (
+            "america/argentina/buenos_aires",
+            "ART",
+            -180,
+            DstRule::None,
+            "",
+        ),
+        ("america/chicago", "CST", -360, DstRule::UnitedStates, "CDT"),
+        ("america/denver", "MST", -420, DstRule::UnitedStates, "MDT"),
+        (
+            "america/los_angeles",
+            "PST",
+            -480,
+            DstRule::UnitedStates,
+            "PDT",
+        ),
+        ("america/mexico_city", "CST", -360, DstRule::None, ""),
+        (
+            "america/new_york",
+            "EST",
+            -300,
+            DstRule::UnitedStates,
+            "EDT",
+        ),
+        ("america/sao_paulo", "BRT", -180, DstRule::None, ""),
+        ("america/toronto", "EST", -300, DstRule::UnitedStates, "EDT"),
+        (
+            "america/vancouver",
+            "PST",
+            -480,
+            DstRule::UnitedStates,
+            "PDT",
+        ),
+        ("amsterdam", "CET", 60, DstRule::Europe, "CEST"),
+        ("anchorage", "AKST", -540, DstRule::UnitedStates, "AKDT"),
+        ("asia/bangkok", "ICT", 420, DstRule::None, ""),
+        ("asia/dubai", "GST", 240, DstRule::None, ""),
+        ("asia/hong_kong", "HKT", 480, DstRule::None, ""),
+        ("asia/kolkata", "IST", 330, DstRule::None, ""),
+        ("asia/seoul", "KST", 540, DstRule::None, ""),
+        ("asia/shanghai", "CST", 480, DstRule::None, ""),
+        ("asia/singapore", "SGT", 480, DstRule::None, ""),
+        ("asia/taipei", "CST", 480, DstRule::None, ""),
+        ("asia/tokyo", "JST", 540, DstRule::None, ""),
+        ("athens", "EET", 120, DstRule::Europe, "EEST"),
+        ("auckland", "NZST", 720, DstRule::NewZealand, "NZDT"),
+        (
+            "australia/melbourne",
+            "AEST",
+            600,
+            DstRule::Australia,
+            "AEDT",
+        ),
+        ("australia/sydney", "AEST", 600, DstRule::Australia, "AEDT"),
+        ("bangalore", "IST", 330, DstRule::None, ""),
+        ("bangkok", "ICT", 420, DstRule::None, ""),
+        ("beijing", "CST", 480, DstRule::None, ""),
+        ("berlin", "CET", 60, DstRule::Europe, "CEST"),
+        ("buenos aires", "ART", -180, DstRule::None, ""),
+        ("cairo", "EET", 120, DstRule::Egypt, "EEST"),
+        ("chicago", "CST", -360, DstRule::UnitedStates, "CDT"),
+        ("delhi", "IST", 330, DstRule::None, ""),
+        ("denver", "MST", -420, DstRule::UnitedStates, "MDT"),
+        ("dubai", "GST", 240, DstRule::None, ""),
+        ("dublin", "GMT", 0, DstRule::Europe, "+01:00"),
+        ("europe/amsterdam", "CET", 60, DstRule::Europe, "CEST"),
+        ("europe/athens", "EET", 120, DstRule::Europe, "EEST"),
+        ("europe/berlin", "CET", 60, DstRule::Europe, "CEST"),
+        ("europe/dublin", "GMT", 0, DstRule::Europe, "+01:00"),
+        ("europe/istanbul", "TRT", 180, DstRule::None, ""),
+        ("europe/lisbon", "WET", 0, DstRule::Europe, "WEST"),
+        ("europe/london", "GMT", 0, DstRule::Europe, "BST"),
+        ("europe/madrid", "CET", 60, DstRule::Europe, "CEST"),
+        ("europe/moscow", "MSK", 180, DstRule::None, ""),
+        ("europe/paris", "CET", 60, DstRule::Europe, "CEST"),
+        ("europe/rome", "CET", 60, DstRule::Europe, "CEST"),
+        ("europe/zurich", "CET", 60, DstRule::Europe, "CEST"),
+        ("hong kong", "HKT", 480, DstRule::None, ""),
+        ("honolulu", "HST", -600, DstRule::None, ""),
+        ("istanbul", "TRT", 180, DstRule::None, ""),
+        ("johannesburg", "SAST", 120, DstRule::None, ""),
+        ("kolkata", "IST", 330, DstRule::None, ""),
+        ("lisbon", "WET", 0, DstRule::Europe, "WEST"),
+        ("london", "GMT", 0, DstRule::Europe, "BST"),
+        ("los angeles", "PST", -480, DstRule::UnitedStates, "PDT"),
+        ("madrid", "CET", 60, DstRule::Europe, "CEST"),
+        ("melbourne", "AEST", 600, DstRule::Australia, "AEDT"),
+        ("mexico city", "CST", -360, DstRule::None, ""),
+        ("moscow", "MSK", 180, DstRule::None, ""),
+        ("mumbai", "IST", 330, DstRule::None, ""),
+        ("new york", "EST", -300, DstRule::UnitedStates, "EDT"),
+        ("nyc", "EST", -300, DstRule::UnitedStates, "EDT"),
+        ("pacific/auckland", "NZST", 720, DstRule::NewZealand, "NZDT"),
+        ("pacific/honolulu", "HST", -600, DstRule::None, ""),
+        ("paris", "CET", 60, DstRule::Europe, "CEST"),
+        ("rome", "CET", 60, DstRule::Europe, "CEST"),
+        ("san francisco", "PST", -480, DstRule::UnitedStates, "PDT"),
+        ("sao paulo", "BRT", -180, DstRule::None, ""),
+        ("seoul", "KST", 540, DstRule::None, ""),
+        ("shanghai", "CST", 480, DstRule::None, ""),
+        ("singapore", "SGT", 480, DstRule::None, ""),
+        ("sydney", "AEST", 600, DstRule::Australia, "AEDT"),
+        ("taipei", "CST", 480, DstRule::None, ""),
+        ("tokyo", "JST", 540, DstRule::None, ""),
+        ("toronto", "EST", -300, DstRule::UnitedStates, "EDT"),
+        ("vancouver", "PST", -480, DstRule::UnitedStates, "PDT"),
+        ("zurich", "CET", 60, DstRule::Europe, "CEST"),
     ];
 
     /// Largest accepted absolute UTC offset in minutes (UTC-14:00 ..= UTC+14:00).
@@ -294,7 +619,7 @@ impl TimeZone {
         let table: &[(&str, i16)] = Self::SUPPORTED_TIMEZONES;
         let idx = table.binary_search_by_key(&upper, |&(name, _)| name).ok()?;
         let (name, off) = Self::SUPPORTED_TIMEZONES[idx];
-        Some(Self::new(name, i32::from(off)))
+        Some(Self::known(name, off, DstRule::None, ""))
     }
 
     /// Looks up a city or IANA timezone alias in [`Self::CITY_AND_IANA_TIMEZONES`] without heap
@@ -322,12 +647,12 @@ impl TimeZone {
             len += 1;
         }
         let key = std::str::from_utf8(&buf[..len]).ok()?;
-        let table: &[(&str, &str, i16)] = Self::CITY_AND_IANA_TIMEZONES;
+        let table = Self::CITY_AND_IANA_TIMEZONES;
         let idx = table
-            .binary_search_by_key(&key, |&(alias, _, _)| alias)
+            .binary_search_by_key(&key, |&(alias, ..)| alias)
             .ok()?;
-        let (_, label, off) = Self::CITY_AND_IANA_TIMEZONES[idx];
-        Some(Self::new(label, i32::from(off)))
+        let (_, label, off, dst, dst_label) = table[idx];
+        Some(Self::known(label, off, dst, dst_label))
     }
 
     /// Whether `rest` begins with an identifier-continuing character (alphanumeric or `_`,
@@ -466,7 +791,7 @@ impl TimeZone {
                     "timezone offset out of range: '{s}'"
                 )));
             }
-            return Ok(Self::new(s, total_mins));
+            return Self::new(s, total_mins);
         }
 
         Err(AbacusError::InvalidDate(format!("unknown timezone: '{s}'")))
@@ -1234,7 +1559,7 @@ impl Date {
             "offset" | "offset_minutes" => Some(
                 self.timezone
                     .as_ref()
-                    .map_or(0.0, |tz| f64::from(tz.offset_minutes)),
+                    .map_or(0.0, |tz| f64::from(tz.offset_at_utc(self.instant_ms()))),
             ),
             _ => None,
         }
@@ -1328,7 +1653,7 @@ impl Date {
         let local_ms = local_days_ms.saturating_add(local_time_ms);
 
         if let Some(ref tz) = self.timezone {
-            local_ms.saturating_sub(i64::from(tz.offset_minutes).saturating_mul(60_000))
+            tz.local_to_utc(local_ms)
         } else {
             local_ms
         }
@@ -1370,7 +1695,8 @@ impl Date {
     #[must_use]
     pub fn to_timezone(&self, target_tz: &TimeZone) -> Date {
         let utc_ms = self.instant_ms();
-        let target_ms = utc_ms.saturating_add(i64::from(target_tz.offset_minutes) * 60_000);
+        let offset = target_tz.offset_at_utc(utc_ms);
+        let target_ms = utc_ms.saturating_add(i64::from(offset) * 60_000);
         let mut d = Self::from_epoch_milliseconds(target_ms);
         d.timezone = Some(target_tz.clone());
         d.format = self.format;
@@ -1381,6 +1707,16 @@ impl Date {
     // Arithmetic methods
     #[must_use]
     pub fn add_milliseconds(&self, ms: i64) -> Self {
+        // Elapsed time across a daylight-saving change moves the instant, not the wall clock.
+        if let Some(tz) = &self.timezone
+            && tz.dst_rule() != DstRule::None
+        {
+            let mut d =
+                Self::from_epoch_milliseconds(self.instant_ms().saturating_add(ms)).to_timezone(tz);
+            d.format = self.format;
+            d.flags = self.flags & FLAG_EXPLICIT_FORMAT;
+            return d;
+        }
         // Wall-clock arithmetic is exact for fixed-offset and floating dates alike.
         let mut d = Self::from_epoch_milliseconds(
             self.to_epoch_days()
@@ -1523,7 +1859,7 @@ impl Date {
         }
 
         if let Some(ref tz) = self.timezone {
-            write!(out, " {}", tz.name)?;
+            write!(out, " {}", tz.name_at_utc(self.instant_ms()))?;
         }
         Ok(())
     }
@@ -1895,8 +2231,8 @@ mod tests {
         );
         for &(name, off) in TimeZone::SUPPORTED_TIMEZONES {
             let parsed = TimeZone::parse(&name.to_ascii_lowercase()).unwrap();
-            assert_eq!(parsed.name, name);
-            assert_eq!(parsed.offset_minutes, i32::from(off));
+            assert_eq!(parsed.name(), name);
+            assert_eq!(parsed.offset_minutes(), i32::from(off));
         }
     }
 
@@ -1908,14 +2244,25 @@ mod tests {
                 .all(|w| w[0].0 < w[1].0),
             "CITY_AND_IANA_TIMEZONES must be strictly sorted"
         );
-        for &(alias, label, off) in TimeZone::CITY_AND_IANA_TIMEZONES {
+        for &(alias, label, off, dst, dst_label) in TimeZone::CITY_AND_IANA_TIMEZONES {
             assert!(alias.is_ascii(), "non-ASCII alias: {alias}");
             assert_eq!(alias, alias.to_ascii_lowercase(), "non-lowercase: {alias}");
             assert!(alias.len() <= 40, "alias exceeds stack buffer: {alias}");
 
             let parsed = TimeZone::parse(alias).unwrap();
-            assert_eq!(parsed.name, label);
-            assert_eq!(parsed.offset_minutes, i32::from(off));
+            assert_eq!(parsed.name(), label);
+            assert_eq!(parsed.dst_rule(), dst);
+            if dst != DstRule::None {
+                assert!(
+                    TimeZone::parse(dst_label).is_ok(),
+                    "daylight label must parse: {dst_label}"
+                );
+            }
+            assert!(
+                TimeZone::parse(label).is_ok(),
+                "standard label must parse: {label}"
+            );
+            assert_eq!(parsed.offset_minutes(), i32::from(off));
 
             let upper_parsed = TimeZone::parse(&alias.to_ascii_uppercase()).unwrap();
             assert_eq!(upper_parsed, parsed);
@@ -1927,38 +2274,53 @@ mod tests {
 
         // Underscore form for multi-word cities.
         let ny = TimeZone::parse("new_york").unwrap();
-        assert_eq!(ny, TimeZone::new("EST", -300));
+        assert_eq!(
+            ny,
+            TimeZone::with_dst("EST", -300, DstRule::UnitedStates, "EDT").unwrap()
+        );
         let la = TimeZone::parse("Los_Angeles").unwrap();
-        assert_eq!(la, TimeZone::new("PST", -480));
+        assert_eq!(
+            la,
+            TimeZone::with_dst("PST", -480, DstRule::UnitedStates, "PDT").unwrap()
+        );
         let ba = TimeZone::parse("America/Argentina/Buenos_Aires").unwrap();
-        assert_eq!(ba, TimeZone::new("ART", -180));
+        assert_eq!(ba, TimeZone::new("ART", -180).unwrap());
     }
 
     #[test]
     fn match_city_tz_prefix_boundaries_and_non_matches() {
         assert_eq!(
             TimeZone::match_city_tz_prefix("Tokyo + 1h"),
-            Some((TimeZone::new("JST", 540), 5))
+            Some((TimeZone::new("JST", 540).unwrap(), 5))
         );
         assert_eq!(
             TimeZone::match_city_tz_prefix("Tokyo+1h"),
-            Some((TimeZone::new("JST", 540), 5))
+            Some((TimeZone::new("JST", 540).unwrap(), 5))
         );
         assert_eq!(
             TimeZone::match_city_tz_prefix("New York in London"),
-            Some((TimeZone::new("EST", -300), 8))
+            Some((
+                TimeZone::with_dst("EST", -300, DstRule::UnitedStates, "EDT").unwrap(),
+                8
+            ))
         );
         assert_eq!(
             TimeZone::match_city_tz_prefix("Europe/London)"),
-            Some((TimeZone::new("GMT", 0), 13))
+            Some((
+                TimeZone::with_dst("GMT", 0, DstRule::Europe, "BST").unwrap(),
+                13
+            ))
         );
         assert_eq!(
             TimeZone::match_city_tz_prefix("America/New_York+1h"),
-            Some((TimeZone::new("EST", -300), 16))
+            Some((
+                TimeZone::with_dst("EST", -300, DstRule::UnitedStates, "EDT").unwrap(),
+                16
+            ))
         );
         assert_eq!(
             TimeZone::match_city_tz_prefix("America/Argentina/Buenos_Aires "),
-            Some((TimeZone::new("ART", -180), 30))
+            Some((TimeZone::new("ART", -180).unwrap(), 30))
         );
         // Word boundaries and non-matches.
         assert_eq!(TimeZone::match_city_tz_prefix("Tokyos"), None);
@@ -1986,15 +2348,15 @@ mod tests {
     fn date_from_str_handles_iso_t_and_timezones() {
         let d_utc = Date::from_str("2026-08-07T10:00:00UTC").unwrap();
         assert_eq!(d_utc.time, Time::from_hms(10, 0, 0));
-        assert_eq!(d_utc.timezone.as_ref().unwrap().name, "UTC");
+        assert_eq!(d_utc.timezone.as_ref().unwrap().name(), "UTC");
 
         let d_est = Date::from_str("2026-08-07T10:00:00EST").unwrap();
         assert_eq!(d_est.time, Time::from_hms(10, 0, 0));
-        assert_eq!(d_est.timezone.as_ref().unwrap().name, "EST");
+        assert_eq!(d_est.timezone.as_ref().unwrap().name(), "EST");
 
         let d_lower_t = Date::from_str("2026-08-07t10:00:00Z").unwrap();
         assert_eq!(d_lower_t.time, Time::from_hms(10, 0, 0));
-        assert_eq!(d_lower_t.timezone.as_ref().unwrap().name, "Z");
+        assert_eq!(d_lower_t.timezone.as_ref().unwrap().name(), "Z");
 
         let d_text = Date::from_str("May 16, 2010").unwrap();
         assert_eq!((d_text.year, d_text.month, d_text.day), (2010, 5, 16));
