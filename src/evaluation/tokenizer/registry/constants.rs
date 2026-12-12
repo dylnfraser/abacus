@@ -5,7 +5,8 @@ use std::{
 };
 
 /// Golden ratio φ = (1 + √5) / 2.
-pub const PHI: f64 = std::f64::consts::GOLDEN_RATIO;
+// `std::f64::consts::GOLDEN_RATIO` is newer than the minimum supported Rust (1.88).
+pub const PHI: f64 = 1.618_033_988_749_895;
 
 /// Built-in mathematical constants as `(name, value)` pairs.
 pub const STANDARD_CONSTANTS: &[(&str, f64)] = &[
