@@ -541,12 +541,23 @@ impl Value {
             }
         }
 
+        // Break down largest unit first whatever order the units were given in (`["in", "ft"]`
+        // is `3 ft 3.37 in`, not `39 in 0.03 ft`).
+        let mut sorted: Vec<&Arc<Unit>> = units.iter().collect();
+        sorted.sort_by(|a, b| b.scalar.total_cmp(&a.scalar));
+        if sorted.windows(2).any(|w| w[0].scalar == w[1].scalar) {
+            return Err(AbacusError::EvaluationError(
+                "compound conversion units must all be different sizes".to_string(),
+            ));
+        }
+        let units: &[&Arc<Unit>] = &sorted;
+
         let fmt_err = |_| AbacusError::EvaluationError("formatting failed".to_string());
         if !self.canonical.is_finite() {
             return write_amount_with_unit(
                 out,
                 self.canonical,
-                &units[0],
+                units[0],
                 true,
                 unit_style,
                 thousands,

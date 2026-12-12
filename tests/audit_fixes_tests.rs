@@ -270,3 +270,15 @@ fn lenient_mode_does_not_drop_a_trailing_of() {
     assert_eq!(calc.eval_lenient("5 km in").unwrap().to_string(), "5 km");
 }
 
+#[cfg(feature = "units")]
+#[test]
+fn compound_units_are_broken_down_largest_first() {
+    let calc = Abacus::standard();
+    assert_eq!(
+        calc.eval_compound("1 m", &["in", "ft"]).unwrap(),
+        calc.eval_compound("1 m", &["ft", "in"]).unwrap()
+    );
+    assert_eq!(calc.eval_compound("5000 s", &["s", "h", "min"]).unwrap(), "1 h 23 min 20 s");
+    assert!(calc.eval_compound("1 m", &["ft", "ft"]).is_err());
+    assert!(calc.eval_compound("1 m", &["ft", "foot"]).is_err());
+}
