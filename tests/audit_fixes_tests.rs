@@ -161,3 +161,17 @@ fn math_errors_name_the_domain_or_overflow() {
     }
 }
 
+#[cfg(feature = "units")]
+#[test]
+fn conversions_and_unit_literals_report_overflow() {
+    let calc = Abacus::standard();
+    for expr in ["1e300 m in nm", "1e300 m to nm", "1e307 mi", "1e307mi", "1e308 km"] {
+        let err = calc.eval(expr).unwrap_err().to_string();
+        assert!(err.contains("overflows"), "{expr}: {err}");
+    }
+    let compiled = calc.compile("1e300 m in nm").unwrap();
+    assert!(calc.eval_compiled(&compiled).is_err());
+    assert_eq!(calc.eval("1e300 m").unwrap().to_string(), "1e300 m");
+    assert_eq!(calc.eval("5 / 0").unwrap().to_string(), "inf");
+}
+

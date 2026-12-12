@@ -102,6 +102,16 @@ impl Value {
         }
     }
 
+    /// [`Value::new`] for an amount the user wrote: fails if a finite amount overflows once
+    /// converted to the unit's base (`1e307 mi`), as `1e200 * 1e200` does.
+    pub(crate) fn checked_new(value: f64, unit: Arc<Unit>) -> Result<Self, AbacusError> {
+        let v = Self::new(value, unit);
+        if value.is_finite() && !v.canonical.is_finite() {
+            return Err(overflow_error());
+        }
+        Ok(v)
+    }
+
     /// A dimensionless value.
     #[must_use]
     pub fn dimensionless(val: f64) -> Self {
@@ -131,15 +141,20 @@ impl Value {
             // carry a unit (`3 %`, `2 rad`) have a meaning of their own and do not.
             if self.unit.is_plain_number() {
                 let amount = self.amount();
-                return Ok(Self::new(amount, unit));
+                return Self::checked_new(amount, unit);
             }
             return Err(AbacusError::IncompatibleDimensions);
         }
 
-        Ok(Self {
+        let converted = Self {
             canonical: self.canonical,
             unit,
-        })
+        };
+        // `1e300 m in nm` is 1e309 nm, past the largest f64.
+        if self.canonical.is_finite() && !converted.amount().is_finite() {
+            return Err(overflow_error());
+        }
+        Ok(converted)
     }
 
     pub fn to(&self, registry: &UnitRegistry, symbol: &str) -> Result<Self, AbacusError> {
@@ -651,6 +666,13 @@ fn legacy_unit_rendering(unit: &str) -> Option<String> {
     out.push_str(rest);
     let out = out.replace("/(", "/").replace(')', "");
     (out != unit).then_some(out)
+}
+
+/// The error for a finite calculation whose result is too large for an f64.
+pub(crate) fn overflow_error() -> AbacusError {
+    AbacusError::EvaluationError(
+        "result overflows the largest representable number (~1.8e308)".to_string(),
+    )
 }
 
 /// Whether `sym` is written before the number, as with `$` and `€`.

@@ -190,13 +190,8 @@ pub(crate) fn resolve_tokens<'a>(
                 }
                 let span = consumed(r, &spans);
                 last_val_scalar = Some(unit.scalar);
-                emit(
-                    &mut tokens,
-                    &mut spans,
-                    &mut w,
-                    Token::Val(Value::new(num, unit)),
-                    span,
-                );
+                let value = Value::checked_new(num, unit).map_err(|e| (e, span))?;
+                emit(&mut tokens, &mut spans, &mut w, Token::Val(value), span);
                 continue;
             }
             let span = consumed(r, &spans);
@@ -233,12 +228,13 @@ pub(crate) fn resolve_tokens<'a>(
             {
                 r += 1;
                 let span = consumed(r, &spans);
+                let value = Value::checked_new(num, unit).map_err(|e| (e, span))?;
                 push_value(
                     &mut tokens,
                     &mut spans,
                     &mut w,
                     &mut last_val_scalar,
-                    Value::new(num, unit),
+                    value,
                     span,
                     unit_registry.duration_input(),
                 );
@@ -467,7 +463,7 @@ mod reference_tests {
                         }
                     }
                     last_val_scalar = Some(unit.scalar);
-                    resolved.push(Token::Val(Value::new(num, unit)));
+                    resolved.push(Token::Val(Value::checked_new(num, unit)?));
                     continue;
                 }
                 last_val_scalar = None;
@@ -503,7 +499,7 @@ mod reference_tests {
                     push_value_reference(
                         &mut resolved,
                         &mut last_val_scalar,
-                        Value::new(num, unit),
+                        Value::checked_new(num, unit)?,
                         unit_registry.duration_input(),
                     );
                     continue;

@@ -275,7 +275,7 @@ pub(crate) fn parse_number_token<'a>(
             return Ok((Token::Float(scaled), end + unit_end));
         }
         if let Ok(unit) = unit_registry.unit(unit_candidate) {
-            return Ok((Token::Val(Value::new(val, unit)), end + unit_end));
+            return Ok((Token::Val(Value::checked_new(val, unit)?), end + unit_end));
         }
     }
 
