@@ -109,11 +109,7 @@ pub fn completions(calc: &Abacus, line: &str, cursor_byte: usize) -> (usize, Vec
 
 /// `name` if `line` starts with an assignment `name = expr`.
 fn assigned_name(line: &str) -> Option<&str> {
-    let (name, rhs) = line.split_once('=')?;
-    let name = name.trim();
-    let is_ident = name.starts_with(|c: char| c.is_alphabetic() || c == '_')
-        && name.chars().all(|c| c.is_alphanumeric() || c == '_');
-    (is_ident && !rhs.starts_with('=')).then_some(name)
+    crate::split_assignment(line).map(|(name, _)| name)
 }
 
 /// `1 arg`, `2–3 args`, `1+ args`.

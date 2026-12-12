@@ -702,6 +702,37 @@ impl Abacus {
     }
 }
 
+/// Splits a variable assignment `name = expr` into `(name, expr)`, exactly as
+/// [`Abacus::eval_mut`] reads it: `name` (trimmed) is an identifier (a letter or `_`, then letters,
+/// digits or `_`) and the first `=` is not part of `==`. `expr` is returned untrimmed.
+///
+/// ```
+/// assert_eq!(abacus::split_assignment("x = 5 m"), Some(("x", " 5 m")));
+/// assert_eq!(abacus::split_assignment("x == 5"), None);
+/// assert_eq!(abacus::split_assignment("2x = 5"), None);
+/// ```
+#[must_use]
+pub fn split_assignment(expr: &str) -> Option<(&str, &str)> {
+    let (name, rhs) = expr.trim().split_once('=')?;
+    let name = name.trim();
+    let is_ident = name.starts_with(|c: char| c.is_alphabetic() || c == '_')
+        && name.chars().all(|c| c.is_alphanumeric() || c == '_');
+    (is_ident && !rhs.starts_with('=')).then_some((name, rhs))
+}
+
+/// Whether `expr` is a variable assignment (`name = expr`, not `name == expr`) that
+/// [`Abacus::eval_mut`] would store as a variable. See [`split_assignment`].
+///
+/// ```
+/// assert!(abacus::is_assignment("rate = 5%"));
+/// assert!(!abacus::is_assignment("rate == 5%"));
+/// assert!(!abacus::is_assignment("5 = 5"));
+/// ```
+#[must_use]
+pub fn is_assignment(expr: &str) -> bool {
+    split_assignment(expr).is_some()
+}
+
 /// Whether the exchange-rate cache file was modified less than 24 hours ago.
 #[must_use]
 pub fn is_currency_cache_fresh(cache_path: &std::path::Path) -> bool {
@@ -980,28 +1011,21 @@ impl Abacus {
     /// [`Abacus::eval_mut`], reporting where in `expr` an error occurred (see
     /// [`Abacus::eval_detailed`]).
     pub fn eval_mut_detailed(&mut self, expr: &str) -> Result<EvalResult, Diagnostic> {
-        let trimmed = expr.trim();
         // `<ident> = <rhs>`, but not `==`.
-        if let Some((ident, rhs)) = trimmed.split_once('=') {
-            let ident = ident.trim();
-            let is_ident = !ident.is_empty()
-                && (ident.starts_with(|c: char| c.is_alphabetic() || c == '_'))
-                && ident.chars().all(|c| c.is_alphanumeric() || c == '_');
-            if is_ident && !rhs.starts_with('=') {
-                // Store the full-precision value; only the returned copy is rounded for display.
-                let raw = self.eval_located(rhs).map_err(|located| {
-                    // Spans are relative to `rhs`; report them relative to `expr`.
-                    let offset = rhs.as_ptr() as usize - expr.as_ptr() as usize;
-                    let inner = located.into_inner();
-                    let span = inner
-                        .span
-                        .map(|s| Span::new(s.start + offset, s.end + offset));
-                    Diagnostic::new(inner.error, span, expr)
-                        .with_note(inner.note.map(|note| note.render()))
-                })?;
-                self.insert_variable(ident.to_string(), raw.clone());
-                return Ok(self.apply_output_settings(raw, rhs));
-            }
+        if let Some((ident, rhs)) = split_assignment(expr) {
+            // Store the full-precision value; only the returned copy is rounded for display.
+            let raw = self.eval_located(rhs).map_err(|located| {
+                // Spans are relative to `rhs`; report them relative to `expr`.
+                let offset = rhs.as_ptr() as usize - expr.as_ptr() as usize;
+                let inner = located.into_inner();
+                let span = inner
+                    .span
+                    .map(|s| Span::new(s.start + offset, s.end + offset));
+                Diagnostic::new(inner.error, span, expr)
+                    .with_note(inner.note.map(|note| note.render()))
+            })?;
+            self.insert_variable(ident.to_string(), raw.clone());
+            return Ok(self.apply_output_settings(raw, rhs));
         }
         self.eval_detailed(expr)
     }

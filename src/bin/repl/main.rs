@@ -450,11 +450,7 @@ fn variables(session: &Session, all: bool, color: bool) -> String {
 
 /// `name` if `line` is an assignment `name = expr` (as [`Abacus::eval_mut`] reads it).
 pub(crate) fn assigned_name(line: &str) -> Option<&str> {
-    let (name, rhs) = line.split_once('=')?;
-    let name = name.trim();
-    let is_ident = name.starts_with(|c: char| c.is_alphabetic() || c == '_')
-        && name.chars().all(|c| c.is_alphanumeric() || c == '_');
-    (is_ident && !rhs.starts_with('=')).then_some(name)
+    abacus::split_assignment(line).map(|(name, _)| name)
 }
 
 /// A result ready to show.
