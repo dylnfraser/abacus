@@ -59,6 +59,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 pub use error::{AbacusError, Diagnostic};
+pub use evaluation::locale::DecimalSeparator;
 pub use registry::unit_registry::UnitRegistry;
 #[cfg(feature = "date")]
 pub use units::date::{Date, DateFormat, DayOfWeek, DstRule, Time, TimeZone, WeekendDays};
@@ -154,6 +155,7 @@ pub struct Abacus {
     max_recursion_depth: usize,
     implicit_multiplication: bool,
     number_scales: bool,
+    decimal_separator: DecimalSeparator,
     snap_cancellation: bool,
     live_rates: bool,
     currency_cache_path: Option<std::path::PathBuf>,
@@ -304,6 +306,7 @@ impl Abacus {
             max_recursion_depth: crate::evaluation::parser::MAX_RECURSION_DEPTH,
             implicit_multiplication: true,
             number_scales: cfg!(feature = "number-scales"),
+            decimal_separator: DecimalSeparator::Period,
             snap_cancellation: true,
             live_rates: false,
             // No implicit disk writes: `update_rates_from_json` only persists when a cache path
@@ -393,6 +396,40 @@ impl Abacus {
         implicit_multiplication: bool => with_implicit_multiplication, set_implicit_multiplication;
         /// Recognise scale words (`million`, `dozen`, ...) as multipliers.
         number_scales: bool => with_number_scales, set_number_scales;
+        /// How decimals are written in input: `1.5` (the default) or `1,5` (see
+        /// [`DecimalSeparator::Comma`] for how this interacts with argument separators).
+        /// Output always uses a `.` decimal point.
+        decimal_separator: DecimalSeparator => with_decimal_separator, set_decimal_separator;
+    }
+
+    /// Duration input, for timers and other fields that only take durations: `m` denotes
+    /// minutes instead of metres (`1h 30m` is 90 minutes, `1h 30m in s` is 5400 s), and adjacent
+    /// durations add in any order (`30m 1h`). Off by default, so `m` is metres.
+    #[must_use]
+    pub fn with_duration_input(mut self, enabled: bool) -> Self {
+        self.set_duration_input(enabled);
+        self
+    }
+
+    /// See [`Abacus::with_duration_input`].
+    pub fn set_duration_input(&mut self, enabled: bool) -> &mut Self {
+        self.units_mut().set_duration_input(enabled);
+        self
+    }
+
+    /// Whether duration input is enabled (see [`Abacus::with_duration_input`]).
+    #[must_use]
+    pub fn duration_input(&self) -> bool {
+        self.units.duration_input()
+    }
+
+    /// `expr` rewritten into the engine's standard numeric syntax per
+    /// [`Abacus::decimal_separator`]. The rewrite never changes byte offsets.
+    pub(crate) fn localize<'e>(
+        &self,
+        expr: &'e str,
+    ) -> Result<std::borrow::Cow<'e, str>, (AbacusError, Span)> {
+        crate::evaluation::locale::localize_input(expr, self.decimal_separator)
     }
 
     #[cfg(feature = "date")]
@@ -1065,11 +1102,14 @@ impl Abacus {
         &self,
         expr: &str,
     ) -> Result<EvalResult, crate::evaluation::parser::ast::Located> {
+        let expr = self.localize(expr).map_err(|(error, span)| {
+            crate::evaluation::parser::ast::Located::from_error_at(error, span)
+        })?;
         let res = crate::evaluation::parser::evaluate_located(
             &self.tokens,
             &self.units,
             Some(&self.variables),
-            expr,
+            &expr,
             EvalSettings::from(self),
         )?;
         Ok(self.finish_date(res))
@@ -1119,6 +1159,11 @@ impl Abacus {
     /// operators or input settings changed), or when it contains clock-dependent date literals
     /// (`today`, `now`, `3pm`). The result is always the same as [`Abacus::eval`] would give.
     pub fn compile(&self, expr: &str) -> Result<Expr, Diagnostic> {
+        let source = expr;
+        let localized = self
+            .localize(source)
+            .map_err(|(error, span)| Diagnostic::new(error, Some(span), source))?;
+        let expr: &str = &localized;
         let config = EvalSettings::from(self);
         #[cfg(feature = "date")]
         let lazy_now = std::cell::OnceCell::new();
@@ -1132,9 +1177,9 @@ impl Abacus {
             &lazy_now,
             true,
         )
-        .map_err(|located| diagnostic(located, expr))?;
+        .map_err(|located| diagnostic(located, source))?;
         Ok(Expr {
-            source: expr.into(),
+            source: source.into(),
             compiled: Arc::new(compiled),
             engine_id: self.engine_id,
             parse_generation: self.parse_generation,

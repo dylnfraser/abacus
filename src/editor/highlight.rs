@@ -22,10 +22,18 @@ pub enum HighlightKind {
 /// the error and mark the offending span as [`HighlightKind::Error`].
 #[must_use]
 pub fn highlight(calc: &Abacus, expr: &str) -> Vec<(Span, HighlightKind)> {
-    let (tokens, diagnostic) = calc.tokenize_lossy(expr);
-    let mut out = token_highlights(expr, &tokens);
-    if let Some(bad) = diagnostic.and_then(|d| d.span()) {
+    // Decimal-comma input is rewritten without moving any byte, so spans of the rewritten text
+    // are spans of `expr`.
+    let (localized, bad_number) = match calc.localize(expr) {
+        Ok(text) => (text, None),
+        Err((_, span)) => (std::borrow::Cow::Borrowed(expr), Some(span)),
+    };
+    let (tokens, diagnostic) = calc.tokenize_lossy(&localized);
+    let mut out = token_highlights(&localized, &tokens);
+    if let Some(bad) = bad_number.or_else(|| diagnostic.and_then(|d| d.span())) {
+        out.retain(|(span, _)| span.end <= bad.start || span.start >= bad.end);
         out.push((bad, HighlightKind::Error));
+        out.sort_by_key(|(span, _)| span.start);
     }
     out
 }

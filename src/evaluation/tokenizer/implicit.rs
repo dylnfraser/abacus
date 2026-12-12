@@ -82,7 +82,15 @@ fn adjacent_same_dimension_error(a: &Value, b: &Value) -> Option<AbacusError> {
 /// (checked against `prev_scalar`, the scalar of the most recently folded unit). Never applies to
 /// percentages, currencies, affine (offset) units or business days. Calendar years followed by
 /// months (`1 year 2 months`) fold into calendar months (`14 mo`) so date arithmetic stays exact.
-fn fold_compound_measurement(lhs: &Value, prev_scalar: f64, rhs: &Value) -> Option<Value> {
+///
+/// With `any_order` (duration input), adjacent plain durations add whatever their order
+/// (`30m 1h` -> 90 min).
+fn fold_compound_measurement(
+    lhs: &Value,
+    prev_scalar: f64,
+    rhs: &Value,
+    any_order: bool,
+) -> Option<Value> {
     if calendar_symbol(lhs) == Some("yr") && calendar_symbol(rhs) == Some("mo") {
         let years = lhs.canonical / lhs.unit.scalar;
         let months = rhs.canonical / rhs.unit.scalar;
@@ -98,14 +106,24 @@ fn fold_compound_measurement(lhs: &Value, prev_scalar: f64, rhs: &Value) -> Opti
             && v.unit.dimensions != crate::units::dimensions::Dimensions::CURRENCY
             && !is_business_duration(v)
     };
+    let reordered_durations = any_order
+        && lhs.unit.dimensions == crate::units::dimensions::Dimensions::TIME
+        && calendar_symbol(lhs).is_none()
+        && calendar_symbol(rhs).is_none();
     if foldable(lhs)
         && foldable(rhs)
         && lhs.unit.dimensions == rhs.unit.dimensions
-        && prev_scalar > rhs.unit.scalar
+        && (prev_scalar > rhs.unit.scalar || reordered_durations)
     {
+        // Duration input keeps the smallest unit, as a timer reads it (`1h 30m` -> 90 min).
+        let unit = if reordered_durations && rhs.unit.scalar < lhs.unit.scalar {
+            &rhs.unit
+        } else {
+            &lhs.unit
+        };
         Some(Value {
             canonical: lhs.canonical + rhs.canonical,
-            unit: std::sync::Arc::clone(&lhs.unit),
+            unit: std::sync::Arc::clone(unit),
         })
     } else {
         None
@@ -222,6 +240,7 @@ pub(crate) fn resolve_tokens<'a>(
                     &mut last_val_scalar,
                     Value::new(num, unit),
                     span,
+                    unit_registry.duration_input(),
                 );
                 continue;
             }
@@ -237,6 +256,7 @@ pub(crate) fn resolve_tokens<'a>(
                 &mut last_val_scalar,
                 v,
                 span,
+                unit_registry.duration_input(),
             );
         } else {
             let span = consumed(r, &spans);
@@ -381,12 +401,13 @@ fn push_value<'a>(
     last_val_scalar: &mut Option<f64>,
     v: Value,
     span: Span,
+    any_order: bool,
 ) {
     let next_scalar = v.unit.scalar;
     if *w > 0
         && let Some(prev_scalar) = *last_val_scalar
         && let Token::Val(prev) = &mut tokens[*w - 1]
-        && let Some(sum) = fold_compound_measurement(prev, prev_scalar, &v)
+        && let Some(sum) = fold_compound_measurement(prev, prev_scalar, &v, any_order)
     {
         *prev = sum;
         *last_val_scalar = Some(next_scalar);
@@ -483,13 +504,19 @@ mod reference_tests {
                         &mut resolved,
                         &mut last_val_scalar,
                         Value::new(num, unit),
+                        unit_registry.duration_input(),
                     );
                     continue;
                 }
                 last_val_scalar = None;
                 resolved.push(Token::Float(num));
             } else if let Token::Val(v) = tok {
-                push_value_reference(&mut resolved, &mut last_val_scalar, v);
+                push_value_reference(
+                    &mut resolved,
+                    &mut last_val_scalar,
+                    v,
+                    unit_registry.duration_input(),
+                );
             } else {
                 last_val_scalar = None;
                 resolved.push(tok);
@@ -583,11 +610,12 @@ mod reference_tests {
         resolved: &mut Vec<Token<'a>>,
         last_val_scalar: &mut Option<f64>,
         v: Value,
+        any_order: bool,
     ) {
         let next_scalar = v.unit.scalar;
         if let Some(prev_scalar) = *last_val_scalar
             && let Some(Token::Val(prev)) = resolved.last_mut()
-            && let Some(sum) = fold_compound_measurement(prev, prev_scalar, &v)
+            && let Some(sum) = fold_compound_measurement(prev, prev_scalar, &v, any_order)
         {
             *prev = sum;
             *last_val_scalar = Some(next_scalar);

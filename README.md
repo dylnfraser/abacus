@@ -114,7 +114,7 @@ assert_eq!(calc.decimal_places(), Some(2));
 ```
 
 ```rust
-use abacus::{Abacus, AngleMode, DateFormat, IntervalStyle, Notation, TimeZone, UnitStyle, WeekendDays};
+use abacus::{Abacus, AngleMode, DateFormat, DecimalSeparator, IntervalStyle, Notation, TimeZone, UnitStyle, WeekendDays};
 
 // 1. Angle Mode (Degrees, Radians, Gradians)
 let calc_deg = Abacus::standard().with_angle_mode(AngleMode::Degrees);
@@ -205,6 +205,16 @@ println!("{}", calc_speed.eval("100 km / 1 h").unwrap()); // 100 kmph
 // 17. Date output format (MMDDYYYY also makes ambiguous NN-NN-YYYY input month-first)
 let calc_us = Abacus::standard().with_date_format(DateFormat::MMDDYYYY);
 println!("{}", calc_us.eval("08-07-2026").unwrap()); // 08-07-2026 (August 7)
+
+// 18. Decimal commas (input only; results still use a `.` decimal point)
+let calc_de = Abacus::standard().with_decimal_separator(DecimalSeparator::Comma);
+println!("{}", calc_de.eval("1,5 + 2,5").unwrap()); // 4
+println!("{}", calc_de.eval("max(1,5; 2,5)").unwrap()); // 2.5
+
+// 19. Duration input for timers: `m` is minutes and adjacent durations add
+let calc_timer = Abacus::standard().with_duration_input(true);
+println!("{}", calc_timer.eval("1h 30m").unwrap()); // 90 min
+println!("{}", calc_timer.eval("1h 30m in s").unwrap()); // 5400 s
 ```
 
 ---
@@ -640,6 +650,20 @@ assert_eq!(calc.eval_compound("5000 s", &["h", "min", "s"]).unwrap(), "1 h 23 mi
 With the `editor` feature enabled, `abacus::editor::highlight(&calc, expr)` (single-pass lossy lexing) and `abacus::editor::completions(&calc, line, cursor_byte)` (dimension-aware unit completion after `in`/`to`/`as`) provide theme-agnostic UI helpers for launchers and editors.
 
 ---
+
+### Decimal Commas & Duration Input
+
+Both are opt-in; by default `1.5` is a decimal and `m` is metres.
+
+**Decimal commas** (`with_decimal_separator(DecimalSeparator::Comma)`) read numbers the German way: `1,5 + 2,5` is `4` and `1.234,5` is `1234.5`.
+
+- A `,` directly between two digits is always a decimal comma, so `max(1,2)` is `max(1.2)`. Separate function and interval arguments with `;` (`max(1,5; 2,5)`, `[1,5; 2,5]`) or with a comma followed by a space (`max(1,5, 2,5)`).
+- A `.` is only accepted as a thousands separator in complete three-digit groups (`1.000`, `12.345,67`). Any other `.` in a number (`1.5`, `1.23`) and a second decimal comma (`1,5,2`) are errors that point at the number, rather than guesses.
+- Results are still displayed with a `.` decimal point.
+
+**Duration input** (`with_duration_input(true)`) is for timer-style fields: `m` means minutes (`1h 30m` is `90 min`, `1h 30m in s` is `5400 s`), adjacent durations add in any order (`30m 1h`), and a sum is shown in its smallest unit (`1h 30m 15s` is `5415 s`). Outside duration input, `1h 30m` is `30 h*m`.
+
+In any mode, a run of quantities without spaces is split when the whole run isn't a unit: `1h30min` reads as `1h 30min`.
 
 ## Cargo Features
 

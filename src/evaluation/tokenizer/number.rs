@@ -211,6 +211,20 @@ pub(crate) fn parse_number_token<'a>(
                 break;
             }
         }
+        // A run of units and numbers with no spaces (`1h30m`, `5ft3in`): when the whole run is
+        // not a unit, take just its leading letters if they are one, and leave the rest
+        // (`30m`) to be read as the next quantity.
+        let alpha_end = rest[..base_end]
+            .find(|c: char| !c.is_alphabetic())
+            .unwrap_or(base_end);
+        let split = alpha_end < base_end
+            && rest.as_bytes()[alpha_end].is_ascii_digit()
+            && !unit_registry.contains(&rest[..base_end])
+            && !is_variable(&rest[..base_end])
+            && unit_registry.contains(&rest[..alpha_end]);
+        if split {
+            base_end = alpha_end;
+        }
         let base_candidate = &rest[..base_end];
         // Leave `5min(2, 3)` as `5 * min(2, 3)` and let variables shadow units even before `^`
         // (so with `m = 3`, `5m^2` matches `5 m^2 = 45`).
@@ -221,7 +235,7 @@ pub(crate) fn parse_number_token<'a>(
         // Optional single numeric exponent on the unit (`5m^2`, `1s^-1`), stopping before `..`
         // (`1m^2..5m^2`) or non-numeric exponents (`10m^(1/3)`).
         let mut unit_end = base_end;
-        if let Some(&(caret_idx, '^')) = iter.peek() {
+        if !split && let Some(&(caret_idx, '^')) = iter.peek() {
             let mut look = caret_idx + 1;
             let rb = rest.as_bytes();
             if matches!(rb.get(look), Some(b'+' | b'-')) {

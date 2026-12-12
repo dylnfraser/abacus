@@ -71,6 +71,8 @@ pub struct UnitRegistry {
     /// `units` map are resolved lazily from [`standard_niche_unit_map`] on demand.
     #[cfg(any(feature = "scientific-units", feature = "humorous-units"))]
     allow_niche_units: bool,
+    /// Duration input (see [`UnitRegistry::set_duration_input`]): `m` means minutes.
+    duration_input: bool,
 }
 
 impl Default for UnitRegistry {
@@ -90,6 +92,7 @@ impl UnitRegistry {
             allow_standard_prefixes: false,
             #[cfg(any(feature = "scientific-units", feature = "humorous-units"))]
             allow_niche_units: false,
+            duration_input: false,
         }
     }
 
@@ -113,6 +116,7 @@ impl UnitRegistry {
             allow_standard_prefixes: cfg!(feature = "units"),
             #[cfg(any(feature = "scientific-units", feature = "humorous-units"))]
             allow_niche_units: true,
+            duration_input: false,
         }
     }
 
@@ -142,6 +146,38 @@ impl UnitRegistry {
         self
     }
 
+    /// Duration input, for timers and other fields that only take durations: `m` denotes
+    /// minutes instead of metres (`1h 30m` is 90 minutes), and adjacent durations add in any
+    /// order (`30m 1h` is also 90 minutes). Off by default.
+    pub fn set_duration_input(&mut self, enabled: bool) {
+        if self.duration_input != enabled {
+            self.duration_input = enabled;
+            self.clear_cache();
+        }
+    }
+
+    /// Whether duration input is enabled (see [`UnitRegistry::set_duration_input`]).
+    #[must_use]
+    pub fn duration_input(&self) -> bool {
+        self.duration_input
+    }
+
+    #[must_use]
+    pub fn with_duration_input(mut self, enabled: bool) -> Self {
+        self.set_duration_input(enabled);
+        self
+    }
+
+    /// The symbol actually looked up for `symbol`: `min` for `m` in duration input.
+    #[inline]
+    fn effective_symbol<'s>(&self, symbol: &'s str) -> &'s str {
+        if self.duration_input && symbol == "m" {
+            "min"
+        } else {
+            symbol
+        }
+    }
+
     pub fn is_empty(&self) -> bool {
         #[cfg(any(feature = "scientific-units", feature = "humorous-units"))]
         if self.allow_niche_units {
@@ -152,6 +188,7 @@ impl UnitRegistry {
 
     #[inline]
     fn resolve_base_unit(&self, symbol: &str) -> Option<Arc<Unit>> {
+        let symbol = self.effective_symbol(symbol);
         if let Some(unit) = self.units.get(symbol) {
             return Some(Arc::clone(unit));
         }
@@ -312,6 +349,7 @@ impl UnitRegistry {
     fn parse_exponent_unit(&self, symbol: &str) -> Result<Arc<Unit>, AbacusError> {
         let unknown = || AbacusError::UnknownUnit(symbol.to_string());
         let (base_sym, exp_str) = symbol.rsplit_once('^').ok_or_else(unknown)?;
+        let base_sym = self.effective_symbol(base_sym);
         let base_unit = self.resolve_base_unit(base_sym).ok_or_else(unknown)?;
         let exp = parse_exponent(exp_str).ok_or_else(unknown)?;
 

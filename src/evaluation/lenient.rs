@@ -31,7 +31,10 @@ const MAX_TRIM_ITERATIONS: usize = 4;
 /// If all recovery attempts fail, returns the [`Diagnostic`] from evaluating the normalized
 /// expression so error spans refer to the user's input.
 pub(crate) fn eval_lenient_detailed(calc: &Abacus, expr: &str) -> Result<EvalResult, Diagnostic> {
-    let normalized = normalize(expr);
+    let normalized = normalize(
+        expr,
+        calc.decimal_separator() == crate::DecimalSeparator::Period,
+    );
 
     // Step 2: Direct evaluation of the normalized expression.
     let first_err = match calc.eval_detailed(&normalized) {
@@ -71,7 +74,9 @@ pub(crate) fn eval_lenient_detailed(calc: &Abacus, expr: &str) -> Result<EvalRes
 
 /// Normalizes an input expression without allocating when no characters need to be removed
 /// from the interior of the string.
-fn normalize(expr: &str) -> Cow<'_, str> {
+/// With decimal commas (`thousands_commas` false) a `,` between digits is a decimal comma, so it
+/// is never stripped as a thousands separator.
+fn normalize(expr: &str, thousands_commas: bool) -> Cow<'_, str> {
     let mut s = expr.trim();
 
     // Strip leading conversational filler (case-insensitive, word boundary), repeating if chained.
@@ -93,7 +98,11 @@ fn normalize(expr: &str) -> Cow<'_, str> {
     s = s.trim_end_matches(|c: char| c.is_whitespace() || c == '?' || c == '=');
 
     // Strip thousands separators outside `(...)` and `[...]`.
-    strip_thousands_separators(s)
+    if thousands_commas {
+        strip_thousands_separators(s)
+    } else {
+        Cow::Borrowed(s)
+    }
 }
 
 /// If `s` starts with ASCII `prefix` (case-insensitive) followed by at least one whitespace
@@ -204,7 +213,7 @@ fn trim_trailing_token(s: &str) -> Option<&str> {
     if let Some(&last) = bytes.last()
         && matches!(
             last,
-            b'+' | b'-' | b'*' | b'/' | b'^' | b'%' | b',' | b'(' | b'['
+            b'+' | b'-' | b'*' | b'/' | b'^' | b'%' | b',' | b';' | b'(' | b'['
         )
     {
         return Some(s[..s.len() - 1].trim_end());
@@ -231,46 +240,49 @@ mod tests {
 
     #[test]
     fn normalize_is_zero_alloc_when_unchanged() {
-        assert!(matches!(normalize("2 + 2"), Cow::Borrowed("2 + 2")));
+        assert!(matches!(normalize("2 + 2", true), Cow::Borrowed("2 + 2")));
         assert!(matches!(
-            normalize("  what is 2 + 2?  "),
+            normalize("  what is 2 + 2?  ", true),
             Cow::Borrowed("2 + 2")
         ));
         assert!(matches!(
-            normalize("mean(1, 250, 500)"),
+            normalize("mean(1, 250, 500)", true),
             Cow::Borrowed("mean(1, 250, 500)")
         ));
     }
 
     #[test]
     fn normalize_strips_chained_fillers_and_trailing_punctuation() {
-        assert_eq!(normalize("What is 15% of $84?"), "15% of $84");
-        assert_eq!(normalize("calculate what's 50 + 20 ="), "50 + 20");
-        assert_eq!(normalize("CONVERT 100 usd to eur?"), "100 usd to eur");
-        assert_eq!(normalize("how much is 10 + 5?"), "10 + 5");
-        assert_eq!(normalize("how many 100 km in miles"), "100 km in miles");
-        assert_eq!(normalize("find 2 + 2 = "), "2 + 2");
-        assert_eq!(normalize("calc 3 * 4"), "3 * 4");
-        assert_eq!(normalize("compute 9 ^ 2"), "9 ^ 2");
-        assert_eq!(normalize("whats 1 + 1"), "1 + 1");
+        assert_eq!(normalize("What is 15% of $84?", true), "15% of $84");
+        assert_eq!(normalize("calculate what's 50 + 20 =", true), "50 + 20");
+        assert_eq!(normalize("CONVERT 100 usd to eur?", true), "100 usd to eur");
+        assert_eq!(normalize("how much is 10 + 5?", true), "10 + 5");
+        assert_eq!(
+            normalize("how many 100 km in miles", true),
+            "100 km in miles"
+        );
+        assert_eq!(normalize("find 2 + 2 = ", true), "2 + 2");
+        assert_eq!(normalize("calc 3 * 4", true), "3 * 4");
+        assert_eq!(normalize("compute 9 ^ 2", true), "9 ^ 2");
+        assert_eq!(normalize("whats 1 + 1", true), "1 + 1");
         // Word boundary: must not strip prefix from longer identifiers.
-        assert_eq!(normalize("calculator"), "calculator");
+        assert_eq!(normalize("calculator", true), "calculator");
     }
 
     #[test]
     fn normalize_strips_thousands_only_outside_delimiters() {
-        assert_eq!(normalize("1,250,000 * 1.08"), "1250000 * 1.08");
-        assert_eq!(normalize("$1,250.50 + $300"), "$1250.50 + $300");
+        assert_eq!(normalize("1,250,000 * 1.08", true), "1250000 * 1.08");
+        assert_eq!(normalize("$1,250.50 + $300", true), "$1250.50 + $300");
         // Inside parens or brackets, commas are preserved.
-        assert_eq!(normalize("mean(1, 250, 500)"), "mean(1, 250, 500)");
-        assert_eq!(normalize("mean(1,250,500)"), "mean(1,250,500)");
-        assert_eq!(normalize("[1,250,500]"), "[1,250,500]");
+        assert_eq!(normalize("mean(1, 250, 500)", true), "mean(1, 250, 500)");
+        assert_eq!(normalize("mean(1,250,500)", true), "mean(1,250,500)");
+        assert_eq!(normalize("[1,250,500]", true), "[1,250,500]");
         // Not exactly 3 digits after comma -> preserved.
-        assert_eq!(normalize("1,2500"), "1,2500");
-        assert_eq!(normalize("1,25"), "1,25");
+        assert_eq!(normalize("1,2500", true), "1,2500");
+        assert_eq!(normalize("1,25", true), "1,25");
         // Mixed: outside stripped, inside preserved.
         assert_eq!(
-            normalize("1,000 + mean(1,250,500)"),
+            normalize("1,000 + mean(1,250,500)", true),
             "1000 + mean(1,250,500)"
         );
     }
