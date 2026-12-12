@@ -230,3 +230,20 @@ fn integers_above_2_pow_53_print_exactly() {
     assert_eq!(calc.eval("1e22").unwrap().to_string(), "1e22");
 }
 
+#[cfg(feature = "units")]
+#[test]
+fn common_and_cgs_units_exist() {
+    let calc = Abacus::standard();
+    let show = |e: &str| calc.eval(e).unwrap().to_string();
+    assert_eq!(show("60 rpm in Hz"), "1 Hz");
+    assert_eq!(show("1 ppb in ppm"), "0.001 ppm");
+    assert_eq!(show("1 speed_of_light in km/s"), "299792.458 km/s");
+    assert_eq!(show("1 mpg in mi/gal"), "1 mi/gal");
+    #[cfg(feature = "scientific-units")]
+    {
+        assert_eq!(show("1 erg in J"), "1e-7 J");
+        assert_eq!(show("1e5 dyn in N"), "1 N");
+        assert_eq!(show("1 inHg in Pa"), "3386.388640341 Pa");
+    }
+}
+

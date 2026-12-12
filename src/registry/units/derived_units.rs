@@ -303,6 +303,33 @@ const DERIVED_UNIT_DEFS: &[UnitDefinition] = &[
         scalar: 1.0,
         dims: DOSE,
     },
+    // Revolutions per minute, as a rotation frequency (cycles): 60 rpm = 1 Hz.
+    UnitDefinition {
+        keys: "rpm|RPM",
+        display: "rpm",
+        scalar: 1.0 / 60.0,
+        dims: FREQ,
+    },
+    // Parts per million / billion (dimensionless fractions).
+    UnitDefinition {
+        keys: "ppm",
+        display: "ppm",
+        scalar: 1e-6,
+        dims: [0; 9],
+    },
+    UnitDefinition {
+        keys: "ppb",
+        display: "ppb",
+        scalar: 1e-9,
+        dims: [0; 9],
+    },
+    // The speed of light in vacuum, exact by definition of the metre.
+    UnitDefinition {
+        keys: "speed_of_light|lightspeed",
+        display: "speed_of_light",
+        scalar: 299_792_458.0,
+        dims: [1, 0, -1, 0, 0, 0, 0, 0, 0],
+    },
     UnitDefinition {
         keys: "katal|katals|kat",
         display: "kat",

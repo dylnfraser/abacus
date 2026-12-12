@@ -4,8 +4,16 @@ const LENGTH: [i8; 9] = [1, 0, 0, 0, 0, 0, 0, 0, 0];
 const AREA: [i8; 9] = [2, 0, 0, 0, 0, 0, 0, 0, 0];
 const VOLUME: [i8; 9] = [3, 0, 0, 0, 0, 0, 0, 0, 0];
 const MASS: [i8; 9] = [0, 1, 0, 0, 0, 0, 0, 0, 0];
+const FUEL_ECONOMY: [i8; 9] = [-2, 0, 0, 0, 0, 0, 0, 0, 0];
 
 const IMPERIAL_UNITS: &[UnitDefinition] = &[
+    // Fuel economy: US miles per US gallon (length / volume), so `30 mpg in km/L` works.
+    UnitDefinition {
+        keys: "mpg",
+        display: "mpg",
+        scalar: 1_609.344 / 0.003_785_411_784,
+        dims: FUEL_ECONOMY,
+    },
     // International yard and pound definitions used by the British Imperial system.
     UnitDefinition {
         keys: "inch|inches|in",
