@@ -533,27 +533,37 @@ impl Value {
             .map_err(fmt_err);
         }
 
-        let is_negative = self.canonical < 0.0;
-        let mut remaining = self.canonical.abs();
-        let mut wrote_any = false;
+        // Beyond 2^53 of the smallest unit, f64 can no longer resolve whole smallest units, so
+        // every lower component would be rounding noise (`1e300 s` -> `2.8e296 h 0 s`).
+        const MAX_EXACT: f64 = 9_007_199_254_740_992.0;
         let last_idx = units.len() - 1;
+        if self.canonical.abs() / units[last_idx].scalar > MAX_EXACT {
+            return Err(AbacusError::EvaluationError(format!(
+                "value is too large to break down into {} without losing precision",
+                units
+                    .iter()
+                    .map(|u| u.display.render())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            )));
+        }
 
+        // Break down the absolute value, then put a single sign in front of the whole breakdown:
+        // `-5000 s` -> `-1 h 23 min 20 s`, meaning -(1 h 23 min 20 s).
+        let mut body = String::with_capacity(32);
+        let mut remaining = self.canonical.abs();
+        let mut any_nonzero = false;
         for (i, u) in units.iter().enumerate() {
             if i < last_idx {
                 let raw = snap_float_noise(remaining / u.scalar);
                 let whole = raw.trunc();
                 if whole != 0.0 {
-                    if wrote_any {
-                        out.write_char(' ').map_err(fmt_err)?;
+                    if !body.is_empty() {
+                        body.push(' ');
                     }
-                    let signed = if is_negative && !wrote_any {
-                        -whole
-                    } else {
-                        whole
-                    };
-                    write_amount_with_unit(out, signed, u, true, unit_style, thousands)
+                    write_amount_with_unit(&mut body, whole, u, true, unit_style, thousands)
                         .map_err(fmt_err)?;
-                    wrote_any = true;
+                    any_nonzero = true;
                     let used = whole * u.scalar;
                     let diff = remaining - used;
                     remaining = if diff <= 4.0 * f64::EPSILON * remaining.max(used) {
@@ -563,20 +573,21 @@ impl Value {
                     };
                 }
             } else {
-                if wrote_any {
-                    out.write_char(' ').map_err(fmt_err)?;
+                if !body.is_empty() {
+                    body.push(' ');
                 }
                 let final_amt = snap_float_noise(remaining / u.scalar);
-                let final_amt = if final_amt == 0.0 { 0.0 } else { final_amt };
-                let signed = if is_negative && !wrote_any && final_amt != 0.0 {
-                    -final_amt
-                } else {
-                    final_amt
-                };
-                write_amount_with_unit(out, signed, u, true, unit_style, thousands)
+                // `+ 0.0` normalises a negative zero.
+                let final_amt = final_amt.max(0.0) + 0.0;
+                any_nonzero |= final_amt != 0.0;
+                write_amount_with_unit(&mut body, final_amt, u, true, unit_style, thousands)
                     .map_err(fmt_err)?;
             }
         }
+        if self.canonical < 0.0 && any_nonzero {
+            out.write_char('-').map_err(fmt_err)?;
+        }
+        out.write_str(&body).map_err(fmt_err)?;
 
         Ok(())
     }
