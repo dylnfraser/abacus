@@ -247,3 +247,17 @@ fn common_and_cgs_units_exist() {
     }
 }
 
+#[cfg(all(feature = "editor", feature = "units"))]
+#[test]
+fn completion_cursor_inside_a_multibyte_character_snaps_back() {
+    let calc = Abacus::standard();
+    let line = "5 °C + 3 me";
+    // Byte 3 is inside `°` (bytes 2..4): it completes as if the cursor were at byte 2.
+    let (start, _) = abacus::editor::completions(&calc, line, 3);
+    assert_eq!(start, 2);
+    // Past the end is the end of the line.
+    let (start, items) = abacus::editor::completions(&calc, line, 100);
+    assert_eq!(start, line.len() - 2);
+    assert!(!items.is_empty());
+}
+

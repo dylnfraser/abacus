@@ -39,7 +39,14 @@ impl Completion {
 /// are typed) units.
 #[must_use]
 pub fn completions(calc: &Abacus, line: &str, cursor_byte: usize) -> (usize, Vec<Completion>) {
-    let before = line.get(..cursor_byte).unwrap_or(line);
+    // A cursor inside a multi-byte character (`°`, `µ`, `€`) means the character it is in, so
+    // snap back to its start rather than treating it as the end of the line. A cursor past the
+    // end is the end.
+    let mut cursor = cursor_byte.min(line.len());
+    while !line.is_char_boundary(cursor) {
+        cursor -= 1;
+    }
+    let before = &line[..cursor];
     let pos = before.len();
     let start = before
         .char_indices()
