@@ -1112,7 +1112,26 @@ impl Abacus {
             &expr,
             EvalSettings::from(self),
         )?;
+        self.check_exponents(&res)?;
         Ok(self.finish_date(res))
+    }
+
+    /// Rejects results whose unit exponents exceed [`Abacus::max_exponent`] (`m^800 * m^800`),
+    /// matching the limit already applied to written powers (`m^2000`).
+    fn check_exponents(&self, res: &EvalResult) -> Result<(), AbacusError> {
+        let over = |u: &Unit| u.display.max_abs_exponent() > self.max_exponent();
+        let too_big = match res {
+            EvalResult::Scalar(v) => over(&v.unit),
+            #[cfg(feature = "intervals")]
+            EvalResult::Interval(i) => over(&i.lo.unit) || over(&i.hi.unit),
+            #[allow(unreachable_patterns)]
+            _ => false,
+        };
+        if too_big {
+            Err(AbacusError::ExponentLimitExceeded)
+        } else {
+            Ok(())
+        }
     }
 
     /// Applies the engine's date format and timezone to a date result.
@@ -1218,6 +1237,7 @@ impl Abacus {
             None,
         )
         .map_err(|located| located.into_inner().error)?;
+        self.check_exponents(&res)?;
         Ok(self.finish_date(res))
     }
 

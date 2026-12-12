@@ -6,7 +6,7 @@ use abacus::Abacus;
 #[cfg(feature = "units")]
 #[test]
 fn repeated_units_scale_linearly() {
-    let calc = Abacus::standard();
+    let calc = Abacus::standard().with_max_exponent(100_000.0);
     let time = |n: usize| {
         let expr = format!("1{}", " m".repeat(n));
         let start = std::time::Instant::now();
@@ -87,3 +87,24 @@ fn assignment_check_matches_eval_mut() {
         assert_eq!(assigned, stored, "{line}");
     }
 }
+
+#[cfg(feature = "units")]
+#[test]
+fn products_respect_the_exponent_limit() {
+    let calc = Abacus::standard();
+    assert_eq!(
+        calc.eval("m^800 * m^800"),
+        Err(abacus::AbacusError::ExponentLimitExceeded)
+    );
+    assert_eq!(calc.eval("1 m^999 * m").unwrap().to_string(), "1 m^1000");
+    assert_eq!(
+        calc.eval("m^600 * m^600 / m^600").unwrap().to_string(),
+        "1 m^600"
+    );
+    let expr = format!("1{}", " m".repeat(1_001));
+    assert_eq!(
+        calc.eval(&expr),
+        Err(abacus::AbacusError::ExponentLimitExceeded)
+    );
+}
+

@@ -232,7 +232,7 @@ iqr(7..85,34..5)	OK 39	OK 39
 iqr MiB 1e year	ERR InvalidNumber("1e")	ERR InvalidNumber("1e")
 °C^2 mass -6-3 2026-08-07 ago abs m^0 -100	ERR AffineUnitOperation("exponentiate")	ERR AffineUnitOperation("exponentiate")
 1/s^4 s^5	OK 1 s	OK 1 s
-m^300 ^9	OK 1 m^2700	OK 1 m^2700
+m^300 ^9	ERR ExponentLimitExceeded	ERR ExponentLimitExceeded
 atm USD in JPY	ERR IncompatibleDimensions	ERR IncompatibleDimensions
 atm PST degC invt £25 usd	ERR AffineUnitOperation("multiply")	ERR AffineUnitOperation("multiply")
 0.01 m^100000	ERR ExponentLimitExceeded	ERR ExponentLimitExceeded
@@ -552,7 +552,7 @@ usd .1..1	OK $0.10..$1	ERR IncompatibleDimensions
 attosecondmax(poissonpdfsecbillionse-13-10000	ERR UnknownFunction("attosecondmax")	ERR UnknownFunction("attosecondmax")
 $25PI	OK $78.54	OK $78.54
 [1, pica / [0,2]	ERR UnclosedBracket	ERR UnclosedBracket
-((2m)^(1/7-094))^30	OK 0 m^(-19710/7)	OK 0 m^(-19710/7)
+((2m)^(1/7-094))^30	ERR ExponentLimitExceeded	ERR ExponentLimitExceeded
 nCr deg $3 meters °C^2 -2 after  after 	ERR AffineUnitOperation("exponentiate")	ERR AffineUnitOperation("exponentiate")
  to  fm 1 rad/s m-- tdy	ERR UnexpectedToken("'to' needs a value to convert (e.g. '90 min to h')")	ERR UnexpectedToken("'to' needs a value to convert (e.g. '90 min to h')")
 s^2 kg more than€5	ERR IncompatibleDimensions	ERR IncompatibleDimensions

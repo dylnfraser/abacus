@@ -668,6 +668,15 @@ impl UnitExpr {
 
     /// Collects `(base, exponent)` pairs in order of first appearance, with
     /// numerator entries counted positively and denominator entries negatively.
+    /// The largest absolute exponent of any base symbol (`m^3/s` -> 3).
+    #[must_use]
+    pub(crate) fn max_abs_exponent(&self) -> f64 {
+        self.exponents()
+            .as_slice()
+            .iter()
+            .fold(0.0, |m: f64, &(_, e)| m.max(e.abs()))
+    }
+
     fn exponents(&self) -> SmallExponents<'_> {
         let mut out = SmallExponents::new();
         let terms = self
