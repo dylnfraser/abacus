@@ -36,33 +36,67 @@ pub fn is_currency_symbol(c: char) -> bool {
     matches!(c, '$' | '€' | '£' | '¥' | '₹' | '₩' | '₺' | '₪' | '฿')
 }
 
-/// Whether `v` is a calendar (`mo`/`yr`) or business-day duration whose semantics cannot be
-/// folded into a fixed-seconds compound measurement (`1 year 2 months`, `1 week 2 business days`).
+/// Whether `v` is a business-day duration, whose calendar semantics (skipping weekends) cannot be
+/// folded into a compound measurement (`1 week 2 business days`).
 #[inline]
-fn is_calendar_or_business_duration(v: &Value) -> bool {
-    if v.unit.dimensions != crate::units::dimensions::Dimensions::TIME {
-        return false;
+fn is_business_duration(v: &Value) -> bool {
+    v.unit.dimensions == crate::units::dimensions::Dimensions::TIME
+        && v.unit.display.denominator.is_empty()
+        && v.unit.display.numerator.len() == 1
+        && crate::registry::units::temporal_units::is_business_day_symbol(
+            v.unit.display.numerator[0].as_str(),
+        )
+}
+
+/// The calendar unit symbol (`"yr"` or `"mo"`) of a plain calendar duration, if `v` is one.
+#[inline]
+fn calendar_symbol(v: &Value) -> Option<&'static str> {
+    if v.unit.dimensions != crate::units::dimensions::Dimensions::TIME
+        || !v.unit.display.denominator.is_empty()
+        || v.unit.display.numerator.len() != 1
+    {
+        return None;
     }
-    if !v.unit.display.denominator.is_empty() || v.unit.display.numerator.len() != 1 {
-        return false;
+    match v.unit.display.numerator[0].as_str() {
+        "yr" => Some("yr"),
+        "mo" => Some("mo"),
+        _ => None,
     }
-    let sym = v.unit.display.numerator[0].as_str();
-    matches!(sym, "mo" | "yr")
-        || crate::registry::units::temporal_units::is_business_day_symbol(sym)
+}
+
+/// Two adjacent quantities of the same dimension that were not folded into a compound
+/// measurement (`30 min 1 h`, `1 week 2 business days`). Implicitly multiplying them would give a
+/// meaningless squared unit, so report it instead.
+fn adjacent_same_dimension_error(a: &Value, b: &Value) -> Option<AbacusError> {
+    let plain = |v: &Value| !v.unit.is_dimensionless() && !v.unit.is_percent();
+    (plain(a) && plain(b) && a.unit.dimensions == b.unit.dimensions).then(|| {
+        AbacusError::UnexpectedToken(format!(
+            "'{a} {b}': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')"
+        ))
+    })
 }
 
 /// Folds a compound measurement such as `5 ft 3 in` or `1 h 30 min 15 s` into a single value.
 ///
 /// Only applies to adjacent values of the same dimensions written strictly largest unit first
 /// (checked against `prev_scalar`, the scalar of the most recently folded unit). Never applies to
-/// percentages, currencies, affine (offset) units, calendar months/years or business days.
+/// percentages, currencies, affine (offset) units or business days. Calendar years followed by
+/// months (`1 year 2 months`) fold into calendar months (`14 mo`) so date arithmetic stays exact.
 fn fold_compound_measurement(lhs: &Value, prev_scalar: f64, rhs: &Value) -> Option<Value> {
+    if calendar_symbol(lhs) == Some("yr") && calendar_symbol(rhs) == Some("mo") {
+        let years = lhs.canonical / lhs.unit.scalar;
+        let months = rhs.canonical / rhs.unit.scalar;
+        return Some(Value {
+            canonical: years.mul_add(12.0, months) * rhs.unit.scalar,
+            unit: std::sync::Arc::clone(&rhs.unit),
+        });
+    }
     let foldable = |v: &Value| {
         !v.unit.is_percent()
             && !v.unit.is_affine()
             && !v.unit.is_dimensionless()
             && v.unit.dimensions != crate::units::dimensions::Dimensions::CURRENCY
-            && !is_calendar_or_business_duration(v)
+            && !is_business_duration(v)
     };
     if foldable(lhs)
         && foldable(rhs)
@@ -266,6 +300,11 @@ pub(crate) fn resolve_tokens<'a>(
                     )),
                     at,
                 ));
+            }
+            (Token::Val(a), Token::Val(b)) => {
+                if let Some(e) = adjacent_same_dimension_error(a, b) {
+                    return Err((e, spans[i].to(at)));
+                }
             }
             (Token::Val(v), Token::Unit(sym))
                 if v.unit.dimensions == crate::units::dimensions::Dimensions::CURRENCY
@@ -471,6 +510,11 @@ mod reference_tests {
                     return Err(AbacusError::UnexpectedToken(format!(
                         "adjacent numbers without an operator near '{v}'"
                     )));
+                }
+                (Token::Val(a), Token::Val(b)) => {
+                    if let Some(e) = adjacent_same_dimension_error(a, b) {
+                        return Err(e);
+                    }
                 }
                 (Token::Val(v), Token::Unit(sym))
                     if v.unit.dimensions == crate::units::dimensions::Dimensions::CURRENCY
