@@ -23,8 +23,8 @@ lto = "fat"
 codegen-units = 1
 # Unwind (the default) so a panic in an evaluation can be caught instead of aborting.
 incremental = false
-# Untrusted parsers (date, TZif, POSIX TZ, exponents) use explicit checked arithmetic;
-# overflow checks remain enabled in `dev`, test, and fuzz profiles.
+# Untrusted parsers (numbers, dates, timezone offsets, unit exponents) use explicit checked
+# arithmetic; overflow checks remain enabled in `dev`, test, and fuzz profiles.
 overflow-checks = false
 
 # Size-optimised build: `cargo build --profile release-small`. Roughly half the speed of
