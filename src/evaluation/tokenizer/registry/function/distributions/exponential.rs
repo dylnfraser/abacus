@@ -50,8 +50,27 @@ fn invexp_fn(args: &[Value]) -> Result<Value, AbacusError> {
 
 pub fn register_exponential(out: &mut Vec<FunctionOp>) {
     out.extend([
-        FunctionOp::scalar("exppdf", 2, 2, exppdf_fn),
-        FunctionOp::scalar("expcdf", 2, 2, expcdf_fn),
-        FunctionOp::scalar("invexp", 2, 2, invexp_fn),
+        FunctionOp::scalar("exppdf", 2, 2, exppdf_explained),
+        FunctionOp::scalar("expcdf", 2, 2, expcdf_explained),
+        FunctionOp::scalar("invexp", 2, 2, invexp_explained),
     ]);
 }
+
+super::explained!(
+    exppdf_explained,
+    exppdf_fn,
+    "exppdf(lambda, x)",
+    "lambda must be greater than 0 and x at least 0"
+);
+super::explained!(
+    expcdf_explained,
+    expcdf_fn,
+    "expcdf(lambda, x)",
+    "lambda must be greater than 0 and x at least 0"
+);
+super::explained!(
+    invexp_explained,
+    invexp_fn,
+    "invexp(p, lambda)",
+    "p must be a probability strictly between 0 and 1 and lambda greater than 0"
+);

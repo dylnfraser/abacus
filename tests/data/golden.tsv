@@ -6,7 +6,7 @@ sum(20%5sum + 5sum(1)0)	OK 0	OK 0
 -2 -100 m^4 sec	OK -102 m^4*s	ERR IncompatibleDimensions
 14hours  V workdays*3*1 V workday	OK 42 h*V^2*workdays^2	OK 42 h*V^2*workdays^2
 °F quintillion	OK 999999999999977200 °F	OK 999999999999977200 °F
-invnorm -08-2026	ERR IncompatibleFunctionArguments	ERR IncompatibleFunctionArguments
+invnorm -08-2026	ERR EvaluationError("invnorm(p) or invnorm(p, mean, std): p must be a probability strictly between 0 and 1 and std greater than 0")	ERR EvaluationError("invnorm(p) or invnorm(p, mean, std): p must be a probability strictly between 0 and 1 and std greater than 0")
 as -02-30	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")
 2 feb 22 feb 2929 2 feb 29 feb 20pd	ERR InvalidDate("February 29, 2026 is not a valid calendar date")	ERR InvalidDate("February 29, 2026 is not a valid calendar date")
 100 atm	OK 100 atm	OK 100 atm
@@ -2281,7 +2281,7 @@ m^100000 min billions 3 s °C^1 atm point	ERR ExponentLimitExceeded	ERR Exponent
 USD cm	OK 1 USD*cm	OK 1 USD*cm
 kmph .. -- linreg_se pounds till	ERR UnexpectedEnd	ERR UnexpectedEnd
 1++tan++quadrillion kHz 	OK 2.8613707096584156 kHz	ERR IncompatibleDimensions
-111invt(0.48, 111/11111e-19111)	ERR IncompatibleFunctionArguments	ERR IncompatibleFunctionArguments
+111invt(0.48, 111/11111e-19111)	ERR EvaluationError("invt(p, df): p must be a probability strictly between 0 and 1 and df greater than 0")	ERR EvaluationError("invt(p, df): p must be a probability strictly between 0 and 1 and df greater than 0")
 -09-01 -07-2026 --5	OK -2038	OK -2038
 imp_floz	OK 1 imp_fl_oz	OK 1 imp_fl_oz
 mean $25	OK $25	OK $25
@@ -3479,7 +3479,7 @@ sinsune307(sqrt	ERR UnknownFunction("sinsune307")	ERR UnknownFunction("sinsune30
 ((2 (1 (e)^(1/72 e)^(1/7)minute)^7)^7(  (1 day e)^(0)m- 07(e)^(1/72 e)^(1/7)7(e)^(1/72 e)^(1/7))^7)^7	ERR EvaluationError("result overflows the largest representable number (~1.8e308)")	ERR IncompatibleDimensions
 N[10 km, 2m]N[10 km, 20 km] / [0 h, 2 h] / [0 h, 2 h]	OK [5000 N^2*m^2/h^2, inf N^2*m^2/h^2]	OK [5000 N^2*m^2/h^2, inf N^2*m^2/h^2]
 cos(0-008cos(0990..3))9	ERR IncompatibleFunctionArguments	ERR IncompatibleFunctionArguments
-invt(0.91,000)	ERR IncompatibleFunctionArguments	ERR IncompatibleFunctionArguments
+invt(0.91,000)	ERR EvaluationError("invt(p, df): p must be a probability strictly between 0 and 1 and df greater than 0")	ERR EvaluationError("invt(p, df): p must be a probability strictly between 0 and 1 and df greater than 0")
 12  t [ m, %]$ $80 mo	ERR IncompatibleDimensions	ERR IncompatibleDimensions
 NPT	OK 1 NPT	OK 1 NPT
 1 ft 20% m	OK 0.6561679790026247 ft^2	OK 0.6561679790026247 ft^2

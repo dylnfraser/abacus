@@ -41,7 +41,20 @@ fn binomcdf_fn(args: &[Value]) -> Result<Value, AbacusError> {
 
 pub fn register_binomial(out: &mut Vec<FunctionOp>) {
     out.extend([
-        FunctionOp::scalar("binompdf", 3, 3, binompdf_fn),
-        FunctionOp::scalar("binomcdf", 3, 3, binomcdf_fn),
+        FunctionOp::scalar("binompdf", 3, 3, binompdf_explained),
+        FunctionOp::scalar("binomcdf", 3, 3, binomcdf_explained),
     ]);
 }
+
+super::explained!(
+    binompdf_explained,
+    binompdf_fn,
+    "binompdf(n, p, k)",
+    "n and k must be whole numbers with k at most n, and p a probability from 0 to 1"
+);
+super::explained!(
+    binomcdf_explained,
+    binomcdf_fn,
+    "binomcdf(n, p, k)",
+    "n and k must be whole numbers with k at most n, and p a probability from 0 to 1"
+);

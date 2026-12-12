@@ -469,6 +469,23 @@ binompdf(2000, 0.5, 1000)          -> 0.017839011145854337
 chisqcdf(1e6, 1e6)                 -> 0.5001880631966019
 ```
 
+Distribution signatures. The probability comes first in the inverse functions (`invt(p, df)`) and the parameters come first in the others (`tcdf(df, t)`), as on the TI-84:
+
+| Distribution     | Density / mass               | Cumulative (`P(X ≤ x)`)      | Inverse                    |
+| :--------------- | :--------------------------- | :--------------------------- | :------------------------- |
+| Normal           | `normpdf(x[, mean, std])`    | `normcdf(x[, mean, std])`    | `invnorm(p[, mean, std])`  |
+| Student's t      | `tpdf(df, t)`                | `tcdf(df, t)`                | `invt(p, df)`              |
+| Chi-square       | `chisqpdf(df, x)`            | `chisqcdf(df, x)`            | `invchisq(p, df)`          |
+| F                | `fpdf(df1, df2, x)`          | `fcdf(df1, df2, x)`          |                            |
+| Exponential      | `exppdf(lambda, x)`          | `expcdf(lambda, x)`          | `invexp(p, lambda)`        |
+| Uniform          | `unifpdf(a, b, x)`           | `unifcdf(a, b, x)`           | `invunif(p, a, b)`         |
+| Binomial         | `binompdf(n, p, k)`          | `binomcdf(n, p, k)`          |                            |
+| Poisson          | `poissonpdf(lambda, k)`      | `poissoncdf(lambda, k)`      |                            |
+| Geometric        | `geompdf(p, k)`              | `geomcdf(p, k)`              |                            |
+| Hypergeometric   | `hypgeompdf(N, K, n, k)`     | `hypgeomcdf(N, K, n, k)`     |                            |
+
+Arguments outside their range are errors that repeat the signature, so swapped arguments are easy to spot: `invt(10, 0.95)` gives `invt(p, df): p must be a probability strictly between 0 and 1 and df greater than 0`. Degrees of freedom may be fractional (as Welch's t-test produces), so a swap that keeps both values in range, such as `tcdf(2.1, 10)` for `tcdf(10, 2.1)`, cannot be detected.
+
 - `std`/`var` are sample statistics; `std_p`/`var_p` are population statistics.
 - `iqr` and quantiles use linear interpolation (Excel `QUARTILE.INC`). `skew`/`kurt` are the sample-adjusted forms used by Excel's `SKEW`/`KURT`.
 - The spread of a set of temperatures (std, range and so on) is a temperature difference, so it is given in K for °C readings and °R for °F readings, as with `30 °F - 20 °F` = `10 °R`.

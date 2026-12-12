@@ -62,7 +62,7 @@ fn chisqpdf_fn(args: &[Value]) -> Result<Value, AbacusError> {
     let df = args[0].canonical;
     let x = args[1].canonical;
 
-    if !df.is_finite() || df <= 0.0 || x.is_nan() || x < 0.0 {
+    if !super::is_degrees_of_freedom(df) || x.is_nan() || x < 0.0 {
         return Err(AbacusError::IncompatibleFunctionArguments);
     }
 
@@ -76,7 +76,7 @@ fn chisqcdf_fn(args: &[Value]) -> Result<Value, AbacusError> {
     let df = args[0].canonical;
     let x = args[1].canonical;
 
-    if !df.is_finite() || df <= 0.0 || x.is_nan() || x < 0.0 {
+    if !super::is_degrees_of_freedom(df) || x.is_nan() || x < 0.0 {
         return Err(AbacusError::IncompatibleFunctionArguments);
     }
 
@@ -92,7 +92,7 @@ fn invchisq_fn(args: &[Value]) -> Result<Value, AbacusError> {
     let p = args[0].canonical;
     let df = args[1].canonical;
 
-    if !(p > 0.0 && p < 1.0) || !df.is_finite() || df <= 0.0 {
+    if !(p > 0.0 && p < 1.0) || !super::is_degrees_of_freedom(df) {
         return Err(AbacusError::IncompatibleFunctionArguments);
     }
 
@@ -121,8 +121,27 @@ fn invchisq_fn(args: &[Value]) -> Result<Value, AbacusError> {
 
 pub fn register_chi_square(out: &mut Vec<FunctionOp>) {
     out.extend([
-        FunctionOp::scalar("chisqpdf", 2, 2, chisqpdf_fn),
-        FunctionOp::scalar("chisqcdf", 2, 2, chisqcdf_fn),
-        FunctionOp::scalar("invchisq", 2, 2, invchisq_fn),
+        FunctionOp::scalar("chisqpdf", 2, 2, chisqpdf_explained),
+        FunctionOp::scalar("chisqcdf", 2, 2, chisqcdf_explained),
+        FunctionOp::scalar("invchisq", 2, 2, invchisq_explained),
     ]);
 }
+
+super::explained!(
+    chisqpdf_explained,
+    chisqpdf_fn,
+    "chisqpdf(df, x)",
+    "df must be greater than 0 and x at least 0"
+);
+super::explained!(
+    chisqcdf_explained,
+    chisqcdf_fn,
+    "chisqcdf(df, x)",
+    "df must be greater than 0 and x at least 0"
+);
+super::explained!(
+    invchisq_explained,
+    invchisq_fn,
+    "invchisq(p, df)",
+    "p must be a probability strictly between 0 and 1 and df greater than 0"
+);

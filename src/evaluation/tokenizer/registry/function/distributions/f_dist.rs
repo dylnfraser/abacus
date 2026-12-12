@@ -12,7 +12,11 @@ fn parse_f_args(args: &[Value]) -> Result<(f64, f64, f64), AbacusError> {
     let df1 = args[0].canonical;
     let df2 = args[1].canonical;
     let x = args[2].canonical;
-    if !df1.is_finite() || df1 <= 0.0 || !df2.is_finite() || df2 <= 0.0 || x.is_nan() || x < 0.0 {
+    if !super::is_degrees_of_freedom(df1)
+        || !super::is_degrees_of_freedom(df2)
+        || x.is_nan()
+        || x < 0.0
+    {
         return Err(AbacusError::IncompatibleFunctionArguments);
     }
     Ok((df1, df2, x))
@@ -98,7 +102,20 @@ fn fcdf_fn(args: &[Value]) -> Result<Value, AbacusError> {
 
 pub fn register_f_dist(out: &mut Vec<FunctionOp>) {
     out.extend([
-        FunctionOp::scalar("fpdf", 3, 3, fpdf_fn),
-        FunctionOp::scalar("fcdf", 3, 3, fcdf_fn),
+        FunctionOp::scalar("fpdf", 3, 3, fpdf_explained),
+        FunctionOp::scalar("fcdf", 3, 3, fcdf_explained),
     ]);
 }
+
+super::explained!(
+    fpdf_explained,
+    fpdf_fn,
+    "fpdf(df1, df2, x)",
+    "df1 and df2 must be greater than 0 and x at least 0"
+);
+super::explained!(
+    fcdf_explained,
+    fcdf_fn,
+    "fcdf(df1, df2, x)",
+    "df1 and df2 must be greater than 0 and x at least 0"
+);

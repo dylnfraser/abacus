@@ -1,3 +1,41 @@
+/// Turns the generic invalid-argument error into one naming the function's signature and what
+/// its arguments must be (`invt(p, df): p must be …`), so swapped arguments are easy to spot.
+#[cfg(feature = "distributions")]
+pub(crate) fn explain_arguments(
+    err: crate::AbacusError,
+    signature: &str,
+    rule: &str,
+) -> crate::AbacusError {
+    if err == crate::AbacusError::IncompatibleFunctionArguments {
+        crate::AbacusError::EvaluationError(format!("{signature}: {rule}"))
+    } else {
+        err
+    }
+}
+
+/// Whether `df` is a valid number of degrees of freedom: finite and greater than 0. Fractions
+/// are allowed, since Welch's t-test and similar approximations produce them.
+#[cfg(feature = "distributions")]
+pub(crate) fn is_degrees_of_freedom(df: f64) -> bool {
+    df.is_finite() && df > 0.0
+}
+
+/// Defines `$wrapper`, which calls `$inner` and explains invalid arguments.
+#[cfg(feature = "distributions")]
+macro_rules! explained {
+    ($wrapper:ident, $inner:ident, $signature:literal, $rule:literal) => {
+        fn $wrapper(args: &[crate::Value]) -> Result<crate::Value, crate::AbacusError> {
+            $inner(args).map_err(|e| {
+                crate::evaluation::tokenizer::registry::function::distributions::explain_arguments(
+                    e, $signature, $rule,
+                )
+            })
+        }
+    };
+}
+#[cfg(feature = "distributions")]
+pub(crate) use explained;
+
 #[cfg(feature = "distributions")]
 pub mod binomial;
 #[cfg(feature = "distributions")]

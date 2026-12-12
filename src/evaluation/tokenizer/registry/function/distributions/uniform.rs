@@ -75,8 +75,27 @@ fn invunif_fn(args: &[Value]) -> Result<Value, AbacusError> {
 
 pub fn register_uniform(out: &mut Vec<FunctionOp>) {
     out.extend([
-        FunctionOp::scalar("unifpdf", 3, 3, unifpdf_fn),
-        FunctionOp::scalar("unifcdf", 3, 3, unifcdf_fn),
-        FunctionOp::scalar("invunif", 3, 3, invunif_fn),
+        FunctionOp::scalar("unifpdf", 3, 3, unifpdf_explained),
+        FunctionOp::scalar("unifcdf", 3, 3, unifcdf_explained),
+        FunctionOp::scalar("invunif", 3, 3, invunif_explained),
     ]);
 }
+
+super::explained!(
+    unifpdf_explained,
+    unifpdf_fn,
+    "unifpdf(a, b, x)",
+    "a must be less than b"
+);
+super::explained!(
+    unifcdf_explained,
+    unifcdf_fn,
+    "unifcdf(a, b, x)",
+    "a must be less than b"
+);
+super::explained!(
+    invunif_explained,
+    invunif_fn,
+    "invunif(p, a, b)",
+    "p must be a probability from 0 to 1 and a less than b"
+);

@@ -248,10 +248,12 @@ fn test_niche_error_handling_and_boundary_conditions() {
     assert!(matches!(eval("(5 + 3"), Err(AbacusError::UnclosedParen)));
 
     // Invalid inverse norm probability (> 1)
-    assert!(matches!(
-        eval("invnorm(1.5)"),
-        Err(AbacusError::IncompatibleFunctionArguments)
-    ));
+    assert!(
+        eval("invnorm(1.5)")
+            .unwrap_err()
+            .to_string()
+            .starts_with("invnorm(p)")
+    );
 
     // Division by zero gives infinity
     assert_eq!(

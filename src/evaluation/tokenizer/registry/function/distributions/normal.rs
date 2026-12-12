@@ -106,8 +106,27 @@ fn invnorm_fn(args: &[Value]) -> Result<Value, AbacusError> {
 
 pub fn register_normal(out: &mut Vec<FunctionOp>) {
     out.extend([
-        FunctionOp::scalar("normpdf", 1, 3, normpdf_fn),
-        FunctionOp::scalar("normcdf", 1, 3, normcdf_fn),
-        FunctionOp::scalar("invnorm", 1, 3, invnorm_fn),
+        FunctionOp::scalar("normpdf", 1, 3, normpdf_explained),
+        FunctionOp::scalar("normcdf", 1, 3, normcdf_explained),
+        FunctionOp::scalar("invnorm", 1, 3, invnorm_explained),
     ]);
 }
+
+super::explained!(
+    normpdf_explained,
+    normpdf_fn,
+    "normpdf(x) or normpdf(x, mean, std)",
+    "std must be greater than 0"
+);
+super::explained!(
+    normcdf_explained,
+    normcdf_fn,
+    "normcdf(x) or normcdf(x, mean, std)",
+    "std must be greater than 0"
+);
+super::explained!(
+    invnorm_explained,
+    invnorm_fn,
+    "invnorm(p) or invnorm(p, mean, std)",
+    "p must be a probability strictly between 0 and 1 and std greater than 0"
+);

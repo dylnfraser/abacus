@@ -40,7 +40,20 @@ fn geomcdf_fn(args: &[Value]) -> Result<Value, AbacusError> {
 
 pub fn register_geometric(out: &mut Vec<FunctionOp>) {
     out.extend([
-        FunctionOp::scalar("geompdf", 2, 2, geompdf_fn),
-        FunctionOp::scalar("geomcdf", 2, 2, geomcdf_fn),
+        FunctionOp::scalar("geompdf", 2, 2, geompdf_explained),
+        FunctionOp::scalar("geomcdf", 2, 2, geomcdf_explained),
     ]);
 }
+
+super::explained!(
+    geompdf_explained,
+    geompdf_fn,
+    "geompdf(p, k)",
+    "p must be greater than 0 and at most 1, and k a whole number of at least 1"
+);
+super::explained!(
+    geomcdf_explained,
+    geomcdf_fn,
+    "geomcdf(p, k)",
+    "p must be greater than 0 and at most 1, and k a whole number of at least 1"
+);

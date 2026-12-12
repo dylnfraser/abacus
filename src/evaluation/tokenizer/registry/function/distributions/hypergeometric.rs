@@ -171,7 +171,20 @@ fn hypgeomcdf_fn(args: &[Value]) -> Result<Value, AbacusError> {
 
 pub fn register_hypergeometric(out: &mut Vec<FunctionOp>) {
     out.extend([
-        FunctionOp::scalar("hypgeompdf", 4, 4, hypgeompdf_fn),
-        FunctionOp::scalar("hypgeomcdf", 4, 4, hypgeomcdf_fn),
+        FunctionOp::scalar("hypgeompdf", 4, 4, hypgeompdf_explained),
+        FunctionOp::scalar("hypgeomcdf", 4, 4, hypgeomcdf_explained),
     ]);
 }
+
+super::explained!(
+    hypgeompdf_explained,
+    hypgeompdf_fn,
+    "hypgeompdf(N, K, n, k)",
+    "all must be whole numbers with K and n at most N, and k at most n and K"
+);
+super::explained!(
+    hypgeomcdf_explained,
+    hypgeomcdf_fn,
+    "hypgeomcdf(N, K, n, k)",
+    "all must be whole numbers with K and n at most N, and k at most n and K"
+);

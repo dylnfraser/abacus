@@ -90,7 +90,7 @@ fn t_tail(df: f64, t: f64) -> Option<f64> {
 /// Student's t CDF. Returns `None` if the incomplete beta fails to converge.
 #[must_use]
 pub fn compute_tcdf(df: f64, t: f64) -> Option<f64> {
-    if !df.is_finite() || df <= 0.0 || t.is_nan() {
+    if !super::is_degrees_of_freedom(df) || t.is_nan() {
         return None;
     }
     if t.is_infinite() {
@@ -103,7 +103,7 @@ pub fn compute_tcdf(df: f64, t: f64) -> Option<f64> {
 /// Two-sided p-value `2·P(T ≥ |t|)`, computed directly from the tail.
 #[must_use]
 pub fn two_sided_t_p(df: f64, t: f64) -> Option<f64> {
-    if !df.is_finite() || df <= 0.0 || t.is_nan() {
+    if !super::is_degrees_of_freedom(df) || t.is_nan() {
         return None;
     }
     if t.is_infinite() {
@@ -115,7 +115,7 @@ pub fn two_sided_t_p(df: f64, t: f64) -> Option<f64> {
 /// Inverse Student's t CDF, solved by safeguarded Newton iteration on the tail probability.
 #[must_use]
 pub fn compute_invt(p: f64, df: f64) -> Option<f64> {
-    if !(p > 0.0 && p < 1.0) || !df.is_finite() || df <= 0.0 {
+    if !(p > 0.0 && p < 1.0) || !super::is_degrees_of_freedom(df) {
         return None;
     }
     if p == 0.5 {
@@ -140,7 +140,7 @@ fn tpdf_fn(args: &[Value]) -> Result<Value, AbacusError> {
     let df = args[0].canonical;
     let t = args[1].canonical;
 
-    if !df.is_finite() || df <= 0.0 || t.is_nan() {
+    if !super::is_degrees_of_freedom(df) || t.is_nan() {
         return Err(AbacusError::IncompatibleFunctionArguments);
     }
 
@@ -154,7 +154,7 @@ fn tcdf_fn(args: &[Value]) -> Result<Value, AbacusError> {
     let df = args[0].canonical;
     let t = args[1].canonical;
 
-    if !df.is_finite() || df <= 0.0 || t.is_nan() {
+    if !super::is_degrees_of_freedom(df) || t.is_nan() {
         return Err(AbacusError::IncompatibleFunctionArguments);
     }
 
@@ -170,7 +170,7 @@ fn invt_fn(args: &[Value]) -> Result<Value, AbacusError> {
     let p = args[0].canonical;
     let df = args[1].canonical;
 
-    if !(p > 0.0 && p < 1.0) || !df.is_finite() || df <= 0.0 {
+    if !(p > 0.0 && p < 1.0) || !super::is_degrees_of_freedom(df) {
         return Err(AbacusError::IncompatibleFunctionArguments);
     }
 
@@ -181,8 +181,27 @@ fn invt_fn(args: &[Value]) -> Result<Value, AbacusError> {
 
 pub fn register_student_t(out: &mut Vec<FunctionOp>) {
     out.extend([
-        FunctionOp::scalar("tpdf", 2, 2, tpdf_fn),
-        FunctionOp::scalar("tcdf", 2, 2, tcdf_fn),
-        FunctionOp::scalar("invt", 2, 2, invt_fn),
+        FunctionOp::scalar("tpdf", 2, 2, tpdf_explained),
+        FunctionOp::scalar("tcdf", 2, 2, tcdf_explained),
+        FunctionOp::scalar("invt", 2, 2, invt_explained),
     ]);
 }
+
+super::explained!(
+    tpdf_explained,
+    tpdf_fn,
+    "tpdf(df, t)",
+    "df must be greater than 0"
+);
+super::explained!(
+    tcdf_explained,
+    tcdf_fn,
+    "tcdf(df, t)",
+    "df must be greater than 0"
+);
+super::explained!(
+    invt_explained,
+    invt_fn,
+    "invt(p, df)",
+    "p must be a probability strictly between 0 and 1 and df greater than 0"
+);

@@ -39,7 +39,20 @@ fn poissoncdf_fn(args: &[Value]) -> Result<Value, AbacusError> {
 
 pub fn register_poisson(out: &mut Vec<FunctionOp>) {
     out.extend([
-        FunctionOp::scalar("poissonpdf", 2, 2, poissonpdf_fn),
-        FunctionOp::scalar("poissoncdf", 2, 2, poissoncdf_fn),
+        FunctionOp::scalar("poissonpdf", 2, 2, poissonpdf_explained),
+        FunctionOp::scalar("poissoncdf", 2, 2, poissoncdf_explained),
     ]);
 }
+
+super::explained!(
+    poissonpdf_explained,
+    poissonpdf_fn,
+    "poissonpdf(lambda, k)",
+    "lambda must be at least 0 and k a whole number"
+);
+super::explained!(
+    poissoncdf_explained,
+    poissoncdf_fn,
+    "poissoncdf(lambda, k)",
+    "lambda must be at least 0 and k a whole number"
+);
