@@ -108,3 +108,23 @@ fn products_respect_the_exponent_limit() {
     );
 }
 
+#[cfg(feature = "currencies")]
+#[test]
+fn halves_round_away_from_zero_on_the_written_digits() {
+    let calc = Abacus::standard();
+    for (expr, shown) in [
+        ("$0.285", "$0.29"),
+        ("$2.675", "$2.68"),
+        ("$1.005", "$1.01"),
+        ("$0.125", "$0.13"),
+        ("-$0.125", "-$0.13"),
+        ("$0.0049", "$0"),
+    ] {
+        assert_eq!(calc.eval(expr).unwrap().to_string(), shown, "{expr}");
+    }
+    let dp = Abacus::standard().with_decimal_places(2);
+    for (expr, shown) in [("0.285", "0.29"), ("2.675", "2.68"), ("-0.125", "-0.13"), ("9.995", "10.00")] {
+        assert_eq!(dp.eval_to_string(expr).unwrap(), shown, "{expr}");
+    }
+}
+

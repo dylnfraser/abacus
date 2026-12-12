@@ -386,7 +386,7 @@ impl Value {
             return self.clone();
         }
         // Beyond 2^53 every f64 is already an integer, so rounding is a no-op.
-        let rounded_amt = round_to_decimal_exponent(amt, exp);
+        let rounded_amt = round_half_away_decimal(amt, exp);
         if !rounded_amt.is_finite() {
             return self.clone();
         }
@@ -982,6 +982,71 @@ pub(crate) fn snap_float_noise(value: f64) -> f64 {
     }
 }
 
+/// `val` rounded to `k` decimal places (a multiple of `10^-k`; `k` may be negative) for display.
+///
+/// Rounds the number's shortest decimal form, which is what was typed or what `Display` shows,
+/// rather than its binary value, with halves rounded away from zero: `0.285` and `2.675` to two
+/// places are `0.29` and `2.68`, and `-0.125` is `-0.13`. (Rounding the binary value instead
+/// gives `0.28` and `2.68`, since `0.285` is stored as `0.28499999…`.)
+pub(crate) fn round_half_away_decimal(val: f64, k: i32) -> f64 {
+    if !val.is_finite() || val == 0.0 {
+        return val;
+    }
+    // Shortest round-trip digits: `d.ddd e X`.
+    let mut sci = StackStr::new();
+    if write!(sci, "{:e}", val.abs()).is_err() {
+        return round_to_decimal_exponent(val, k);
+    }
+    let Some((mantissa, exp)) = sci.as_str().split_once('e') else {
+        return val;
+    };
+    let Ok(exp) = exp.parse::<i32>() else {
+        return val;
+    };
+    let mut digits = [0u8; 32];
+    let mut len = 0;
+    for b in mantissa.bytes().filter(u8::is_ascii_digit) {
+        if len == digits.len() {
+            return round_to_decimal_exponent(val, k);
+        }
+        digits[len] = b;
+        len += 1;
+    }
+    // Significant digits that land at or before the `10^-k` place.
+    let Some(keep) = exp.checked_add(1).and_then(|e| e.checked_add(k)) else {
+        return val;
+    };
+    let keep_len = match usize::try_from(keep) {
+        Ok(n) if n >= len => return val,
+        Ok(n) => n,
+        Err(_) => return 0.0f64.copysign(val),
+    };
+    let round_up = digits[keep_len] >= b'5';
+    // `kept` as an integer string, plus one when rounding up (with carry).
+    let mut kept = [b'0'; 33];
+    kept[1..=keep_len].copy_from_slice(&digits[..keep_len]);
+    if round_up {
+        let mut i = keep_len;
+        loop {
+            if kept[i] == b'9' {
+                kept[i] = b'0';
+                i -= 1;
+            } else {
+                kept[i] += 1;
+                break;
+            }
+        }
+    }
+    let int = std::str::from_utf8(&kept[..=keep_len]).unwrap_or("0");
+    let mut text = StackStr::new();
+    if write!(text, "{int}e{}", -i64::from(k)).is_err() {
+        return round_to_decimal_exponent(val, k);
+    }
+    text.as_str()
+        .parse::<f64>()
+        .map_or(val, |r| r.copysign(val))
+}
+
 /// `val` rounded to a multiple of `10^-k`, using exact powers of ten where possible
 /// (`10^0` to `10^22` are exact in an f64) and falling back to [`f64::powi`] / two-step
 /// scaling near the exponent limits.
@@ -1055,7 +1120,7 @@ pub fn round_f64_sig_figs(val: f64, sig_figs: usize) -> f64 {
     let Some(k) = sf.checked_sub(1).and_then(|s| s.checked_sub(magnitude)) else {
         return val;
     };
-    round_to_decimal_exponent(val, k)
+    round_half_away_decimal(val, k)
 }
 
 #[cfg(feature = "sig-figs")]
