@@ -121,7 +121,7 @@ jobs:
       - run: cargo install cargo-fuzz --locked
       - name: fuzz each target for a minute
         run: |
-          for target in fuzz_eval fuzz_eval_config; do
+          for target in fuzz_eval fuzz_eval_config fuzz_differential; do
             cargo fuzz run "$target" -- -max_total_time=60 -dict="$GITHUB_WORKSPACE/fuzz/abacus.dict"
           done
 

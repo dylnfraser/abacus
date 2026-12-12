@@ -757,7 +757,7 @@ cargo clippy --all-targets --all-features -- -D warnings
 
 `tests/readme_examples_tests.rs` checks every example output in this README against the engine.
 
-Fuzzing uses [cargo-fuzz](https://github.com/rust-fuzz/cargo-fuzz) on a nightly toolchain. There are two targets: `fuzz_eval` takes raw expressions and `fuzz_eval_config` also varies the engine settings. `fuzz/abacus.dict` lists expression keywords for the fuzzer:
+Fuzzing uses [cargo-fuzz](https://github.com/rust-fuzz/cargo-fuzz) on a nightly toolchain. There are three targets: `fuzz_eval` takes raw expressions, `fuzz_eval_config` also varies the engine settings, and `fuzz_differential` asserts that the tree evaluator, the compiled VM and `eval_into` agree. `fuzz/abacus.dict` lists expression keywords for the fuzzer:
 
 ```sh
 cargo install cargo-fuzz
