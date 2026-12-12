@@ -7,13 +7,13 @@ sum(20%5sum + 5sum(1)0)	OK 0	OK 0
 14hours  V workdays*3*1 V workday	OK 42 h*V^2*workdays^2	OK 42 h*V^2*workdays^2
 °F quintillion	OK 999999999999977200 °F	OK 999999999999977200 °F
 invnorm -08-2026	ERR IncompatibleFunctionArguments	ERR IncompatibleFunctionArguments
-as -02-30	OK -32	OK -32
+as -02-30	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")
 2 feb 22 feb 2929 2 feb 29 feb 20pd	ERR InvalidDate("February 29, 2026 is not a valid calendar date")	ERR InvalidDate("February 29, 2026 is not a valid calendar date")
 100 atm	OK 100 atm	OK 100 atm
 2.048576 MB	OK 2.048576 MB	OK 2.048576 MB
 -5e.	ERR InvalidNumber("5e")	ERR InvalidNumber("5e")
 £25 --5	OK 30 GBP	ERR IncompatibleDimensions
-8₪7₺	OK 56 ILS*TRY	OK 56 ILS*TRY
+8₪7₺	ERR UnexpectedToken("'8 ILS 7 TRY': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")	ERR UnexpectedToken("'8 ILS 7 TRY': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")
 m^274 billion[2, 3]	OK [2 m^274*billion, 3 m^274*billion]	OK [2 m^274*billion, 3 m^274*billion]
 - -1 kmph -0	OK 1 kmph	ERR IncompatibleDimensions
 after until 2026-09-21	OK September 21, 2026 09:30:00 UTC	OK September 21, 2026 09:30:00 UTC
@@ -49,11 +49,11 @@ L%%%%%acos -1 in deg%%m^0                   $099 till %%%	ERR EvaluationError("e
 4.1868 J	OK 4.1868 J	OK 4.1868 J
 N/m^2 USD	OK 1 N*$/m^2	OK 1 N*$/m^2
 max(1)tan(2, km	ERR UnclosedParen	ERR UnclosedParen
-G$R$R$R$$R$R$1rad$$$$$$$$$$$B$rad/rad/s$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$G$$$$$$GP	OK 1 G^2*$^58*BRL^5*B*rad*GP/s	OK 1 G^2*$^58*BRL^5*B*rad*GP/s
+G$R$R$R$$R$R$1rad$$$$$$$$$$$B$rad/rad/s$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$G$$$$$$GP	OK 1 G^2*$^58*BRL^5*rad*B*GP/s	OK 1 G^2*$^58*BRL^5*rad*B*GP/s
 m^250 thousand	OK 1 m^250*thousand	OK 1 m^250*thousand
 27 day	OK 27 d	OK 27 d
 -12-25 / linreg_se second log10 smoot JPY PST	ERR IncompatibleFunctionArguments	ERR IncompatibleFunctionArguments
-2027400$1992$15 months	OK 60578712000 $^2*mo	OK 60578712000 $^2*mo
+2027400$1992$15 months	ERR UnexpectedToken("'$2027400 $1992': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")	ERR UnexpectedToken("'$2027400 $1992': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")
 hrs-20	OK -19 h	ERR IncompatibleDimensions
 m^5 m^250 days	OK 1 m^255*d	OK 1 m^255*d
 ZTestPMs^25 m^:beforefortnight-08-01	ERR UnknownUnit("ZTestPMs")	ERR UnknownUnit("ZTestPMs")
@@ -64,7 +64,7 @@ kB (2 (2 (2 ^(1/72- 0..(1/7))^e/7))^8)0	OK NaN kB..NaN kB	OK NaN kB..NaN kB
 20% $5 MiB -6-3	OK -8 $*MiB	ERR IncompatibleDimensions
 km/h  per  fortnight business_days deg bdays	OK 1.7142857142857137 km*deg	OK 1.7142857142857137 km*deg
   -12-25	OK -37	OK -37
-m(to[5/h, °F	ERR UnclosedBracket	ERR UnclosedBracket
+m(to[5/h, °F	ERR UnexpectedToken("'to' needs a value to convert (e.g. '90 min to h')")	ERR UnexpectedToken("'to' needs a value to convert (e.g. '90 min to h')")
 SAST	OK 1 SAST	OK 1 SAST
 9 m	OK 9 m	OK 9 m
 5 Da	OK 5 Da	OK 5 Da
@@ -201,10 +201,10 @@ linreg(13112..1)	OK { intercept: -6556, intercept_se: 0, mean_x: 9834.5, mean_y:
 1e quadrillion mi radius^2	ERR InvalidNumber("1e")	ERR InvalidNumber("1e")
 0. day_of_week 2026-08-07	OK 0	OK 0
 dozens$5-09-01GHzatanh until lyr^2today	ERR UnknownUnit("GHzatanh")	ERR UnknownUnit("GHzatanh")
-as %s (% of 200 of 20 as h 200	ERR UnclosedParen	ERR UnclosedParen
+as %s (% of 200 of 20 as h 200	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")
 s(1 m °F	ERR UnclosedParen	ERR UnclosedParen
-s-231 april 20$25+5+17-as-2-10 m^100000 0^15- april 2`2as-2-10  202-?0 20^17-as-2-10  202	ERR ExponentLimitExceeded	ERR ExponentLimitExceeded
-40 as as a %07-08-2*220-6 to 7-08-20110-6 to as 7-08-202200219-6 to 120$	OK $40	OK $40
+s-231 april 20$25+5+17-as-2-10 m^100000 0^15- april 2`2as-2-10  202-?0 20^17-as-2-10  202	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")
+40 as as a %07-08-2*220-6 to 7-08-20110-6 to as 7-08-202200219-6 to 120$	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")
 in 10 secs atm kB quid	OK 10 s*atm*kB*GBP	OK 10 s*atm*kB*GBP
 1%31%32 -3	OK -2	OK -2
 GHz m^273 -5 -09-01	OK -14 GHz*m^273	ERR IncompatibleDimensions
@@ -220,7 +220,7 @@ dollar €50	OK 50 $*EUR	OK 50 $*EUR
 06--288-2026 + 1 business day-2026 + -16-2010 business day-201 business day-2026 + 1 business day-20% d	OK -8009.2 business_days	ERR IncompatibleDimensions
 [1, 2] P/P au[0, atm	ERR UnclosedBracket	ERR UnclosedBracket
 m/m rad/s	OK 1 rad/s	OK 1 rad/s
-$85 €50 pi pi	OK 41945.818704629775 $*EUR	OK 41945.818704629775 $*EUR
+$85 €50 pi pi	ERR UnexpectedToken("'$85 50 EUR': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")	ERR UnexpectedToken("'$85 50 EUR': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")
 $500 off JPY $2	OK -158128 JPY*$	OK -158128 JPY*$
 m^-6 m^300	OK 1 m^294	OK 1 m^294
 5 GB GiB days G%	OK 0.0536870912 GB^2*d*G	OK 0.0536870912 GB^2*d*G
@@ -276,7 +276,7 @@ TiB kg	OK 1 TiB*kg	OK 1 TiB*kg
 2-SampZTest(15 m, 10 m, 100 m, 50, 90 m, 50)	OK { diff: 10 m, p: 0.00008769942375590236, p_value: 0.00008769942375590236, z: 3.922322702763681 }	OK { diff: 10 m, p: 0.00008769942375590236, p_value: 0.00008769942375590236, z: 3.922322702763681 }
 -12-25 	OK -37	OK -37
 $50 °C €20 in USD	ERR AffineUnitOperation("multiply")	ERR AffineUnitOperation("multiply")
-s*to to 3:001*in 3:001*1* tau 1*to to to 3:001*in 3:001*1* deg	ERR IncompatibleOperatorType("cannot perform operator '*' on date and scalar")	ERR IncompatibleOperatorType("cannot perform operator '*' on date and scalar")
+s*to to 3:001*in 3:001*1* tau 1*to to to 3:001*in 3:001*1* deg	ERR UnexpectedToken("'to' needs a value to convert (e.g. '90 min to h')")	ERR UnexpectedToken("'to' needs a value to convert (e.g. '90 min to h')")
 .yeare16slopeformat_longsecr22026-08-07	ERR UnexpectedToken(".yeare16slopeformat_longsecr22026")	ERR UnexpectedToken(".yeare16slopeformat_longsecr22026")
 $100 - 20% off	OK $80	OK $80
 sum 3 days UTC euro -02-30 mean( year	ERR UnclosedParen	ERR UnclosedParen
@@ -307,9 +307,9 @@ e-19EST	OK -16.281718171540955 EST	ERR IncompatibleDimensions
 m^100000 start_date mode business	ERR ExponentLimitExceeded	ERR ExponentLimitExceeded
 m^274 	OK 1 m^274	OK 1 m^274
 10thousand,atankmmax(]mi/h	ERR UnknownFunction("atankmmax")	ERR UnknownFunction("atankmmax")
-($1$0 per day) *GBP--ys until km/h	ERR EvaluationError("expected a date after 'until'")	ERR EvaluationError("expected a date after 'until'")
+($1$0 per day) *GBP--ys until km/h	ERR UnexpectedToken("'$1 $0': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")	ERR UnexpectedToken("'$1 $0': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")
 %%  to  1..%%	OK 0.01%	OK 0.01%
-4 median as%  as as% of 0	OK 0.04	OK 0.04
+4 median as%  as as% of 0	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")
 EUR m/s^2	OK 1 EUR*m/s^2	OK 1 EUR*m/s^2
 pound MB	OK 1 lb*MB	OK 1 lb*MB
 2-SampZInt(1001 ,m  m ,550, 90P [0, 1]2 m, 10 m, 50)	ERR IntervalInFunction	ERR IntervalInFunction
@@ -391,7 +391,7 @@ factorial(2.5)	ERR IncompatibleFunctionArguments	ERR IncompatibleFunctionArgumen
 $100 5 m	OK 500 $*m	OK 500 $*m
 poissonpdf(400, 200)	OK 6.270712132949743e-29	OK 6.270712132949743e-29
 0-1515206-201-06-1-0106-15206-01-5-15206-001-06-01-51206-1-1-0	OK -1597154	OK -1597154
-07-08-20226 to 17-08-2026 to  to 17-08-2026 to 20226 to 17-2026	ERR IncompatibleDimensions	ERR IncompatibleDimensions
+07-08-20226 to 17-08-2026 to  to 17-08-2026 to 20226 to 17-2026	ERR UnexpectedToken("'to' needs a value to convert (e.g. '90 min to h')")	ERR UnexpectedToken("'to' needs a value to convert (e.g. '90 min to h')")
 iqr(26111..15,1e4..5)	OK 12567	OK 12567
 5 ft 3 in * mi	OK 27720 ft^2	OK 27720 ft^2
 -10000 ly	OK -10000 ly	OK -10000 ly
@@ -411,7 +411,7 @@ npv(0.1, %pv(0.-10,1, %pv(0. -10,-10, sqrt	ERR UnexpectedEnd	ERR UnexpectedEnd
 e phi^2 mi	ERR ExponentLimitExceeded	ERR ExponentLimitExceeded
 7 AM EST - 2workdays	OK October 19, 2026 07:00:00 EST	OK October 19, 2026 07:00:00 EST
 [10 ,20*3-08-2026 -2016 10:026 10:026 -20:026 --000-00020:026 -2026[1000/0+000-08-20/6 -2 10:0 / 10:02 m]	ERR UnexpectedCharacter(':')	ERR UnexpectedCharacter(':')
- -to[0,2%] per to[5,1] per-trillion	OK [0 trillion, 0.020000000000000004 trillion]	OK [0 trillion, 0.020000000000000004 trillion]
+ -to[0,2%] per to[5,1] per-trillion	ERR UnexpectedToken("'to' needs a value to convert (e.g. '90 min to h')")	ERR UnexpectedToken("'to' needs a value to convert (e.g. '90 min to h')")
 days till christmas	OK 65 d	OK 65 d
 10 iqr $2km	OK 0 $*km	OK 0 $*km
 googol day	OK 1 googol*d	OK 1 googol*d
@@ -423,7 +423,7 @@ factorial(0)	OK 1	OK 1
  -!!!!!!!!!!!!!!!!1	ERR UnexpectedToken("!")	ERR UnexpectedToken("!")
 0 km km	OK 0 km^2	OK 0 km^2
 $ + 18% -16-2010	OK -$2023	ERR IncompatibleDimensions
- as  m, 11 m,  0meter,12 m, 1meter,12 m, 1m,14 m)	ERR UnexpectedToken(",")	ERR UnexpectedToken(",")
+ as  m, 11 m,  0meter,12 m, 1meter,12 m, 1m,14 m)	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")
 off 1 $500 -10	ERR UnexpectedToken("adjacent numbers without an operator near '500'")	ERR UnexpectedToken("adjacent numbers without an operator near '500'")
 2026-08-07-10000m^250	OK -7989 m^250	ERR IncompatibleDimensions
 1 m^9.$$A business_days	OK 1 m^9*$^2*A*business_days	OK 1 m^9*$^2*A*business_days
@@ -496,7 +496,7 @@ au day m^5 / m^300 ft 1	OK 1 au*d*ft/m^295	OK 1 au*d*ft/m^295
 10% + 0% + 3%	OK 13%	OK 13%
 tan is undefined at odd multiples of $120	ERR UnknownUnit("is")	ERR UnknownUnit("is")
 100h m^52/s	OK 360000 m^52	OK 360000 m^52
-to 10	OK 10	OK 10
+to 10	ERR UnexpectedToken("'to' needs a value to convert (e.g. '90 min to h')")	ERR UnexpectedToken("'to' needs a value to convert (e.g. '90 min to h')")
 1^-1[50 mi/h, 0 mi/h]/$1 km/h m^-1[50 mi/h, 0 mi/h]/[50 mi/h, 0 mi/h]/$1 m^-1[50 mi/h, 0 mi/h]/s	OK [0 mi/$^2*h^4, inf mi/$^2*h^4]	OK [0 mi/$^2*h^4, inf mi/$^2*h^4]
 0td(98._d(98._0202ps	ERR UnknownFunction("td")	ERR UnknownFunction("td")
 poissonpdf( 252,11)	OK 2.3552704913842683e-91	OK 2.3552704913842683e-91
@@ -514,7 +514,7 @@ linreg(1 h, 2 h, mi, 12 mi)	OK { intercept: -10 mi, mean_x: 1.5 h, mean_y: 6.5 m
 pi [5%deg,+0]5	OK [0, 0.013707783890401889]	OK [0, 0.013707783890401889]
 10 N.. -40	OK -40 N..10 N	ERR IncompatibleDimensions
 factorial(10 )	OK 3628800	OK 3628800
-billion $3 $2	OK 6 billion*$^2	OK 6 billion*$^2
+billion $3 $2	ERR UnexpectedToken("'$3 $2': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")	ERR UnexpectedToken("'$3 $2': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")
 thousands hundred	OK 1 thousand*hundred	OK 1 thousand*hundred
 m^300 3 days £25 hours $50	OK 156.25 m^300*d^2*GBP*$	OK 156.25 m^300*d^2*GBP*$
 dozen EST $85	OK 85 dozen*EST*$	OK 85 dozen*EST*$
@@ -554,7 +554,7 @@ $25PI	OK $78.54	OK $78.54
 [1, pica / [0,2]	ERR UnclosedBracket	ERR UnclosedBracket
 ((2m)^(1/7-094))^30	OK 0 m^(-19710/7)	OK 0 m^(-19710/7)
 nCr deg $3 meters °C^2 -2 after  after 	ERR AffineUnitOperation("exponentiate")	ERR AffineUnitOperation("exponentiate")
- to  fm 1 rad/s m-- tdy	ERR IncompatibleOperatorType("cannot perform unary operation on date result")	ERR IncompatibleOperatorType("cannot perform unary operation on date result")
+ to  fm 1 rad/s m-- tdy	ERR UnexpectedToken("'to' needs a value to convert (e.g. '90 min to h')")	ERR UnexpectedToken("'to' needs a value to convert (e.g. '90 min to h')")
 s^2 kg more than€5	ERR IncompatibleDimensions	ERR IncompatibleDimensions
 €20 days	OK 20 EUR*d	OK 20 EUR*d
 1e -08-2026  as  PER hr	ERR InvalidNumber("1e")	ERR InvalidNumber("1e")
@@ -567,7 +567,7 @@ m/m off hrs m^4  to  m^100000 radius linreg_se -09-01	ERR ExponentLimitExceeded	
 ago 10	OK 10	OK 10
 invt(0.48, 111111111) 10invt(0.48, sun 100invt(0.48, 11111) invt(0.48, 11111)	ERR UnclosedParen	ERR UnclosedParen
 day --	OK 0 d	OK 0 d
-m-- to 12-087-885 + 2...7-00+ 2...1017-003-8	OK -969.1983000000001 m..-966 m	ERR IncompatibleDimensions
+m-- to 12-087-885 + 2...7-00+ 2...1017-003-8	ERR UnexpectedToken("'to' needs a value to convert (e.g. '90 min to h')")	ERR UnexpectedToken("'to' needs a value to convert (e.g. '90 min to h')")
 1 -100	OK -99	OK -99
 (0[secs per-------------0,1]5/6/2-------sum(10 ..0.. -1)sum(10 e^2 .2).. -1)sum(10 ..0.. .2)2026-010-	ERR UnexpectedToken("adjacent numbers without an operator near '0.2'")	ERR UnexpectedToken("adjacent numbers without an operator near '0.2'")
 phi^2 - km	OK 1.618033988749895 km	ERR IncompatibleDimensions
@@ -600,12 +600,12 @@ cd -2	OK -1 cd	ERR IncompatibleDimensions
 datemean(	ERR UnknownFunction("datemean")	ERR UnknownFunction("datemean")
 business_days ly	OK 1 business_days*ly	OK 1 business_days*ly
  in  log10 °C^2 tau	ERR AffineUnitOperation("exponentiate")	ERR AffineUnitOperation("exponentiate")
-to $1	OK $1	OK $1
+to $1	ERR UnexpectedToken("'to' needs a value to convert (e.g. '90 min to h')")	ERR UnexpectedToken("'to' needs a value to convert (e.g. '90 min to h')")
 GHz 0.	OK 0 GHz	OK 0 GHz
  in  -12-25 GiB	ERR IncompatibleDimensions	ERR IncompatibleDimensions
 GiB exp 5 m $50 1e PI ! GB	ERR InvalidNumber("1e")	ERR InvalidNumber("1e")
  in  hr weeks fortnight	OK 56448 h^3	OK 56448 h^3
-40 as a %07-08-20220-6 to as a %07-08-2*220-6 to 7-08-20220-6 to as a %07-08-202200219-6 to 120$	OK $40	OK $40
+40 as a %07-08-20220-6 to as a %07-08-2*220-6 to 7-08-20220-6 to as a %07-08-202200219-6 to 120$	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")
 17--08- 7 percent	OK 23.25	OK 23.25
 pi cos pounds UTC km 3 s	ERR IncompatibleDimensions	ERR IncompatibleDimensions
 days euros -10000 minutes mm quadrillion °C	ERR AffineUnitOperation("multiply")	ERR AffineUnitOperation("multiply")
@@ -619,7 +619,7 @@ m/m d	OK 1 d	OK 1 d
 86.28 EUR in USD	OK $96.76	OK $96.76
 trillion EST 3.5	OK 3.5 trillion*EST	OK 3.5 trillion*EST
 €20^08	OK 25600000000 EUR^8	OK 25600000000 EUR^8
- - to[0,2] per- -0 to[0,2] per-000	OK [-inf, inf]	OK [-inf, inf]
+ - to[0,2] per- -0 to[0,2] per-000	ERR UnexpectedToken("'to' needs a value to convert (e.g. '90 min to h')")	ERR UnexpectedToken("'to' needs a value to convert (e.g. '90 min to h')")
 4 s	OK 4 s	OK 4 s
 5 R$	OK 5 BRL	OK 5 BRL
 weeks -1000	OK -999 wk	ERR IncompatibleDimensions
@@ -636,7 +636,7 @@ meter 	OK 1 m	OK 1 m
 EST-6bdays	OK -518399 EST	OK -518399 EST
 atan at original TiB	ERR UnknownUnit("at")	ERR UnknownUnit("at")
 3 days %	OK 0.03 d	OK 0.03 d
-2026-08-07 10:30:00 +as 3 hours	ERR IncompatibleOperatorType("cannot perform operator '+' on dates")	ERR IncompatibleOperatorType("cannot perform operator '+' on dates")
+2026-08-07 10:30:00 +as 3 hours	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")
 $120 m^4  per  m--	OK inf $*m^3	OK inf $*m^3
 s ms^6/m	OK 1e-18 s^7/m	OK 1e-18 s^7/m
 atm cos mm e12 m^273 sin r2 .year	ERR UnknownUnit("e12")	ERR UnknownUnit("e12")
@@ -789,7 +789,7 @@ meters m^9	OK 1 m^10	OK 1 m^10
 1e300hrlog10 after 	ERR UnknownUnit("hrlog10")	ERR UnknownUnit("hrlog10")
 sum meters sec	OK 1 m*s	OK 1 m*s
 sign [1,2] per-10 [-1,1]10[-1,1]5+20MiB%- 05/1026	ERR IntervalInFunction	ERR IntervalInFunction
-% change from $2 [1,1]/20/1062/0/6/-20/1060/m 62million to $2.5m $2 million $2 million to $2.on	ERR IntervalInFunction	ERR IntervalInFunction
+% change from $2 [1,1]/20/1062/0/6/-20/1060/m 62million to $2.5m $2 million $2 million to $2.on	ERR UnexpectedToken("'$2000000 $2000000': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")	ERR UnexpectedToken("'$2000000 $2000000': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")
 gross quintillion-1+ 1m	OK 2 m	ERR IncompatibleDimensions
 10 m / 5 m quid %	OK 0.02 GBP	OK 0.02 GBP
 corr(1..5, -09-21	ERR UnclosedParen	ERR UnclosedParen
@@ -824,11 +824,11 @@ sqrt 16 m^2	OK 4 m	OK 4 m
 predictmean(fvattosecond as $2endpica	ERR UnknownFunction("predictmean")	ERR UnknownFunction("predictmean")
 max(3 m, 1 m,  m)	OK 3 m	OK 3 m
 E/ km	OK 2.718281828459045 km^-1	OK 2.718281828459045 km^-1
- as   until  pounds  after  Da -10-2026 1e billions sqrt	ERR InvalidNumber("1e")	ERR InvalidNumber("1e")
+ as   until  pounds  after  Da -10-2026 1e billions sqrt	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")
 2 MB	OK 2 MB	OK 2 MB
 €20 ly	OK 20 EUR*ly	OK 20 EUR*ly
 mean asin(0)  $2 asin(1) to $ million	OK 0 $*million	OK 0 $*million
-e-19 EST 3 s	OK -54.28171817154095 EST^2	ERR IncompatibleDimensions
+e-19 EST 3 s	ERR UnexpectedToken("'19 EST 3 s': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")	ERR UnexpectedToken("'19 EST 3 s': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")
 2026-02-1 +5 mo	OK July 1, 2026 UTC	OK July 1, 2026 UTC
 log2(0% 3((((t(((((((((((((((((((((((((((((((((sqrt(((((((((((((((((((((((	ERR RecursionLimitExceeded	ERR RecursionLimitExceeded
 -1000 $ 1°^3/5 	OK -200 $*°^3	OK -200 $*°^3
@@ -855,7 +855,7 @@ m m of m	OK 1 m^3	OK 1 m^3
 quid kg^44	OK 1 GBP*kg^44	OK 1 GBP*kg^44
 -100 -10 TiB sec m^2	OK -110 TiB*s*m^2	ERR IncompatibleDimensions
 today /0 	ERR IncompatibleOperatorType("cannot perform operator '/' on date and scalar")	ERR IncompatibleOperatorType("cannot perform operator '/' on date and scalar")
-2026-08-07 10:0 +as rs	ERR IncompatibleOperatorType("cannot perform operator '+' on dates")	ERR IncompatibleOperatorType("cannot perform operator '+' on dates")
+2026-08-07 10:0 +as rs	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")
 -16-2010m--	OK -2025 m	ERR IncompatibleDimensions
 aprilcm(tipe300tolerancem/s^2phi^2unknown_var_name	ERR UnknownFunction("aprilcm")	ERR UnknownFunction("aprilcm")
 -09-21 m/s	OK -30 m/s	ERR IncompatibleDimensions
@@ -866,7 +866,7 @@ Da / m^2 -01-15	OK -15 Da/m^2	ERR IncompatibleDimensions
 hundred JPY PI	OK 3.14 hundred*JPY	OK 3.14 hundred*JPY
 000000000000000000000000006* monday	ERR IncompatibleOperatorType("cannot perform operator '*' on scalar and date")	ERR IncompatibleOperatorType("cannot perform operator '*' on scalar and date")
 kHz 5 m	OK 5 kHz*m	OK 5 kHz*m
- to  km/h m^-1[50 mi/h, 0 mi/h]/s	OK [0 mi/h^3, 180000000 mi/h^3]	OK [0 mi/h^3, 180000000 mi/h^3]
+ to  km/h m^-1[50 mi/h, 0 mi/h]/s	ERR UnexpectedToken("'to' needs a value to convert (e.g. '90 min to h')")	ERR UnexpectedToken("'to' needs a value to convert (e.g. '90 min to h')")
 morelinreg_interceptstdunknown_unit_xyzkilometers((e20	ERR UnknownFunction("morelinreg_interceptstdunknown_unit_xyzkilometers")	ERR UnknownFunction("morelinreg_interceptstdunknown_unit_xyzkilometers")
 @2026-08-07@@22602e@[1 km, discount	ERR InvalidDate("invalid date format: '22602e'")	ERR InvalidDate("invalid date format: '22602e'")
 log10 USD mm m^100000 ,  per  fm fm	ERR ExponentLimitExceeded	ERR ExponentLimitExceeded
@@ -875,7 +875,7 @@ kilometres_per_hour	OK 1 kmph	OK 1 kmph
 1316%%$%01%%3%1%1% m mi	OK 2.5749504 $*m^2	OK 2.5749504 $*m^2
 ° 3.5	OK 3.5 deg	OK 3.5 deg
 max month	OK 1 mo	OK 1 mo
-5-3$3$15          kg	OK -130 $^2*kg	ERR IncompatibleDimensions
+5-3$3$15          kg	ERR UnexpectedToken("'$3 $3': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")	ERR UnexpectedToken("'$3 $3': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")
 17-0807-0808- 07- 7-07-0808- 07-07-00-8-$37-07/0708- pi	OK -$2489.15	ERR IncompatibleDimensions
 10 m^274	OK 10 m^274	OK 10 m^274
 m^9 EUR /m^-6* 5 L	OK 5 m^15*EUR*L	OK 5 m^15*EUR*L
@@ -909,12 +909,12 @@ e thousands MB	OK 2.7182818284590455 thousand*MB	OK 2.7182818284590455 thousand*
 normcdf(1.+599)	OK 1	OK 1
  cd	OK 1 cd	OK 1 cd
 km/h median au	OK 1 km*au/h	OK 1 km*au/h
-as %s (% of 200 of bar as %$of 00	ERR UnclosedParen	ERR UnclosedParen
+as %s (% of 200 of bar as %$of 00	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")
 cm m^09 m	OK 1 cm*m^10	OK 1 cm*m^10
 [1,2] per-08262 secs	OK [-0.00024207213749697412 Hz, -0.00012103606874848704 Hz]	OK [-0.00024207213749697412 Hz, -0.00012103606874848704 Hz]
 °C^2 1/°F	ERR AffineUnitOperation("exponentiate")	ERR AffineUnitOperation("exponentiate")
 -20	OK -20	OK -20
-[1 m,  to  m]+++-2020++++0.+++ in ++++++++++%++++++++++ -02-3++++++ 0++++++0+ in ++++++++++%++++++%++++ -02-30	OK [-2318.125117690002 m, -2318.125117689998 m]	ERR IncompatibleDimensions
+[1 m,  to  m]+++-2020++++0.+++ in ++++++++++%++++++++++ -02-3++++++ 0++++++0+ in ++++++++++%++++++%++++ -02-30	ERR UnexpectedToken("'to' needs a value to convert (e.g. '90 min to h')")	ERR UnexpectedToken("'to' needs a value to convert (e.g. '90 min to h')")
 euros / [0,h]	OK [0.9999999999999998 EUR/h, inf EUR/h]	ERR IncompatibleDimensions
 1.23456 m	OK 1.23456 m	OK 1.23456 m
 cos(90 -09-01	ERR UnclosedParen	ERR UnclosedParen
@@ -933,7 +933,7 @@ August 11, 2026	OK August 11, 2026 UTC	OK August 11, 2026 UTC
 mm $5 -01-01	OK 3 mm*$	ERR IncompatibleDimensions
 -08-2026 of 22t of 2s of 2ys*0t of m/m	OK -8 t^2*s*ys	ERR IncompatibleDimensions
 [1 m m,2phi Chi2Test [2phi m,!4 m]	ERR UnexpectedToken("!")	ERR UnexpectedToken("!")
- to sterling	OK 1 GBP	OK 1 GBP
+ to sterling	ERR UnexpectedToken("'to' needs a value to convert (e.g. '90 min to h')")	ERR UnexpectedToken("'to' needs a value to convert (e.g. '90 min to h')")
 TiB-01-01	OK -1 TiB	ERR IncompatibleDimensions
 +1	OK 1	OK 1
 5+  %.e12%%..h-$-	ERR UnexpectedToken("%")	ERR UnexpectedToken("%")
@@ -995,7 +995,7 @@ workdays -- seconds	OK 1.000011574074074 workdays	OK 1.000011574074074 workdays
 attosecond m^0	OK 1 as	OK 1 as
 smoot-40	OK -39 smoot	ERR IncompatibleDimensions
 [2 m, 3]$  m^0[2m, 4 m][2 m, 4 m]	OK [8 m^3*$, 48 m^3*$]	ERR IncompatibleDimensions
- as -16-2010kB	OK -2026 kB	ERR IncompatibleDimensions
+ as -16-2010kB	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")
 5[10,s ]of   t[02,s^2 0]of %	OK [0 s^3*t, 1.0000000000000002 s^3*t]	ERR IncompatibleDimensions
 + m^6	OK 1 m^6	OK 1 m^6
 -09-01 range km	OK -9 km	ERR IncompatibleDimensions
@@ -1004,7 +1004,7 @@ smoot-40	OK -39 smoot	ERR IncompatibleDimensions
 5!!	OK 6.689502913449127e198	OK 6.689502913449127e198
 e-19MiB	OK -16.281718171540955 MiB	ERR IncompatibleDimensions
 m^100000 1*in 1* deg	ERR ExponentLimitExceeded	ERR ExponentLimitExceeded
-$5$5$5$5 $1	OK 625 $^5	OK 625 $^5
+$5$5$5$5 $1	ERR UnexpectedToken("'$5 $5': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")	ERR UnexpectedToken("'$5 $5': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")
 EUR mode m^100000 day_of_week tolerance °C^2 / max( $5	ERR ExponentLimitExceeded	ERR ExponentLimitExceeded
 pc 3 * [2 m, 144m]	OK [6.000000000000001 pc*m, 432.0000000000001 pc*m]	OK [6.000000000000001 pc*m, 432.0000000000001 pc*m]
 MDT	OK 1 MDT	OK 1 MDT
@@ -1012,7 +1012,7 @@ month$2euro	OK 2 mo*$*EUR	OK 2 mo*$*EUR
 0 after $50 lb 15%	ERR IncompatibleDimensions	ERR IncompatibleDimensions
 fm day_of_week yen	ERR IncompatibleFunctionArguments	ERR IncompatibleFunctionArguments
 [3, thousands	ERR UnclosedBracket	ERR UnclosedBracket
-pm t$100€202 hours	OK 20200 pm*t*$*EUR*h	OK 20200 pm*t*$*EUR*h
+pm t$100€202 hours	ERR UnexpectedToken("'$100 202 EUR': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")	ERR UnexpectedToken("'$100 202 EUR': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")
 kg m/s^2	OK 1 N	OK 1 N
 rad bdays	OK 1 rad*bdays	OK 1 rad*bdays
 8 @8-@	ERR InvalidDate("invalid date format: '8-'")	ERR InvalidDate("invalid date format: '8-'")
@@ -1038,7 +1038,7 @@ percent dozens minute kg	OK 0.01 dozen*min*kg	OK 0.01 dozen*min*kg
 0.22404180765538775	OK 0.22404180765538775	OK 0.22404180765538775
 -- - 5	OK -6	OK -6
 GB dollar	OK 1 GB*$	OK 1 GB*$
-2:0 +as dollars	ERR IncompatibleDimensions	ERR IncompatibleDimensions
+2:0 +as dollars	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")
 quantile until -0	ERR EvaluationError("expected a date after 'until'")	ERR EvaluationError("expected a date after 'until'")
 [-3,1]^-1[-3,1]^-1	OK [-inf, inf]	OK [-inf, inf]
 °CMiBMBfifth!radiusper	ERR UnknownUnit("°CMiBMBfifth")	ERR UnknownUnit("°CMiBMBfifth")
@@ -1065,9 +1065,9 @@ m^-6 unknown_unit_xyz ( e2 mi	ERR UnknownFunction("unknown_unit_xyz")	ERR Unknow
 e-19GB	OK -16.281718171540955 GB	ERR IncompatibleDimensions
 npv(0. %pv(0. -10,-10.1, %%pv(0..1 ,%pv(0. -10,-10,  before 	ERR UnexpectedEnd	ERR UnexpectedEnd
 -52hpi(business_dayse2-6workdays	ERR UnknownFunction("hpi")	ERR UnknownFunction("hpi")
-$2 €20 $120	OK 4800 $^2*EUR	OK 4800 $^2*EUR
+$2 €20 $120	ERR UnexpectedToken("'$2 20 EUR': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")	ERR UnexpectedToken("'$2 20 EUR': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")
 usd	OK $1	OK $1
-dollar mode euro max $3 $2	OK 6 $^3*EUR	OK 6 $^3*EUR
+dollar mode euro max $3 $2	ERR UnexpectedToken("'$3 $2': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")	ERR UnexpectedToken("'$3 $2': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")
 00mm^2[1pound m, km/h	ERR UnclosedBracket	ERR UnclosedBracket
 Gm^2$20 1e	ERR InvalidNumber("1e")	ERR InvalidNumber("1e")
 $5m/s^20 dozen hr in 40 hours	OK 200 $*m*dozen*h^2/s^20	OK 200 $*m*dozen*h^2/s^20
@@ -1144,8 +1144,8 @@ tmoe(15 m, 25)	OK 6.191695684884078 m	OK 6.191695684884078 m
  quadrillion s	OK 1 quadrillion*s	OK 1 quadrillion*s
 3/%0-°C^2	ERR AffineUnitOperation("exponentiate")	ERR AffineUnitOperation("exponentiate")
 easter	OK March 28, 2027 UTC	OK March 28, 2027 UTC
-$3 $85 day	OK 255 $^2*d	OK 255 $^2*d
-3 hours before today at 5pm to to 5pm in hours	OK 3 h	OK 3 h
+$3 $85 day	ERR UnexpectedToken("'$3 $85': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")	ERR UnexpectedToken("'$3 $85': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")
+3 hours before today at 5pm to to 5pm in hours	ERR UnexpectedToken("'to' needs a value to convert (e.g. '90 min to h')")	ERR UnexpectedToken("'to' needs a value to convert (e.g. '90 min to h')")
 1e16 log10 2 - 1e16	OK -6989700043360188	OK -6989700043360188
 irr(1e300, -1e300, 1e300)	ERR EvaluationError("irr did not converge: no rate makes the NPV zero")	ERR EvaluationError("irr did not converge: no rate makes the NPV zero")
 2.26796185 bar	OK 2.26796185 bar	OK 2.26796185 bar
@@ -1179,7 +1179,7 @@ Gm^52	ERR ExponentLimitExceeded	ERR ExponentLimitExceeded
 irr(-2100,60,000, 60,000, 60,0-100, -100, 0,108, 60e200)	ERR EvaluationError("irr did not converge: no rate makes the NPV zero")	ERR EvaluationError("irr did not converge: no rate makes the NPV zero")
 1 pt in mL	OK 473.176473 mL	OK 473.176473 mL
 work_days	OK 1 workdays	OK 1 workdays
-40 as as a %07-08-2*220-6 to range to as a %07-08-202200219-6 to 120$	OK $40	OK $40
+40 as as a %07-08-2*220-6 to range to as a %07-08-202200219-6 to 120$	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")
 -PropZInt (	ERR UnknownFunction("PropZInt")	ERR UnknownFunction("PropZInt")
 2 -10000	OK -9998	OK -9998
 imperial fluid ounce	OK 1 imp_fl_oz	OK 1 imp_fl_oz
@@ -1249,7 +1249,7 @@ in tmoe -10 millions usd cm	ERR IncompatibleFunctionArguments	ERR IncompatibleFu
 - -08-07 linreg_r2	ERR UnexpectedEnd	ERR UnexpectedEnd
 -08-01 --[1,!31]^22	ERR UnexpectedToken("!")	ERR UnexpectedToken("!")
 5 m--	OK 4 m	OK 4 m
-std(98std(98.69d 991 °F, cd 99°F.9 °F).69d 991 °F, 89d 991 °F, 97.9 °F)	ERR AffineUnitOperation("multiply")	ERR AffineUnitOperation("multiply")
+std(98std(98.69d 991 °F, cd 99°F.9 °F).69d 991 °F, 89d 991 °F, 97.9 °F)	ERR UnexpectedToken("'99 °F 0.9 °F': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")	ERR UnexpectedToken("'99 °F 0.9 °F': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")
 1%+myriad-1	OK 1.0099 myriad	OK 1.0099 myriad
 pound -40 m^100000 third format_long	ERR ExponentLimitExceeded	ERR ExponentLimitExceeded
 , 1£5~m2.1 s]	ERR UnexpectedCharacter('~')	ERR UnexpectedCharacter('~')
@@ -1258,7 +1258,7 @@ UTC log10 1 -0	OK 0 UTC	ERR IncompatibleDimensions
 0-202200-6 to 126 to 18-6to 1to 1708-20226	OK -202206	OK -202206
 10 lbs in kg	OK 4.5359237 kg	OK 4.5359237 kg
 m/s days °F	ERR AffineUnitOperation("multiply")	ERR AffineUnitOperation("multiply")
- to  cd min	OK 1 cd*min	OK 1 cd*min
+ to  cd min	ERR UnexpectedToken("'to' needs a value to convert (e.g. '90 min to h')")	ERR UnexpectedToken("'to' needs a value to convert (e.g. '90 min to h')")
 R$5	OK 5 BRL	OK 5 BRL
 h]e=$pe2	ERR UnexpectedCharacter('=')	ERR UnexpectedCharacter('=')
 dozens pi cos 20% day	OK 3.0789699609749337 dozen*d	OK 3.0789699609749337 dozen*d
@@ -1279,7 +1279,7 @@ m^274[10mm^22, 3]	OK [3 m^274*mm^22, 10 m^274*mm^22]	ERR IncompatibleDimensions
 %more than $0	OK $0	OK $0
 fortnight hours	OK 0.002976190476190476 fortnight^2	OK 0.002976190476190476 fortnight^2
 year -09-21	OK -29 yr	ERR IncompatibleDimensions
-$5$5$55 kmph	OK 1375 $^3*kmph	OK 1375 $^3*kmph
+$5$5$55 kmph	ERR UnexpectedToken("'$5 $5': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")	ERR UnexpectedToken("'$5 $5': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")
 pounds €20 usd	OK 20 lb*EUR*$	OK 20 lb*EUR*$
 quintillion dollars e-13	OK -10.28 quintillion*$	ERR IncompatibleDimensions
 gross t[1002,s^2 0]of  %	OK [0 gross*t*s^2, 10.020000000000001 gross*t*s^2]	ERR IncompatibleDimensions
@@ -1287,7 +1287,7 @@ gross t[1002,s^2 0]of  %	OK [0 gross*t*s^2, 10.020000000000001 gross*t*s^2]	ERR 
 MSK	OK 1 MSK	OK 1 MSK
 (05/216-6-2010/16/2010) in days	OK -6.039351851851852 d	OK -6.039351851851852 d
 5.288774053104562e44	OK 5.288774053104562e44	OK 5.288774053104562e44
-as %	OK 1%	OK 1%
+as %	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")
 1/million	OK 1 million^-1	OK 1 million^-1
 m/s^2 a s	OK 1 m/s^3	OK 1 m/s^3
 dkk	OK 1 DKK	OK 1 DKK
@@ -1303,7 +1303,7 @@ m^273 min TiB	OK 1 m^273*min*TiB	OK 1 m^273*min*TiB
 sin(30 deg)	OK 0.5	OK 0.5
 lb -1	OK 0 lb	ERR IncompatibleDimensions
 nCr(1030, 515)	ERR EvaluationError("nCr result overflows")	ERR EvaluationError("nCr result overflows")
-m(to[5/h, inches	ERR UnclosedBracket	ERR UnclosedBracket
+m(to[5/h, inches	ERR UnexpectedToken("'to' needs a value to convert (e.g. '90 min to h')")	ERR UnexpectedToken("'to' needs a value to convert (e.g. '90 min to h')")
 m^2 m^5$20 	OK 20 m^7*$	OK 20 m^7*$
 mm -16-2010 log2	ERR UnexpectedEnd	ERR UnexpectedEnd
 GBP fluid ounce	OK 1 GBP*fl oz	OK 1 GBP*fl oz
@@ -1334,7 +1334,7 @@ m^6 + linreg_r e-19 is_weekend usd mm 0.	ERR IncompatibleFunctionArguments	ERR I
 hundred$100^tmr	ERR IncompatibleOperatorType("cannot perform operator '^' on scalar and date")	ERR IncompatibleOperatorType("cannot perform operator '^' on scalar and date")
 m^4 .. million	ERR IncompatibleDimensions	ERR IncompatibleDimensions
 Days pi -40 °C^1 euro is_workday --5	ERR UnknownUnit("Days")	ERR UnknownUnit("Days")
- as -10e-192	OK -1e-191	OK -1e-191
+ as -10e-192	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")
 irr(-2100, 60,00,00, 60,0-100, 60,0-100, -100, 60,0-100, 60e200)	ERR EvaluationError("irr did not converge: no rate makes the NPV zero")	ERR EvaluationError("irr did not converge: no rate makes the NPV zero")
 01-1520N/m^26-001-152060	OK -153580 N/m^26	ERR IncompatibleDimensions
 moe bdays sum cm GiB	ERR IncompatibleFunctionArguments	ERR IncompatibleFunctionArguments
@@ -1346,7 +1346,7 @@ mm usd	OK 1 mm*$	OK 1 mm*$
 @Te@	ERR InvalidDate("invalid date format: 'Te'")	ERR InvalidDate("invalid date format: 'Te'")
 0.000001 km^2	OK 0.000001 km^2	OK 0.000001 km^2
 0. mi/h minute m/s -07-2026	OK -0.021054127230308334 mi^2/s	ERR IncompatibleDimensions
- as GiB	OK 1 GiB	OK 1 GiB
+ as GiB	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")
 1 m^9 / m	OK 1 m^8	OK 1 m^8
 3 s m^-6 JPY h max gross hours euro	OK 38880000 s^3*JPY*gross*EUR/m^6	OK 38880000 s^3*JPY*gross*EUR/m^6
 euro billions JPY	OK 1 EUR*billion*JPY	OK 1 EUR*billion*JPY
@@ -1394,7 +1394,7 @@ EST $500 is_weekend thousands °C^2 EUR	ERR AffineUnitOperation("exponentiate")	
 phi-20@h[@h	ERR InvalidDate("invalid date format: 'h['")	ERR InvalidDate("invalid date format: 'h['")
 B  m^2	OK 1 B*m^2	OK 1 B*m^2
 2026 10:00 AM EST -4 %%%%%% 10:00 AM EST -4 07 ::0-0:0A	ERR UnexpectedCharacter(':')	ERR UnexpectedCharacter(':')
-as sqrt(9/21 m^1 m^2)4	OK 2.6186146828319083 m^0.5	OK 2.6186146828319083 m^0.5
+as sqrt(9/21 m^1 m^2)4	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")
 ((1°C)^7 to atanh	ERR UnexpectedEnd	ERR UnexpectedEnd
 $85-10-2026	ERR InvalidDate("'85-10-2026' is not a valid calendar date")	ERR InvalidDate("'85-10-2026' is not a valid calendar date")
 iqr m^100000 *	ERR ExponentLimitExceeded	ERR ExponentLimitExceeded
@@ -1429,7 +1429,7 @@ TInterval(0.2, 0.5, 0.7)	OK [-0.1584942812709107, 1.091827614604244]	OK [-0.1584
 $0:3m^53	ERR UnexpectedToken("October 21, 2026 00:03:00 UTC")	ERR UnexpectedToken("October 21, 2026 00:03:00 UTC")
 745.6998715822702 W	OK 745.6998715822702 W	OK 745.6998715822702 W
 [2, 3] * [4,e-193] * [4,  5]	OK [-2854.2257725731147, 60]	OK [-2854.2257725731147, 60]
-$2 €50 meter	OK 100 $*EUR*m	OK 100 $*EUR*m
+$2 €50 meter	ERR UnexpectedToken("'$2 50 EUR': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")	ERR UnexpectedToken("'$2 50 EUR': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")
 900051007-100047413/ $5	OK 880041524.4 $^-1	ERR IncompatibleDimensions
 meters m^273 -07-2026	OK -2032 m^274	ERR IncompatibleDimensions
 m^4 €20 gross months sec	OK 2880 m^4*EUR*mo*s	OK 2880 m^4*EUR*mo*s
@@ -1450,7 +1450,7 @@ pica /day	OK 1 pica/d	OK 1 pica/d
 m^2[ m  3,m] +10 in hours	ERR IncompatibleDimensions	ERR IncompatibleDimensions
 sterling^2%G[1,2]phi^2%	OK [0.010096706983991184 sterling^2*G, 0.02019341396798237 sterling^2*G]	OK [0.010096706983991184 sterling^2*G, 0.02019341396798237 sterling^2*G]
 20% ) PM 1e off million -10	ERR UnknownUnit("PM")	ERR UnknownUnit("PM")
- as  thousands	OK 1 thousand	OK 1 thousand
+ as  thousands	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")
 log10 [5%,100%]15h%quintillion	ERR IntervalInFunction	ERR IntervalInFunction
 50000	OK 50000	OK 50000
 corr EST  as  USD °C^2 -10000 $80 °C^2	ERR AffineUnitOperation("exponentiate")	ERR AffineUnitOperation("exponentiate")
@@ -1527,7 +1527,7 @@ tdy ^21 m^0 * m^0	ERR IncompatibleOperatorType("cannot perform operator '^' on d
 16th May 2010	OK May 16, 2010 UTC	OK May 16, 2010 UTC
 are	OK 1 a	OK 1 a
 deg e-19 day	OK -16.281718171540955 d	ERR IncompatibleDimensions
-sin 1*to to 3:001*in 3:0001*in months deg	ERR IncompatibleOperatorType("cannot perform operator '*' on dates")	ERR IncompatibleOperatorType("cannot perform operator '*' on dates")
+sin 1*to to 3:001*in 3:0001*in months deg	ERR UnexpectedToken("'to' needs a value to convert (e.g. '90 min to h')")	ERR UnexpectedToken("'to' needs a value to convert (e.g. '90 min to h')")
 m^100000 invt 5 m pi	ERR ExponentLimitExceeded	ERR ExponentLimitExceeded
 -SampZInt -10	ERR UnknownUnit("SampZInt")	ERR UnknownUnit("SampZInt")
 ft m/s	OK 3.2808398950131235 ft^2/s	OK 3.2808398950131235 ft^2/s
@@ -1604,7 +1604,7 @@ PST mA -09-01	OK -0.009 C	ERR IncompatibleDimensions
 20asin °C * atm	ERR IncompatibleDimensions	ERR IncompatibleDimensions
 myriad /0	OK inf myriad	OK inf myriad
 5000 m	OK 5000 m	OK 5000 m
-€50 dollar 0	OK 0 EUR*$	OK 0 EUR*$
+€50 dollar 0	ERR UnexpectedToken("'50 EUR $0': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")	ERR UnexpectedToken("'50 EUR $0': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")
 bday usd -10	OK -9 bdays*$	ERR IncompatibleDimensions
   C C	OK 1 C^2	OK 1 C^2
 10000000000000000 - 9999999999999998	OK 2	OK 2
@@ -1640,7 +1640,7 @@ UTC mi	OK 1 UTC*mi	OK 1 UTC*mi
 [10 N, %%%%/%%%% N] * [2 m,  m]	OK [1.0000000000000003e-14 N*m/%, 0.2 N*m/%]	OK [1.0000000000000003e-14 N*m/%, 0.2 N*m/%]
 au !	ERR IncompatibleDimensions	ERR IncompatibleDimensions
 m^6 business_days dozens pounds	OK 1 m^6*business_days*dozen*lb	OK 1 m^6*business_days*dozen*lb
-$100 $50 euro EUR	OK 5000 $^2*EUR^2	OK 5000 $^2*EUR^2
+$100 $50 euro EUR	ERR UnexpectedToken("'$100 $50': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")	ERR UnexpectedToken("'$100 $50': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")
 exp sin googol	OK 0.6834254286225045	OK 0.6834254286225045
 5/m^5/m^5 ^5/m^5/m^5 0	OK 0 m^-40	OK 0 m^-40
 fur	OK 1 fur	OK 1 fur
@@ -1660,7 +1660,7 @@ sin(sin(0))	OK 0	OK 0
 [97.06005402318992 m, today m]	ERR UnclosedBracket	ERR UnclosedBracket
 (0(1m/s) + ° ° m/s)^4	OK 8.61031303209498e-15 m^4/s^4	OK 8.61031303209498e-15 m^4/s^4
 m^100000 % tip secs mi/h poissonpdf	ERR ExponentLimitExceeded	ERR ExponentLimitExceeded
-thursday 5$5-10-2026 5-10-2026 0 $55$$5$5$525$5-10-2026 05A^55	ERR UnexpectedToken("$")	ERR UnexpectedToken("$")
+thursday 5$5-10-2026 5-10-2026 0 $55$$5$5$525$5-10-2026 05A^55	ERR UnexpectedToken("'$0 $55': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")	ERR UnexpectedToken("'$0 $55': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")
 m^2hundred$120percentagem^4barnovember	ERR UnknownUnit("percentagem")	ERR UnknownUnit("percentagem")
 GB$rad/rad/s$$$$$$$$$$$$$$$$$$$$$$$$$$$$B$rad/rad/s$$$$$$$$$$$$$$$$$$$$$$$$$G$$$$$$GP	OK 1 GB*$^61*B*G*GP/s^2	OK 1 GB*$^61*B*G*GP/s^2
 3%%%%%%%%%%%%%5 sum 91..1%2%%%%%%%%%%5 	OK 2.9999999999999973e-40..2.730000000000006e-38	OK 2.9999999999999973e-40..2.730000000000006e-38
@@ -1691,7 +1691,7 @@ month %	OK 0.01 mo	OK 0.01 mo
 km/h mm second	OK 2.7777777777777777e-10 km^2	OK 2.7777777777777777e-10 km^2
  :1 -1:30 1:30 * :1 3UTC/08s	ERR UnexpectedCharacter(':')	ERR UnexpectedCharacter(':')
 3.5 billion in million	OK 3500 million	OK 3500 million
-gross atan PI $80 $80	OK 8080.814436345033 gross*rad*$^2	OK 462996.5622309576 gross*deg*$^2
+gross atan PI $80 $80	ERR UnexpectedToken("'$80 $80': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")	ERR UnexpectedToken("'$80 $80': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")
 invt(0.975, 10111111111111122222222------------5354171)	OK 1.959963984540054	OK 1.959963984540054
 usd thousand	OK 1 $*thousand	OK 1 $*thousand
 leu	OK 1 RON	OK 1 RON
@@ -1731,11 +1731,11 @@ m $0m/mm 3 meters	OK 0 $*m^2	OK 0 $*m^2
 0 °C + 1-10 K	OK -9 °C	ERR IncompatibleDimensions
 max(3 m,tan(0.52 m)	ERR UnclosedParen	ERR UnclosedParen
 $50 per in 40 --	OK $1.28	OK $1.28
-as % of sqrt as % of 200	OK 0.014142135623730952	OK 0.014142135623730952
+as % of sqrt as % of 200	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")
 1st$st$	OK 1 st^2*$^2	OK 1 st^2*$^2
   ] 262@56qfTe$1;r @%53	ERR InvalidDate("invalid date format: '56qfTe$1;r'")	ERR InvalidDate("invalid date format: '56qfTe$1;r'")
 mean([1, 3])	ERR IntervalInFunction	ERR IntervalInFunction
- as myriad	OK 1 myriad	OK 1 myriad
+ as myriad	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")
 (1  of  m + m)m	OK 2 m^2	OK 2 m^2
 1 mm	OK 1 mm	OK 1 mm
 $25 PST percent	OK 0.25 $*PST	OK 0.25 $*PST
@@ -1765,7 +1765,7 @@ Gm /business_days	OK 1 Gm/business_days	OK 1 Gm/business_days
 1 m^9 * 1 m	OK 1 m^10	OK 1 m^10
 20.4 kg	OK 20.4 kg	OK 20.4 kg
 °C^2 atan2 3 days thousands pound MiB	ERR AffineUnitOperation("exponentiate")	ERR AffineUnitOperation("exponentiate")
-to-100	OK -100	OK -100
+to-100	ERR UnexpectedToken("'to' needs a value to convert (e.g. '90 min to h')")	ERR UnexpectedToken("'to' needs a value to convert (e.g. '90 min to h')")
 17-0807-080- 07-07-00-8-8- 07- 07-07-0808- au 07-8--.26!	ERR IncompatibleFunctionArguments	ERR IncompatibleDimensions
 [1 m,3 m] + 5 m	OK [6 m, 8 m]	OK [6 m, 8 m]
 days until christmas	OK 65 d	OK 65 d
@@ -1786,11 +1786,11 @@ end of q1	OK March 31, 2026 UTC	OK March 31, 2026 UTC
 quantile( m m^4 m, 0.5)quantile(0 m, 0.2)quantile(0.5 m ..  m, 0.5)	OK 0 m^8	OK 0 m^8
 -100 + $2	OK -$98	ERR IncompatibleDimensions
 pound kmph e-19	OK -16.281718171540955 lb*kmph	ERR IncompatibleDimensions
-($1$0 per day) $5 ( s )	OK 0 $^3	OK 0 $^3
+($1$0 per day) $5 ( s )	ERR UnexpectedToken("'$1 $0': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")	ERR UnexpectedToken("'$1 $0': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")
 m^5/ quintillion	OK 1 m^5/quintillion	OK 1 m^5/quintillion
 7 km	OK 7 km	OK 7 km
 1e ~	ERR InvalidNumber("1e")	ERR InvalidNumber("1e")
- as  thousand	OK 1 thousand	OK 1 thousand
+ as  thousand	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")
 tau e-19 in	OK -1.9205315546528674 in	ERR IncompatibleDimensions
 0/W$W$/W$85085/W$850851	OK 0 $^4/W^2	OK 0 $^4/W^2
 -1000 phi^2	OK -2618.033988749895	OK -2618.033988749895
@@ -1803,7 +1803,7 @@ $50 per in $50 per in 40 hours$40 hours$	OK 1600 h^2*$^2	OK 1600 h^2*$^2
 (05/26/2010 ) 05/2/102010 - 05/2/s	ERR IncompatibleOperatorType("cannot perform operator '*' on date and scalar")	ERR IncompatibleOperatorType("cannot perform operator '*' on date and scalar")
 5 phi GiB  G%	OK 0.08090169943749473 GiB*G	OK 0.08090169943749473 GiB*G
 m^4 £--5%	OK 1.05 m^4*GBP	OK 1.05 m^4*GBP
-irr(-9687,  as  6iqr-100, 60)	OK -0.9212988686827814	OK -0.9212988686827814
+irr(-9687,  as  6iqr-100, 60)	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")
 last thursday at 3pm.day_of_week	OK 4	OK 4
 mode-PI -02-30	OK -35.1415926535898	OK -35.1415926535898
 -6e(bdaysweeksm^09	ERR InvalidNumber("6e")	ERR InvalidNumber("6e")
@@ -1886,7 +1886,7 @@ abs m^9	OK 1 m^9	OK 1 m^9
 pdl	OK 1 pdl	OK 1 pdl
 m^0 -10	OK -9	OK -9
 5 km/h +3	OK 8 km/h	ERR IncompatibleDimensions
-2026-08-07 10:30:0 +as rs	ERR IncompatibleOperatorType("cannot perform operator '+' on dates")	ERR IncompatibleOperatorType("cannot perform operator '+' on dates")
+2026-08-07 10:30:0 +as rs	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")
 07- seconds	OK 6 s	ERR IncompatibleDimensions
 AM Chi2Test m^9 PER au zmoe -1000	ERR UnknownUnit("AM")	ERR UnknownUnit("AM")
 cd phi^2 e^2	OK 19.344800011780148 cd	OK 19.344800011780148 cd
@@ -1894,7 +1894,7 @@ inches	OK 1 in	OK 1 in
 nCr(5000, 2500)	ERR EvaluationError("nCr result overflows")	ERR EvaluationError("nCr result overflows")
 1G 1B	OK 1 G*B	OK 1 G*B
 -6m^-1	OK -6 m^-1	OK -6 m^-1
-rad $120 $1	OK 120 rad*$^2	OK 120 rad*$^2
+rad $120 $1	ERR UnexpectedToken("'$120 $1': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")	ERR UnexpectedToken("'$120 $1': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")
 1-20..2 m^250/m	OK -19 m^249..-1 m^249	ERR IncompatibleDimensions
 N/d^23$7	OK 7 N*$/d^23	OK 7 N*$/d^23
 @8-202@ 	ERR InvalidDate("invalid date format: '8-202'")	ERR InvalidDate("invalid date format: '8-202'")
@@ -1907,7 +1907,7 @@ sin(0)	OK 0	OK 0
 $50 cm	OK 50 $*cm	OK 50 $*cm
 0 may(,	ERR UnknownFunction("may")	ERR UnknownFunction("may")
 202.+-+ 1. + millions	OK 1000201	OK 1000201
-$50 dozens $50 $5 max	ERR UnexpectedEnd	ERR UnexpectedEnd
+$50 dozens $50 $5 max	ERR UnexpectedToken("'$600 $50': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")	ERR UnexpectedToken("'$600 $50': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")
 phi^  t-20- phi yen 1	ERR ExponentLimitExceeded	ERR ExponentLimitExceeded
 m^-5 $85	OK 85 $/m^5	OK 85 $/m^5
 [2phi[2phi m, [2phi m,!4 m]	ERR UnexpectedToken("!")	ERR UnexpectedToken("!")
@@ -2018,7 +2018,7 @@ months - 05/16/2010) in days	ERR UnexpectedToken(")")	ERR UnexpectedToken(")")
 $50minutes	OK 50 $*min	OK 50 $*min
 1 hours	OK 1 h	OK 1 h
 3 s$5	OK 15 s*$	OK 15 s*$
- as  minutes m^274	OK 1 min*m^274	OK 1 min*m^274
+ as  minutes m^274	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")
 1e m^300 GB log10 nCr $3	ERR InvalidNumber("1e")	ERR InvalidNumber("1e")
 1as £25	OK 1 GBP	OK 1 GBP
 GiB 2	OK 2 GiB	OK 2 GiB
@@ -2042,7 +2042,7 @@ m^-1 rs	OK 1 rs/m	OK 1 rs/m
 std_p	ERR UnexpectedEnd	ERR UnexpectedEnd
 moe(1meter,12 m, 11 m,  0meter,12 m, 11 m, 1meter,12 m, 1m,14 m)	OK 4.201770442413211 m	OK 4.201770442413211 m
 linreg(1 s, 2 s, 3 s, 4 s, N/m^2 m,5 m, 35 m, 45 m).b	ERR IncompatibleDimensions	ERR IncompatibleDimensions
-$100$80	OK 8000 $^2	OK 8000 $^2
+$100$80	ERR UnexpectedToken("'$100 $80': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")	ERR UnexpectedToken("'$100 $80': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")
 [1 m, 3 m] +++ in +++++++[1 m, 3 m] +++ in +++++++++++%+4-3PI++ 0++++5++++%+-30	OK [-23.897423599984773 m, -19.57262359998476 m]	ERR IncompatibleDimensions
 m^-1% °C^2 from 50)	ERR AffineUnitOperation("exponentiate")	ERR AffineUnitOperation("exponentiate")
 0 / 0	OK NaN	OK NaN
@@ -2092,12 +2092,12 @@ dozens +[%,10%]	OK [1.01 dozen, 1.1000000000000003 dozen]	OK [1.01 dozen, 1.1000
 lb pica UTC month	OK 1 lb*pica*UTC*mo	OK 1 lb*pica*UTC*mo
 1$mm^7€m^27€2m^27€2200	OK 4400 $*mm^7*EUR^3*m^54	OK 4400 $*mm^7*EUR^3*m^54
 kilometers dozens sterling	OK 1 km*dozen*GBP	OK 1 km*dozen*GBP
- to  in 	OK 1 in	OK 1 in
+ to  in 	ERR UnexpectedToken("'to' needs a value to convert (e.g. '90 min to h')")	ERR UnexpectedToken("'to' needs a value to convert (e.g. '90 min to h')")
 meters GHz 10 sterling	OK 10 m*GHz*GBP	OK 10 m*GHz*GBP
 [10 N, e-13 N] * [2 m, 5 m]	OK [-51.40859085770478 J, 50 J]	ERR IncompatibleDimensions
 1 *m€20^08	OK 25600000000 m*EUR^8	OK 25600000000 m*EUR^8
 °C^2  in  -10000 GBP smoot - s^2 var linreg_r	ERR AffineUnitOperation("exponentiate")	ERR AffineUnitOperation("exponentiate")
-as €20	OK 20 EUR	OK 20 EUR
+as €20	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")
 PST m^-1 kilometers -10 secs	OK 990 PST	OK 990 PST
 (0[secs , hours/205[-1,1]1m/m%---5-0-4026-096/2010-2-	ERR UnexpectedEnd	ERR UnexpectedEnd
 cbrt(-27)	OK -3	OK -3
@@ -2108,7 +2108,7 @@ pmt till PST	ERR EvaluationError("expected a date after 'until'")	ERR Evaluation
 5 km m	OK 0.005 km^2	OK 0.005 km^2
 15% off $1.2 °C^1	ERR AffineUnitOperation("multiply")	ERR AffineUnitOperation("multiply")
 @2062-08-07 seconds garba @	ERR InvalidDate("unexpected trailing input in date: '2062-08-07 seconds garba'")	ERR InvalidDate("unexpected trailing input in date: '2062-08-07 seconds garba'")
--3 -01-01 JPY £25 -08-07	OK -44 JPY*GBP	ERR IncompatibleDimensions
+-3 -01-01 JPY £25 -08-07	ERR UnexpectedToken("'1 JPY 25 GBP': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")	ERR UnexpectedToken("'1 JPY 25 GBP': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")
 dozen m^100000 asin -08-07	ERR ExponentLimitExceeded	ERR ExponentLimitExceeded
 median $80	OK $80	OK $80
 nCr(5,$$$ $25	ERR UnclosedParen	ERR UnclosedParen
@@ -2120,15 +2120,15 @@ Wb	OK 1 Wb	OK 1 Wb
 m^3 pounds m^09	OK 1 m^12*lb	OK 1 m^12*lb
 %%%%1..1%%2%e-%%% %	OK 0.0000027182818012762257..0.0000027182818012762287	OK 0.0000027182818012762257..0.0000027182818012762287
 km/h m/s^2	OK 12960 km^2/h^3	OK 12960 km^2/h^3
-10 m 510 m 0 JPY 5m 0 m 5 m	OK 0 m^5*JPY	OK 0 m^5*JPY
+10 m 510 m 0 JPY 5m 0 m 5 m	ERR UnexpectedToken("'10 m 510 m': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")	ERR UnexpectedToken("'10 m 510 m': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")
 log2 corr	ERR UnexpectedEnd	ERR UnexpectedEnd
 m/m --5 GBP -10	OK -4 GBP	ERR IncompatibleDimensions
 222222(31 april 20222222-08-0640	ERR InvalidDate("April 31, 2026 is not a valid calendar date")	ERR InvalidDate("April 31, 2026 is not a valid calendar date")
 $500mA%	OK 5 $*mA	OK 5 $*mA
 1 °F ton in kg	ERR AffineUnitOperation("multiply")	ERR AffineUnitOperation("multiply")
- to °F	OK 0.9999999999999772 °F	OK 0.9999999999999772 °F
+ to °F	ERR UnexpectedToken("'to' needs a value to convert (e.g. '90 min to h')")	ERR UnexpectedToken("'to' needs a value to convert (e.g. '90 min to h')")
 10 in tmr-[1,!0 in ly	ERR UnexpectedToken("!")	ERR UnexpectedToken("!")
-as meters s^2	OK 1 m*s^2	OK 1 m*s^2
+as meters s^2	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")
 tan quintillion millions	OK -8.388549680593687 million	OK -8.388549680593687 million
 [1[1 m, sun[monday m, sun[1 m, sun[monday predict sun[day m, sun[1 m, sun[monday* m, sun[mosun[mon~n~a=	ERR UnknownUnit("mosun")	ERR UnknownUnit("mosun")
 m^100000 EST unknown_var_name	ERR ExponentLimitExceeded	ERR ExponentLimitExceeded
@@ -2252,10 +2252,10 @@ sin(mm..m)	ERR IncompatibleFunctionArguments	ERR IncompatibleFunctionArguments
 thousands linreg_predict months tan my_custom_key ( sqrt	ERR UnknownFunction("my_custom_key")	ERR UnknownFunction("my_custom_key")
 m^9 thousands^50 /m	OK 1 m^8*thousands^50	OK 1 m^8*thousands^50
 @2026-08-07 secs $2garbag0 @	ERR InvalidDate("unexpected trailing input in date: '2026-08-07 secs $2garbag0'")	ERR InvalidDate("unexpected trailing input in date: '2026-08-07 secs $2garbag0'")
-$80€20	OK 1600 $*EUR	OK 1600 $*EUR
+$80€20	ERR UnexpectedToken("'$80 20 EUR': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")	ERR UnexpectedToken("'$80 20 EUR': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")
 Da °C m^274	ERR AffineUnitOperation("multiply")	ERR AffineUnitOperation("multiply")
 1e height km/h exp -16-2010 m^6 e999 USD ..	ERR InvalidNumber("1e")	ERR InvalidNumber("1e")
-40 -- a %07-08-20 to as a %07-08%20220-6 to 7to 1-08-2 to as a %07-08%202 to 126  	OK 6	OK 6
+40 -- a %07-08-20 to as a %07-08%20220-6 to 7to 1-08-2 to as a %07-08%202 to 126  	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")
 (0(0 m/t) m/s)^5	OK 0 m^10/t^5*s^5	OK 0 m^10/t^5*s^5
 kB ^5/m^5/m^5 0	OK 0 kB^5/m^10	OK 0 kB^5/m^10
 7€1m^27€200	OK 1400 EUR^2*m^27	OK 1400 EUR^2*m^27
@@ -2277,7 +2277,7 @@ m^100000 min billions 3 s °C^1 atm point	ERR ExponentLimitExceeded	ERR Exponent
 /linreg_r2JPYasinmean(dozenpercentage-2	ERR UnknownFunction("linreg_r2JPYasinmean")	ERR UnknownFunction("linreg_r2JPYasinmean")
 17-08-2026 - 07-08-2026	OK 10 d	OK 10 d
  +(+m/s)^6	OK 1 m^6/s^6	OK 1 m^6/s^6
-($1$0 per day) *GBP (days until christmas)	OK 0 $^2*GBP	OK 0 $^2*GBP
+($1$0 per day) *GBP (days until christmas)	ERR UnexpectedToken("'$1 $0': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")	ERR UnexpectedToken("'$1 $0': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")
 USD cm	OK 1 $*cm	OK 1 $*cm
 kmph .. -- linreg_se pounds till	ERR UnexpectedEnd	ERR UnexpectedEnd
 1++tan++quadrillion kHz 	OK 2.8613707096584156 kHz	ERR IncompatibleDimensions
@@ -2329,12 +2329,12 @@ km/h PER 3.5	OK 0.28571428571428575 km/h	OK 0.28571428571428575 km/h
 -08-01 m^273	OK -9 m^273	ERR IncompatibleDimensions
 workdays(08-9-2026, 14-08-2027)	OK 243 workdays	OK 243 workdays
 2026-01-1 +2 months	OK March 1, 2026 UTC	OK March 1, 2026 UTC
-$3$5PER$80	OK $0.19	OK $0.19
+$3$5PER$80	ERR UnexpectedToken("'$3 $5': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")	ERR UnexpectedToken("'$3 $5': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")
 [-[-%,2 ]-1[-%,2 billion	ERR UnclosedBracket	ERR UnclosedBracket
 -100 °^2	OK -100 °^2	OK -100 °^2
 -1000meters	OK -1000 m	OK -1000 m
 2°C /[2, 3]*12 [4, 5]A	ERR AffineUnitOperation("multiply")	ERR AffineUnitOperation("multiply")
-3$6$1 °C	ERR AffineUnitOperation("multiply")	ERR AffineUnitOperation("multiply")
+3$6$1 °C	ERR UnexpectedToken("'$3 $6': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")	ERR UnexpectedToken("'$3 $6': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")
 1*t to 3:001*in 3:0001*in inches deg	ERR IncompatibleOperatorType("cannot perform operator '*' on date and scalar")	ERR IncompatibleOperatorType("cannot perform operator '*' on date and scalar")
 -10 point °C^1 sin GB	ERR AffineUnitOperation("multiply")	ERR AffineUnitOperation("multiply")
 irr meter m/m 10 ..	ERR UnexpectedEnd	ERR UnexpectedEnd
@@ -2370,7 +2370,7 @@ floor [-1,0]1per-0[-1,0]	ERR IntervalInFunction	ERR IntervalInFunction
 billion dozens $5 sqrt m/s^2  of  pi	OK 15.707963267948964 billion*dozen*$*m^0.5/s^2	OK 15.707963267948964 billion*dozen*$*m^0.5/s^2
 -3 au smoot	OK -3 au*smoot	OK -3 au*smoot
 lninvt(0.959, 9095)	ERR UnknownFunction("lninvt")	ERR UnknownFunction("lninvt")
-mi/h iqr $80 $50	OK 0 mi*$^2/h	OK 0 mi*$^2/h
+mi/h iqr $80 $50	ERR UnexpectedToken("'$80 $50': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")	ERR UnexpectedToken("'$80 $50': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")
 last thursday at 3pm.hour	OK 15	OK 15
 07/08/2026	OK August 7, 2026 UTC	OK August 7, 2026 UTC
 thousand e-19	OK 2.6992818284590454 thousand	OK 2.6992818284590454 thousand
@@ -2389,7 +2389,7 @@ m^-6 ) fv thousands	ERR UnexpectedToken(")")	ERR UnexpectedToken(")")
 m^09 kg	OK 1 m^9*kg	OK 1 m^9*kg
 sin[1,m] +in	ERR IntervalInFunction	ERR IncompatibleDimensions
 5 m^274	OK 5 m^274	OK 5 m^274
- as  kg thousands	OK 1 kg*thousand	OK 1 kg*thousand
+ as  kg thousands	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")
 1 m[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[A	ERR RecursionLimitExceeded	ERR RecursionLimitExceeded
 stones	OK 1 st	OK 1 st
 date(+6, 4,+2)date(+026, 4,+02)	ERR IncompatibleOperatorType("cannot perform operator '*' on dates")	ERR IncompatibleOperatorType("cannot perform operator '*' on dates")
@@ -2398,7 +2398,7 @@ Da EST sqrt -0	OK 0 Da*EST	OK 0 Da*EST
 phi bar	OK 1.618033988749895 bar	OK 1.618033988749895 bar
 million * 5	OK 5 million	OK 5 million
 TIntervalStats( m,5 m, until	ERR UnexpectedEnd	ERR UnexpectedEnd
-as£5	OK 5 GBP	OK 5 GBP
+as£5	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")
 mph PER business_days	OK 1 mph/business_days	OK 1 mph/business_days
  before  1rm^-2	OK 1 rm^-2	OK 1 rm^-2
 N[km, -1-01] mode [0 h, 2 h] / [0 h, 2 h]	ERR IntervalInFunction	ERR IncompatibleDimensions
@@ -2429,14 +2429,14 @@ mad(+ m.. 3 m)	OK 0.6666666666666666 m	OK 0.6666666666666666 m
 m^300 pound	OK 1 m^300*lb	OK 1 m^300*lb
 -08-2026 mi/$10 mi/h	OK -210.6 mi^2/$*h	ERR IncompatibleDimensions
 % change from $2 [1,1]/20/1062/0/6/-20/1060/m 62million to $2.5m $2 million yen million to $2.on	ERR IntervalInFunction	ERR IntervalInFunction
- to today	OK October 21, 2026 UTC	OK October 21, 2026 UTC
+ to today	ERR UnexpectedToken("'to' needs a value to convert (e.g. '90 min to h')")	ERR UnexpectedToken("'to' needs a value to convert (e.g. '90 min to h')")
 3 million + 500 thousand	OK 3500000	OK 3500000
-3 pV 13 V  V 4 V *1 -1000	OK -844 pV*V^3	ERR IncompatibleDimensions
+3 pV 13 V  V 4 V *1 -1000	ERR UnexpectedToken("'3 pV 13 V': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")	ERR UnexpectedToken("'3 pV 13 V': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")
 -07-2026 ft abs bdays	OK -2033 ft*bdays	ERR IncompatibleDimensions
 3.5$3offbusiness_days(last!change	ERR UnknownFunction("offbusiness_days")	ERR UnknownFunction("offbusiness_days")
  exp+2in  	ERR IncompatibleDimensions	ERR IncompatibleDimensions
 USD °C april inches m^2 bdays / business	ERR UnknownUnit("april")	ERR UnknownUnit("april")
-as €50 millions phi	OK 80901699.44 EUR	OK 80901699.44 EUR
+as €50 millions phi	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")
 work rad/s	ERR UnknownUnit("work")	ERR UnknownUnit("work")
 RON	OK 1 RON	OK 1 RON
 quintillion mm	OK 1 quintillion*mm	OK 1 quintillion*mm
@@ -2447,13 +2447,13 @@ quintillion mm	OK 1 quintillion*mm	OK 1 quintillion*mm
 L%%%%%%%%trillion%%%%%googol%%%%%%%%%%%%%%%%%% %%%%-%%%%%	OK 9.999999999e-71 L*trillion*googol	OK 9.999999999e-71 L*trillion*googol
 sum mode  in  m^5 feb	ERR UnknownUnit("feb")	ERR UnknownUnit("feb")
 100 grad	OK 100 grad	OK 100 grad
-as( 2 m C)	OK 2 m*C	OK 2 m*C
+as( 2 m C)	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")
 USD pm	OK 1 $*pm	OK 1 $*pm
 t(16 m^2) 3	OK 48 t*m^2	OK 48 t*m^2
 mi/h feb 29 20^ 888888:8888888886827	ERR InvalidDate("February 29, 2026 is not a valid calendar date")	ERR InvalidDate("February 29, 2026 is not a valid calendar date")
 -10-2026 * bday bdays	OK -2036 bdays^2	ERR IncompatibleDimensions
 bdays 1e !	ERR InvalidNumber("1e")	ERR InvalidNumber("1e")
-as % of 2040 as % of 20040 atm % of 200	ERR IncompatibleDimensions	ERR IncompatibleDimensions
+as % of 2040 as % of 20040 atm % of 200	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")
 $3 @8-202@ 2	ERR InvalidDate("invalid date format: '8-202'")	ERR InvalidDate("invalid date format: '8-202'")
 1m  until  mm	ERR EvaluationError("expected a date after 'until'")	ERR EvaluationError("expected a date after 'until'")
 00h m^-2/s	OK 0 m^-2	OK 0 m^-2
@@ -2469,7 +2469,7 @@ business_days^-8 $50	OK 50 $/business_days^8	OK 50 $/business_days^8
 hundred -0	OK 1 hundred	OK 1 hundred
 41a year -a m[s i	ERR UnknownUnit("i")	ERR UnknownUnit("i")
 pc inches	OK 1 pc*in	OK 1 pc*in
-$50 smoot 0 +month(to $6$6	ERR UnclosedParen	ERR UnclosedParen
+$50 smoot 0 +month(to $6$6	ERR UnexpectedToken("'to' needs a value to convert (e.g. '90 min to h')")	ERR UnexpectedToken("'to' needs a value to convert (e.g. '90 min to h')")
  cm	OK 1 cm	OK 1 cm
 6^mm=28$ 5$%5$8!#$ [ discount5	ERR UnexpectedCharacter('=')	ERR UnexpectedCharacter('=')
 m^6 mean meters	OK 1 m^7	OK 1 m^7
@@ -2526,9 +2526,9 @@ m/s hour UTC billions	OK 3600 m*UTC*billion	OK 3600 m*UTC*billion
 EST month	OK 1 EST*mo	OK 1 EST*mo
 attosecond m^09 ft in date kg	ERR IncompatibleFunctionArguments	ERR IncompatibleFunctionArguments
 GHz fortnight $5 floor abs cm	OK 5 GHz*fortnight*$*cm	OK 5 GHz*fortnight*$*cm
-as hundred USD m^2	OK 1 hundred*$*m^2	OK 1 hundred*$*m^2
+as hundred USD m^2	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")
 £25PST	OK 25 GBP*PST	OK 25 GBP*PST
-$1 0 euro -09-21	OK -30 $*EUR	ERR IncompatibleDimensions
+$1 0 euro -09-21	ERR UnexpectedToken("'$1 0 EUR': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")	ERR UnexpectedToken("'$1 0 EUR': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")
 0% 1 %1	OK 0	OK 0
 TInterval(2, 13)	OK [-62.38412604896078, 77.38412604896078]	OK [-62.38412604896078, 77.38412604896078]
 median °C^2	ERR AffineUnitOperation("exponentiate")	ERR AffineUnitOperation("exponentiate")
@@ -2662,7 +2662,7 @@ e-13quadrillion	OK -12999999999999998	OK -12999999999999998
  in  km/h m^-1[50 mi/h, 0 mi/h]/s	OK [0 mi/h^3, 180000000 mi/h^3]	OK [0 mi/h^3, 180000000 mi/h^3]
 EUR millions	OK 1 EUR*million	OK 1 EUR*million
 EST $120 weeks	OK 72576000 EST^2*$	OK 72576000 EST^2*$
-m(to[5/h, 7day)	ERR UnclosedBracket	ERR UnclosedBracket
+m(to[5/h, 7day)	ERR UnexpectedToken("'to' needs a value to convert (e.g. '90 min to h')")	ERR UnexpectedToken("'to' needs a value to convert (e.g. '90 min to h')")
 percent change from $80 to $100	OK +25%	OK +25%
 point m^4 °C^2 nCr more	ERR AffineUnitOperation("exponentiate")	ERR AffineUnitOperation("exponentiate")
 GiB 21%01%%3% 21%3%3%32%1%3%1%31%1%5	OK 0.009999999999999563 GiB	OK 0.009999999999999563 GiB
@@ -2741,7 +2741,7 @@ byte	OK 1 B	OK 1 B
 [-[-yen%dollars,1]! +  5110	ERR UnexpectedToken("expected ',' between interval bounds")	ERR UnexpectedToken("expected ',' between interval bounds")
 tan  1710178871-rbar	OK -1.8170909300470357 rbar	ERR IncompatibleDimensions
 $80 1e Chi2Test dollar rad e308	ERR InvalidNumber("1e")	ERR InvalidNumber("1e")
-till to 12*6 to 0to as 7-202 to 120$	ERR EvaluationError("expected a date after 'until'")	ERR EvaluationError("expected a date after 'until'")
+till to 12*6 to 0to as 7-202 to 120$	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")
 mode [5%,10%degC]	ERR IncompatibleDimensions	ERR IncompatibleDimensions
 pound 0005	OK 5 lb	OK 5 lb
 Da$2	OK 2 Da*$	OK 2 Da*$
@@ -2854,7 +2854,7 @@ pi  	OK 3.141592653589793	OK 3.141592653589793
 (0-09-01[secs per-------------------------kB-------------+------------------- [-5,1]5/6/205/12026--096/2010-	ERR UnexpectedEnd	ERR UnexpectedEnd
 [1 m, 3 m] +++ in +++++exp+2in ++++++++++%+ 	ERR UnexpectedEnd	ERR UnexpectedEnd
 log2(0% 30%1,m+((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((30%1,3(	ERR RecursionLimitExceeded	ERR RecursionLimitExceeded
- to weeks	OK October 28, 2026 09:30:00 UTC	OK October 28, 2026 09:30:00 UTC
+ to weeks	ERR UnexpectedToken("'to' needs a value to convert (e.g. '90 min to h')")	ERR UnexpectedToken("'to' needs a value to convert (e.g. '90 min to h')")
 bday hrs	OK 1 bdays*h	OK 1 bdays*h
 m^2 quadrillion dollar	OK 1 m^2*quadrillion*$	OK 1 m^2*quadrillion*$
 50 m^2	OK 50 m^2	OK 50 m^2
@@ -2966,7 +2966,7 @@ a s^2	OK 1 s^2	OK 1 s^2
 millions gross	OK 1 million*gross	OK 1 million*gross
 thousands-08-2026	OK -1.034 thousand	OK -1.034 thousand
 $120 TiB	OK 120 $*TiB	OK 120 $*TiB
-017-08-2026 to  to 17-08-2026 to 17-08-17-08-27-08-20226 to 17-08-2026 to  to 17-08-2026 to 17-08-17-08-2026	ERR IncompatibleDimensions	ERR IncompatibleDimensions
+017-08-2026 to  to 17-08-2026 to 17-08-17-08-27-08-20226 to 17-08-2026 to  to 17-08-2026 to 17-08-17-08-2026	ERR UnexpectedToken("'to' needs a value to convert (e.g. '90 min to h')")	ERR UnexpectedToken("'to' needs a value to convert (e.g. '90 min to h')")
 5%%%%%%%%%%%%%%%%%%%%%googol%%%%%%%%%%googol%%%%%%%%%%atan%%%%%%%%%%%% %%%%atan%%%%%%%%%%%% %	OK 4.999666692220135e-140 googol^2*rad^2	OK 1.641293756516247e-136 googol^2*deg^2
 °C --[-0,1]56-251--6-51 -K	OK [-296.00000000000006 °C, -239.9999999999999 °C]	ERR IncompatibleDimensions
 -09-21 m^3	OK -30 m^3	ERR IncompatibleDimensions
@@ -2974,7 +2974,7 @@ $120 TiB	OK 120 $*TiB	OK 120 $*TiB
 corr(0..3011)	OK 1	OK 1
 -- phi^2	OK 1.618033988749895	OK 1.618033988749895
 million fortnight	OK 1 million*fortnight	OK 1 million*fortnight
-1$mm^7€m^2€207€2228€202227€20€2200	OK 4.103716473647999e21 $*mm^9*EUR^6	OK 4.103716473647999e21 $*mm^9*EUR^6
+1$mm^7€m^2€207€2228€202227€20€2200	ERR UnexpectedToken("'207 EUR 2228 EUR': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")	ERR UnexpectedToken("'207 EUR 2228 EUR': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")
 floor + 5 business days	OK 5 business_days	OK 5 business_days
 m^273 thousands euros	OK 1 m^273*thousand*EUR	OK 1 m^273*thousand*EUR
  10-28-20-08-2161 -5	ERR IncompatibleOperatorType("cannot perform operator '-' on scalar and date")	ERR IncompatibleOperatorType("cannot perform operator '-' on scalar and date")
@@ -2984,7 +2984,7 @@ linreg(1 s, 2 s, 3 s, 4 s, 10 m, 20 m, 30 m, -10-2026 m)	OK { intercept: 1038 m,
 googol -3 attosecond kilometers million 0	OK 1 as*km*million	ERR IncompatibleDimensions
 minute / -5..0	OK -inf min..-0.2 min	OK -inf min..-0.2 min
 -- euro quintillion	OK 0 EUR*quintillion	OK 0 EUR*quintillion
-hour(to 2:00)	OK 2	OK 2
+hour(to 2:00)	ERR UnexpectedToken("'to' needs a value to convert (e.g. '90 min to h')")	ERR UnexpectedToken("'to' needs a value to convert (e.g. '90 min to h')")
 5zmoe(31..0..04)	ERR IncompatibleFunctionArguments	ERR IncompatibleFunctionArguments
 $2.5 million after 10% tax after 10% tax	OK $3025000	OK $3025000
 ago+€50	OK 50 EUR	OK 50 EUR
@@ -3042,7 +3042,7 @@ median degC billions	OK 1000000000 °C	OK 1000000000 °C
 s^2 1e	ERR InvalidNumber("1e")	ERR InvalidNumber("1e")
 max(-01.5 m^-5 m^-12.22)	OK -1.5 m^-17.22	OK -1.5 m^-17.22
 easter sunday	OK March 28, 2027 UTC	OK March 28, 2027 UTC
-($1$0 per day) *GBP ( s )	OK 0 $^2*GBP	OK 0 $^2*GBP
+($1$0 per day) *GBP ( s )	ERR UnexpectedToken("'$1 $0': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")	ERR UnexpectedToken("'$1 $0': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")
 0 ° £25 ° as 5°F	ERR IncompatibleDimensions	ERR IncompatibleDimensions
 iqr(1 m .. 5m)	OK 2 m	OK 2 m
 quintillions	OK 1 quintillion	OK 1 quintillion
@@ -3051,12 +3051,12 @@ sin( deg sin(deg million	ERR UnclosedParen	ERR UnclosedParen
 hundred lb attosecond year	OK 1 hundred*lb*as*yr	OK 1 hundred*lb*as*yr
 atm max 3.5	OK 3.5 atm	OK 3.5 atm
 3-factorial moe %3	ERR IncompatibleFunctionArguments	ERR IncompatibleFunctionArguments
-40 as a %07-08-20220-6 to as a %07-08-20220-6 to 7-08-20220-6 to as a %07-08-2000220-6 to 1120220-6 to 126  	OK 40	OK 40
+40 as a %07-08-20220-6 to as a %07-08-20220-6 to 7-08-20220-6 to as a %07-08-2000220-6 to 1120220-6 to 126  	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")
 1$1 km/h m^-.11	OK 1 $*km/h*m^0.11	OK 1 $*km/h*m^0.11
 10 N* 5 m	OK 50 J	OK 50 J
 trillion-01-15	OK 0.999999999984 trillion	OK 0.999999999984 trillion
 m^2  as  pi * pc	ERR IncompatibleDimensions	ERR IncompatibleDimensions
-2 usd $80 --5	OK 165 $^2	ERR IncompatibleDimensions
+2 usd $80 --5	ERR UnexpectedToken("'$2 $80': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")	ERR UnexpectedToken("'$2 $80': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")
 52@2026-08-17 €5050:0@	ERR InvalidDate("unexpected trailing input in date: '2026-08-17 €5050:0'")	ERR InvalidDate("unexpected trailing input in date: '2026-08-17 €5050:0'")
 valentines day	OK February 14, 2027 UTC	OK February 14, 2027 UTC
 mbar^-510 bday	ERR ExponentLimitExceeded	ERR ExponentLimitExceeded
@@ -3069,7 +3069,7 @@ GBP year m^5	OK 1 GBP*yr*m^5	OK 1 GBP*yr*m^5
 Da	OK 1 Da	OK 1 Da
 [-5, -1]after + billion[2, 3]	ERR IntervalInFunction	ERR IntervalInFunction
 -02-30 feb -10 pound	ERR InvalidDate("February 30, 2026 is not a valid calendar date")	ERR InvalidDate("February 30, 2026 is not a valid calendar date")
-m/m $25 $50 °F	ERR AffineUnitOperation("multiply")	ERR AffineUnitOperation("multiply")
+m/m $25 $50 °F	ERR UnexpectedToken("'$25 $50': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")	ERR UnexpectedToken("'$25 $50': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")
  .15555555555555555557-5555555555555555555555555+ MiB 1555555555555555555555+ 1..1+ 1	OK -5.554e24 MiB..-5.553999999999998e24 MiB	ERR IncompatibleDimensions
 m+median(1 mean 20 m)	OK 21 m	OK 21 m
 -10000 1[2020°C / 5](	ERR UnexpectedToken("adjacent numbers without an operator near '1'")	ERR UnexpectedToken("adjacent numbers without an operator near '1'")
@@ -3092,7 +3092,7 @@ thousands us_gal in gal	OK 1000 gal	OK 1000 gal
  e-13+ 10%	OK -11.309889988695051	OK -11.309889988695051
 mbar^-509$B	ERR ExponentLimitExceeded	ERR ExponentLimitExceeded
 ZInterval(0, 1, 100)	OK [-0.19599639845400538, 0.19599639845400538]	OK [-0.19599639845400538, 0.19599639845400538]
-2027400$1992$1.5 months	OK 6057871200 $^2*mo	OK 6057871200 $^2*mo
+2027400$1992$1.5 months	ERR UnexpectedToken("'$2027400 $1992': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")	ERR UnexpectedToken("'$2027400 $1992': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")
 E/0.2/0[-(2 vat (°C))1,1]5/6/10	ERR UnknownFunction("vat")	ERR UnknownFunction("vat")
 .10  in 	OK 0.1 in	OK 0.1 in
  9d m--	OK 0 d*m	OK 0 d*m
@@ -3102,7 +3102,7 @@ MiB log2 an rad/s -5	OK -5 MiB/s	ERR IncompatibleDimensions
 3 s -40	OK -37 s	ERR IncompatibleDimensions
 -02-30 mar	ERR IncompatibleOperatorType("cannot perform operator '-' on scalar and date")	ERR IncompatibleOperatorType("cannot perform operator '-' on scalar and date")
 3 s  per  meters year m/s^2 PST -3 -02-30	OK -1009822464 PST	ERR IncompatibleDimensions
- as  UTC trillion	OK July 18, 33715 11:16:40 UTC	OK July 18, 33715 11:16:40 UTC
+ as  UTC trillion	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")
 ceil-10-2026	OK -2036	OK -2036
 60 miles per -3 in/h	OK -352 Hz	OK -352 Hz
 m/s -6 -10	OK -15 m/s	ERR IncompatibleDimensions
@@ -3198,7 +3198,7 @@ $120Dayslog10	ERR UnknownUnit("Dayslog10")	ERR UnknownUnit("Dayslog10")
 - googol 1..0	OK -1 googol..0 googol	OK -1 googol..0 googol
 @2:l8 hypgeompdf @	ERR InvalidDate("invalid date format: '2:l8 hypgeompdf'")	ERR InvalidDate("invalid date format: '2:l8 hypgeompdf'")
 GBP pound 3 s m^5	OK 3 GBP*lb*s*m^5	OK 3 GBP*lb*s*m^5
- to €20EST	OK 20 EUR*EST	OK 20 EUR*EST
+ to €20EST	ERR UnexpectedToken("'to' needs a value to convert (e.g. '90 min to h')")	ERR UnexpectedToken("'to' needs a value to convert (e.g. '90 min to h')")
 10 in as pm	OK 254000000000 pm	OK 254000000000 pm
 hrs USD months	OK 730.485 h^2*$	OK 730.485 h^2*$
 -02-30 kmph MB	OK -32 kmph*MB	ERR IncompatibleDimensions
@@ -3213,13 +3213,13 @@ invt(0.82,1quadrillion-10)	OK 0.9153650878428143	OK 0.9153650878428143
 hundred m^3	OK 1 hundred*m^3	OK 1 hundred*m^3
 cm in m	OK 0.01 m	OK 0.01 m
  @2@	ERR InvalidDate("invalid date format: '2'")	ERR InvalidDate("invalid date format: '2'")
- as  3.5 Pa -100	OK -96.5 Pa	ERR IncompatibleDimensions
+ as  3.5 Pa -100	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")
 fv(0.0100, fv(00tan(1fv(	ERR UnexpectedEnd	ERR UnexpectedEnd
 [ 01, 5binomcdf(10, 01, 5binomcdf(10, 01, 5))binomcdf(10, 01, 5))	ERR UnclosedBracket	ERR UnclosedBracket
   °C-4	OK -3 °C	ERR IncompatibleDimensions
 3 mA 0N-8	OK -8 mA*N	ERR IncompatibleDimensions
 normcdf(96)	OK 1	OK 1
- as m^-6	OK 1 m^-6	OK 1 m^-6
+ as m^-6	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")
 EDT	OK 1 EDT	OK 1 EDT
 business_days pound hour	OK 1 business_days*lb*h	OK 1 business_days*lb*h
 off^	ERR UnexpectedToken("off")	ERR UnexpectedToken("off")
@@ -3240,7 +3240,7 @@ quantile(2 m ..- 8 m, 0.5)	OK -3 m	OK -3 m
 ZTestData(10 m, 2 asin 12 m, 14 m, 10 m, 16 m)	ERR IncompatibleDimensions	ERR IncompatibleDimensions
  in sterling	OK 1 GBP	OK 1 GBP
 1-300..1+ 1..10 -1..1-1.-02-30 -102-30002-300..11+ 1..10	OK -30735..-30129	OK -30735..-30129
-as % of 2040 as % of 20040 as % of bdays	ERR IncompatibleDimensions	ERR IncompatibleDimensions
+as % of 2040 as % of 20040 as % of bdays	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")
 ln 1ln 1+ln ln 11	OK 0.874591382923689	OK 0.874591382923689
 9.9 	OK 9.9	OK 9.9
 (0s---- bday	ERR UnclosedParen	ERR UnclosedParen
@@ -3324,7 +3324,7 @@ an m^3 m--	OK 0 m^4	OK 0 m^4
 abs quadrillion $100	OK 100 quadrillion*$	OK 100 quadrillion*$
  in  $5	OK $5	OK $5
 3 months ago	OK July 21, 2026 09:30:00 UTC	OK July 21, 2026 09:30:00 UTC
-0 °C 0 °C as -5°F	ERR AffineUnitOperation("multiply")	ERR AffineUnitOperation("multiply")
+0 °C 0 °C as -5°F	ERR UnexpectedToken("'0 °C 0 °C': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")	ERR UnexpectedToken("'0 °C 0 °C': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")
 days googol	OK 1 d*googol	OK 1 d*googol
 1m/m%1%-0--0--5-0	OK 5.01	OK 5.01
 -3-6-3-6-3	OK -21	OK -21
@@ -3356,7 +3356,7 @@ linreg_predict(1 km , s,7m, 12 m, 1 s)	ERR IncompatibleDimensions	ERR Incompatib
 UTC$5	OK 5 UTC*$	OK 5 UTC*$
 [10 km, 2m]N[10 m, 20 m] / [h, 2 e^2 / [01h, 2 h]	ERR UnclosedBracket	ERR UnclosedBracket
 till billions m^9 -40 after hrs ft	ERR EvaluationError("expected a date after 'until'")	ERR EvaluationError("expected a date after 'until'")
- +--51.0 m 0 mm.01dm 0 deg m 0 mm +-510..10 m 0 mm 5 10	ERR UnexpectedToken("adjacent numbers without an operator near '5'")	ERR UnexpectedToken("adjacent numbers without an operator near '5'")
+ +--51.0 m 0 mm.01dm 0 deg m 0 mm +-510..10 m 0 mm 5 10	ERR UnexpectedToken("'51 m 0.01 dm': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")	ERR UnexpectedToken("'51 m 0.01 dm': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")
 -09-01 $5 km	OK -14 $*km	ERR IncompatibleDimensions
 ZInterval(100 m, 15m, year	ERR UnclosedParen	ERR UnclosedParen
 5 bar^-5 $5-6	OK 19 $/bar^5	ERR IncompatibleDimensions
@@ -3370,7 +3370,7 @@ pounds  @0 @06	ERR InvalidDate("invalid date format: '0'")	ERR InvalidDate("inva
 $1 rad/s e-19	OK -16.281718171540955 $*rad/s	ERR IncompatibleDimensions
 max 3(((((((((((((((((((((((((((((((((0((((((((((((((((((((((((((30%1-3(	ERR RecursionLimitExceeded	ERR RecursionLimitExceeded
 tmoe million	ERR IncompatibleFunctionArguments	ERR IncompatibleFunctionArguments
-linreg_r2 2-as-2-102	ERR IncompatibleFunctionArguments	ERR IncompatibleFunctionArguments
+linreg_r2 2-as-2-102	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")
 fourth of july	OK July 4, 2026 UTC	OK July 4, 2026 UTC
 lb kHz deg -02-30	OK -31 lb*kHz*deg	ERR IncompatibleDimensions
 poissoncdf(0,2)	OK 1	OK 1
@@ -3383,7 +3383,7 @@ attosecond minutes	OK 1 as*min	OK 1 as*min
 $500 ln  as  pounds rad TInterval GiB -1	ERR IncompatibleFunctionArguments	ERR IncompatibleFunctionArguments
 start_date + seconds days	ERR UnknownUnit("start_date")	ERR UnknownUnit("start_date")
 billion^8$500	OK 500 billion^8*$	OK 500 billion^8*$
-m^5/Gm^6/m m^5$20 inches	OK 5.08e-55 m^4*$	OK 5.08e-55 m^4*$
+m^5/Gm^6/m m^5$20 inches	OK 5.08e-10 m^9*$/Gm^5	OK 5.08e-10 m^9*$/Gm^5
 J----------------------0% -----------3---0% 	OK 3.131 J	ERR IncompatibleDimensions
 (0(1m/s) s ° euro m/s)^4	OK 0 m^8*deg^4*EUR^4/s^4	OK 0 m^8*deg^4*EUR^4/s^4
 [0 usd, 6 usd] moe in 20 seconds 6 usd][ d in 10 seconds	ERR UnexpectedToken("]")	ERR UnexpectedToken("]")
@@ -3402,7 +3402,7 @@ sum-@2026-1-7@-1	ERR IncompatibleOperatorType("cannot perform unary operation on
 feb 29 PER	ERR InvalidDate("February 29, 2026 is not a valid calendar date")	ERR InvalidDate("February 29, 2026 is not a valid calendar date")
 lb = x + km/h	ERR UnexpectedCharacter('=')	ERR UnexpectedCharacter('=')
 1GB..8 /8 /1%-- 02026-1..8 /1%-- 0..8 %-- 02026-1..8 /11%-- .8 /1%-- 0..8 m^273 /1%-1	ERR IncompatibleDimensions	ERR IncompatibleDimensions
-to attosecond to 3:0	OK 5.5 h	OK 5.5 h
+to attosecond to 3:0	ERR UnexpectedToken("'to' needs a value to convert (e.g. '90 min to h')")	ERR UnexpectedToken("'to' needs a value to convert (e.g. '90 min to h')")
 second €20 °C^2 atm phi -	ERR AffineUnitOperation("exponentiate")	ERR AffineUnitOperation("exponentiate")
 km/h d	OK 24 km	OK 24 km
  m^6	OK 1 m^6	OK 1 m^6
@@ -3486,7 +3486,7 @@ NPT	OK 1 NPT	OK 1 NPT
 TIntervalData(1, 2, 3)	OK [-0.4841377117503294, 4.484137711750329]	OK [-0.4841377117503294, 4.484137711750329]
 month MB mi/h -08-01 -10-2026	OK -1493111.34 MB*mi	ERR IncompatibleDimensions
 sin[1,3 m] +in	ERR IntervalInFunction	ERR IncompatibleDimensions
-$120 €50	OK 6000 $*EUR	OK 6000 $*EUR
+$120 €50	ERR UnexpectedToken("'$120 50 EUR': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")	ERR UnexpectedToken("'$120 50 EUR': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")
 -16-2010millions	OK -2010000016	OK -2010000016
 $25 hour	OK 25 $*h	OK 25 $*h
 bar second	OK 1 bar*s	OK 1 bar*s
@@ -3512,7 +3512,7 @@ irr -08-01 format_long lb	ERR IncompatibleFunctionArguments	ERR IncompatibleFunc
 attosecond$t	OK 1 as*$*t	OK 1 as*$*t
 m^0 au	OK 1 au	OK 1 au
 2 mm	OK 2 mm	OK 2 mm
-$3 t$100€20 hours	OK 6000 $^2*t*EUR*h	OK 6000 $^2*t*EUR*h
+$3 t$100€20 hours	ERR UnexpectedToken("'$100 20 EUR': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")	ERR UnexpectedToken("'$100 20 EUR': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")
 minute(17-08-2026 5:0)	OK 0	OK 0
 EUR kg	OK 1 EUR*kg	OK 1 EUR*kg
  (2 (2 (2 ^(1/72- 0..(1/7))^e/7))^8)0	OK NaN..NaN	OK NaN..NaN
@@ -3525,7 +3525,7 @@ mi rad	OK 1 mi*rad	OK 1 mi*rad
 % m^5	OK 0.01 m^5	OK 0.01 m^5
 - -5	OK 5	OK 5
 myriad -09-21	OK 0.997 myriad	OK 0.997 myriad
-$510$2	OK 1020 $^2	OK 1020 $^2
+$510$2	ERR UnexpectedToken("'$510 $2': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")	ERR UnexpectedToken("'$510 $2': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")
 0% off $1	OK $1	OK $1
 normcdf phi -1	OK -0.052827636495430874	OK -0.052827636495430874
 bdays dozens PI 1	OK 3.141592653589793 bdays*dozen	OK 3.141592653589793 bdays*dozen
@@ -3545,7 +3545,7 @@ $80 day	OK 80 $*d	OK 80 $*d
 km m/s	OK 0.001 km^2/s	OK 0.001 km^2/s
 thousand hrs  before 	ERR IncompatibleOperatorType("cannot perform operator '*' on scalar and date")	ERR IncompatibleOperatorType("cannot perform operator '*' on scalar and date")
 9/[2,1]m^5(9/deg)	OK [40.49999999999999 m^5/deg, 81 m^5/deg]	OK [40.49999999999999 m^5/deg, 81 m^5/deg]
-08₩008₩8₩0₩0₩0₩8₩0₩	OK 0 KRW^8	OK 0 KRW^8
+08₩008₩8₩0₩0₩0₩8₩0₩	ERR UnexpectedToken("'8 KRW 8 KRW': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")	ERR UnexpectedToken("'8 KRW 8 KRW': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")
 -02-30 m^2/s^2	OK -32 m^2/s^2	ERR IncompatibleDimensions
 dollar 12	OK $12	OK $12
 hundred bar	OK 1 hundred*bar	OK 1 hundred*bar
@@ -3636,7 +3636,7 @@ point  after  a sec..  d a point usd a usd a sec..  a s 	ERR IncompatibleDimensi
 m^3 billion -6-3 -1000 dozens	OK -12008 m^3*billion	ERR IncompatibleDimensions
 1$ 1°^3$ 1°^3	OK 1 $^2*°^6	OK 1 $^2*°^6
 log2(0% m^9 30%1,m+((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((	ERR RecursionLimitExceeded	ERR RecursionLimitExceeded
- to  km/h	OK 1 km/h	OK 1 km/h
+ to  km/h	ERR UnexpectedToken("'to' needs a value to convert (e.g. '90 min to h')")	ERR UnexpectedToken("'to' needs a value to convert (e.g. '90 min to h')")
 meter - 07-08-2026	ERR IncompatibleOperatorType("cannot perform operator '-' on scalar and date")	ERR IncompatibleOperatorType("cannot perform operator '-' on scalar and date")
 -- pi log2 thousands	OK 21.342650411292936	OK 21.342650411292936
 GiB m-- billion atan2 percent pound -08-2026	ERR IncompatibleFunctionArguments	ERR IncompatibleFunctionArguments
@@ -3648,7 +3648,7 @@ abs m^0 0	OK 0	OK 0
 atm kHz $100	OK 100 atm*kHz*$	OK 100 atm*kHz*$
 m^-6 days	OK 1 d/m^6	OK 1 d/m^6
 PST -10000 pc off sign -6 -1	ERR IncompatibleDimensions	ERR IncompatibleDimensions
-2 t$100€202 -6-3	OK 40391 t*$*EUR	ERR IncompatibleDimensions
+2 t$100€202 -6-3	ERR UnexpectedToken("'$100 202 EUR': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")	ERR UnexpectedToken("'$100 202 EUR': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")
 mean(0 m^9 .. 12 m)	ERR IncompatibleDimensions	ERR IncompatibleDimensions
 JPY 10	OK 10 JPY	OK 10 JPY
 2.5 business_days	OK 2.5 business_days	OK 2.5 business_days
@@ -3663,7 +3663,7 @@ irr(-1, 60billions, 60)	OK 59999999999	OK 59999999999
 tau dollar bdays  in 	ERR UnexpectedEnd	ERR UnexpectedEnd
 hour 0	OK 0 h	OK 0 h
  m/m m	OK 1 m	OK 1 m
-40 as as a %07-08-2*220-6 to 7-08-20220-6 to as a %07-08-202200219-6 to 120$	OK $40	OK $40
+40 as as a %07-08-2*220-6 to 7-08-20220-6 to as a %07-08-202200219-6 to 120$	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")	ERR UnexpectedToken("'as' needs a value to convert (e.g. '90 min as h')")
 poissoncdf(24%,200)	OK 1	OK 1
 sqrt ++++!!!!-1!!!++++++++++++++++ 0, 0/-100s^0) 3	ERR UnexpectedToken("!")	ERR UnexpectedToken("!")
 s^2 V  V 3 V *13 V *m *1m	OK 39 s^2*V^4*m^2	OK 39 s^2*V^4*m^2
@@ -3726,7 +3726,7 @@ usd PST -08-2026 -6	OK -2039 $*PST	ERR IncompatibleDimensions
 [2 m, 4 m] * 3	OK [6 m, 12 m]	OK [6 m, 12 m]
 cos(90 deg)	OK 0	OK 0
 linreg_r fm e GB  as  tmoe median bar date	ERR UnexpectedEnd	ERR UnexpectedEnd
-pm $85 billion €50 USD tmoe h	ERR IncompatibleFunctionArguments	ERR IncompatibleFunctionArguments
+pm $85 billion €50 USD tmoe h	ERR UnexpectedToken("'$85000000000 50 EUR': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")	ERR UnexpectedToken("'$85000000000 50 EUR': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")
 m^520 MB	OK 1 m^520*MB	OK 1 m^520*MB
 secs m^78/ s	OK 1 m^78	OK 1 m^78
 007-0-(2!7N/m^2-0	ERR UnclosedParen	ERR UnclosedParen
@@ -3751,7 +3751,7 @@ business_days m^3	OK 1 business_days*m^3	OK 1 business_days*m^3
 m^6 $5	OK 5 m^6*$	OK 5 m^6*$
 1°C^2	ERR AffineUnitOperation("exponentiate")	ERR AffineUnitOperation("exponentiate")
 invt(0.94, 19)invt(0.9, 19)	OK 2.161504769739439	OK 2.161504769739439
-s*to to 3:001*in 3:001*1* in 1*to to to 3:001*in 3:001*1* deg	ERR IncompatibleOperatorType("cannot perform operator '*' on date and scalar")	ERR IncompatibleOperatorType("cannot perform operator '*' on date and scalar")
+s*to to 3:001*in 3:001*1* in 1*to to to 3:001*in 3:001*1* deg	ERR UnexpectedToken("'to' needs a value to convert (e.g. '90 min to h')")	ERR UnexpectedToken("'to' needs a value to convert (e.g. '90 min to h')")
 linreg_se clamp tmr 1e	ERR InvalidNumber("1e")	ERR InvalidNumber("1e")
 02% $5	OK $0.10	OK $0.10
 hrs pc min	OK 0.016666666666666666 h^2*pc	OK 0.016666666666666666 h^2*pc
@@ -3788,7 +3788,7 @@ monday 09:00 EST	OK October 26, 2026 09:00:00 EST	OK October 26, 2026 09:00:00 E
 0/[0,1]/[0,1]	OK [0, 0]	OK [0, 0]
 1%316%%$%01%316%%$%01%%3% 21%01%%3% 21%31%3%32%1%3%%%01% m % 21%31%1%5	OK 0.000001 $^2*m	OK 0.000001 $^2*m
 % asin(0)  $2 asin(1)  million	OK 0 rad^2*$*million	OK 0 deg^2*$*million
-$5 $50	OK 250 $^2	OK 250 $^2
+$5 $50	ERR UnexpectedToken("'$5 $50': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")	ERR UnexpectedToken("'$5 $50': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")
 date(2026,-060, abs	ERR UnexpectedEnd	ERR UnexpectedEnd
 m^09 minutes	OK 1 m^9*min	OK 1 m^9*min
 point  in  N/m^2      m^-6    t d a second in  20 days	ERR IncompatibleDimensions	ERR IncompatibleDimensions
@@ -3811,7 +3811,7 @@ ys*5t of 22t of m^-6 of 2ys*0t of A	OK 0 ys^2*t^3*A/m^6	OK 0 ys^2*t^3*A/m^6
 1F1 -15%2.%2..1 usd -	ERR UnknownUnit("F1")	ERR UnknownUnit("F1")
 sign-0	OK 0	OK 0
 mod(3,PI 3)	OK 3	OK 3
-2 myriad $5 JPY km -2	OK 99998 $*JPY*km	ERR IncompatibleDimensions
+2 myriad $5 JPY km -2	ERR UnexpectedToken("'$20000 5 JPY': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")	ERR UnexpectedToken("'$20000 5 JPY': put an operator between quantities of the same kind, or list them largest unit first (e.g. '1 h 30 min')")
 ly e-13 abs millions	OK -10.281718171540954 ly	ERR IncompatibleDimensions
 55 cd	OK 55 cd	OK 55 cd
 m-- in	OK 1.0254 m	OK 1.0254 m
